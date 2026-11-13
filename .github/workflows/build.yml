@@ -24,16 +24,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK Licenses
-        run: |
-          mkdir -p $ANDROID_HOME/licenses
-          echo "24333f8a43b681621c9abef1215f7c47aeff661" > $ANDROID_HOME/licenses/android-sdk-license
-          echo "d56f5187479451eabf01fb78af6dfcb137a64540" >> $ANDROID_HOME/licenses/android-sdk-license
-
-      - name: Build Capacitor Android App & APK
+      - name: Build App and APK
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
           mkdir -p www
           cp index.html www/
@@ -41,12 +35,18 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
           npx cap init "Wellness" "com.bensalem.wellness" --web-dir www
           npx cap add android
+          
+          # إنشاء مجلد التراخيص وقبولها لتجنب التوقف
+          mkdir -p $ANDROID_HOME/licenses
+          echo "24333f8a43b681621c9abef1215f7c47aeff661" > $ANDROID_HOME/licenses/android-sdk-license
+          echo "d56f5187479451eabf01fb78af6dfcb137a64540" >> $ANDROID_HOME/licenses/android-sdk-license
+          
           npx cap sync android
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Wellness-App-APK
