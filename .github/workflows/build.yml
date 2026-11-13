@@ -24,6 +24,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Prepare Web Directory & Capacitor
         run: |
           mkdir -p www
@@ -43,6 +46,7 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
+          echo "y" | sdkmanager --licenses || true
           ./gradlew assembleDebug
 
       - name: Upload APK Artifact
