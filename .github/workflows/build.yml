@@ -24,9 +24,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Prepare Web Directory & Capacitor
         run: |
           mkdir -p www
@@ -41,12 +38,18 @@ jobs:
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />|' $MANIFEST
 
-      - name: Sync Capacitor & Build Debug APK
+      - name: Build APK with Pre-accepted Licenses
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
         run: |
+          mkdir -p $ANDROID_HOME/licenses
+          echo "24333f8a43b681621c9abef1215f7c47aeff661" > $ANDROID_HOME/licenses/android-sdk-license
+          echo "d56f5187479451eabf01fb78af6dfcb137a64540" >> $ANDROID_HOME/licenses/android-sdk-license
+
           npx cap sync android
           cd android
           chmod +x gradlew
-          yes | sdkmanager --licenses || true
           ./gradlew assembleDebug
 
       - name: Upload APK Artifact
