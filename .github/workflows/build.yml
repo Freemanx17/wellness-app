@@ -46,7 +46,7 @@ jobs:
           npx cap sync android
           cd android
           chmod +x gradlew
-          echo "y" | sdkmanager --licenses || true
+          yes | sdkmanager --licenses || true
           ./gradlew assembleDebug
 
       - name: Upload APK Artifact
