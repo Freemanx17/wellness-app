@@ -295,6 +295,21 @@
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
+            <button onclick="toggleSection('battery')" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🔋 ضمان وصول التنبيهات</span><span id="chev-battery" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+            <div id="sec-battery" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
+                <ol class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed space-y-2 list-decimal pr-4">
+                    <li><b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</li>
+                    <li><b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</li>
+                    <li><b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</li>
+                    <li><b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</li>
+                    <li>لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
+                </ol>
+                <p class="text-[10px] text-slate-400 leading-relaxed">أسماء القوائم تختلف بحسب شركة الهاتف (هونر وهواوي وشاومي وسامسونغ...)، لكن المعنى واحد.</p>
+                <button onclick="openExactAlarmSettings()" class="w-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 font-bold py-2.5 rounded-2xl text-xs border border-amber-200 dark:border-amber-800/50">⏰ ضبط المنبّهات والتذكيرات</button>
+            </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
             <button onclick="toggleSection('hijri')" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🌙 التاريخ الهجري</span><span id="chev-hijri" class="text-slate-400 transition-transform duration-300">⌄</span></button>
             <div id="sec-hijri" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400 leading-relaxed">اضبط التاريخ ليوافق رؤية الهلال عندكم بزيادة يوم أو إنقاصه.</p>
             <div class="flex items-center justify-center gap-4">
@@ -633,7 +648,7 @@
         showToast('تم تغيير حجم الخط!', '🔠');
     }
 
-    const SECTIONS = ['notify', 'hijri', 'backup', 'guide', 'theme', 'font', 'name'];
+    const SECTIONS = ['notify', 'battery', 'hijri', 'backup', 'guide', 'theme', 'font', 'name'];
 
     function toggleSection(id, force) {
         clearBackupBoxes();
@@ -1088,7 +1103,7 @@
     function notifyEnabled() { return localStorage.getItem('wellness_notify') === '1'; }
 
     function buildReminders() {
-        const now = new Date(), out = [], horizon = now.getTime() + 14 * 86400000;
+        const now = new Date(), meds = [], appts = [], horizon = now.getTime() + 14 * 86400000;
         for (let i = 0; i < 14; i++) {
             const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
             const state = readJSON('meds_' + getDateKey(day), {});
@@ -1096,7 +1111,7 @@
                 if (!m.time || state[m.key || m.id]) return;
                 const [h, mi] = m.time.split(':').map(Number);
                 const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
-                if (at > now) out.push({ at: at.getTime(), title: '💊 حان موعد دوائك', body: `${m.name} — ${m.dose}` + (m.confirm ? ' (جرعة حساسة)' : '') });
+                if (at > now) meds.push({ at: at.getTime(), title: '💊 حان موعد دوائك', body: `${m.name} — ${m.dose}` + (m.confirm ? ' (جرعة حساسة)' : '') });
             });
         }
         getAppointments().forEach(a => {
@@ -1104,12 +1119,15 @@
             const body = `${a.note || 'موعد طبي'} — ${a.time}`;
             [[new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1, 18, 0), '🩺 موعد طبي غداً'],
              [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 8, 0), '🩺 موعدك الطبي اليوم'],
-             [new Date(dt.getTime() - 3600000), '🩺 موعدك بعد ساعة']].forEach(([t, title]) => {
-                if (t > now && t <= dt && t.getTime() < horizon) out.push({ at: t.getTime(), title, body });
+             [new Date(dt.getTime() - 3600000), '🩺 موعدك بعد ساعة'],
+             [new Date(dt.getTime() - 900000), '🩺 موعدك بعد 15 دقيقة']].forEach(([t, title]) => {
+                if (t > now && t <= dt && t.getTime() < horizon) appts.push({ at: t.getTime(), title, body });
             });
         });
-        out.sort((a, b) => a.at - b.at);
-        return out.slice(0, 60).map((r, i) => ({ ...r, id: i + 1 }));
+        const byTime = (a, b) => a.at - b.at;
+        // مجالا معرّفات منفصلان: الأدوية من 1000، والمواعيد من 5000
+        return [...meds.sort(byTime).slice(0, 60).map((r, i) => ({ ...r, id: 1000 + i })),
+                ...appts.sort(byTime).slice(0, 30).map((r, i) => ({ ...r, id: 5000 + i }))];
     }
 
     function syncReminders() {
@@ -1156,6 +1174,12 @@
                 let p = await LN.checkPermissions();
                 if (p.display !== 'granted') p = await LN.requestPermissions();
                 if (p.display !== 'granted') { showToast('لم يُمنح إذن الإشعارات. فعّله من إعدادات الهاتف.', '⚠️'); return; }
+                try {
+                    if (LN.checkExactNotificationSetting) {
+                        const ex = await LN.checkExactNotificationSetting();
+                        if (ex && ex.exact_alarm && ex.exact_alarm !== 'granted') showToast('فعّل "المنبّهات والتذكيرات" للتطبيق ليصل التنبيه في ساعته بدقة (حقل 🔋 في الإعدادات).', '⚠️');
+                    }
+                } catch (e) {}
             } else if (env === 'web') {
                 if ((await Notification.requestPermission()) !== 'granted') { showToast('لم يُمنح إذن الإشعارات.', '⚠️'); return; }
             } else if (env === 'none') { showToast('الإشعارات غير مدعومة في هذه البيئة.', '⚠️'); return; }
@@ -1164,6 +1188,13 @@
             doSync();
         } catch (e) { showToast('تعذّر تفعيل التنبيهات.', '⚠️'); }
         renderNotifyStatus();
+    }
+
+    async function openExactAlarmSettings() {
+        try {
+            const LN = window.Capacitor.Plugins.LocalNotifications;
+            await LN.changeExactNotificationSetting();
+        } catch (e) { showToast('افتح: الإعدادات ← التطبيقات ← Wellness ← المنبّهات والتذكيرات.', 'ℹ️'); }
     }
 
     function disableNotifications() {
@@ -2003,7 +2034,7 @@
         // أقرب موعد طبي
         const nextAppt = getAppointments()
             .map(a => ({ a, dt: apptDateTime(a) }))
-            .filter(x => x.dt > now)
+            .filter(x => x.dt > now && daysBetween(getDateKey(now), x.dt) >= 2)
             .sort((x, y) => x.dt - y.dt)[0];
         if (nextAppt) {
             const di = daysBetween(getDateKey(now), nextAppt.dt);
