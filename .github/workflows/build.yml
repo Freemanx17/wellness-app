@@ -1,3 +1,4 @@
+
 name: Build APK
 
 on:
@@ -10,60 +11,67 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '21'
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
 
-    - name: Install dependencies & Capacitor CLI
-      run: |
-        npm install
-        npm install --save-dev @capacitor/assets
-        npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
+      - name: Install dependencies
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
+          npm install --save-dev @capacitor/assets
 
-    - name: Prepare web assets directory (www)
-      run: |
-        mkdir -p www
-        cp index.html www/
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html www/
 
-    - name: Ensure correct App ID in config
-      run: |
-        node -e '
-        const fs = require("fs");
-        let config = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-        config.appId = "com.bensalem.wellness";
-        fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
-        '
+      - name: Configure Capacitor
+        run: |
+          node -e '
+          const fs = require("fs");
+          let config = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+          config.appId = "com.bensalem.wellness";
+          config.appName = "Wellness";
+          config.webDir = "www";
+          fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
+          '
 
-    - name: Initialize Capacitor Android Platform
-      run: |
-        npx cap add android
+      - name: Initialize Android
+        run: |
+          npx cap add android
 
-    - name: Generate App Icons and Splash Screen
-      run: |
-        npx @capacitor/assets generate --android
+      - name: Generate App Icons and Splash
+        run: |
+          npx @capacitor/assets generate --android
 
-    - name: Sync Capacitor Android
-      run: |
-        npx cap sync android
+      - name: Copy Notification Icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/ic_stat_wellness.png android/app/src/main/res/drawable/ic_stat_wellness.png
 
-    - name: Build Debug APK with Gradle
-      run: |
-        cd android
-        chmod +x gradlew
-        ./gradlew assembleDebug
+      - name: Sync Capacitor
+        run: |
+          npx cap sync android
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: app-debug
-        path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wellness-App-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
