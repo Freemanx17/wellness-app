@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications @capacitor/splash-screen
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications @capacitor/splash-screen @capacitor/share
           npm install --save-dev @capacitor/assets
 
       - name: Prepare web assets
