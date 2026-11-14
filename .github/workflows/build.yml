@@ -56,6 +56,15 @@ jobs:
           mkdir -p android/app/src/main/res/drawable
           cp assets/ic_stat_wellness.png android/app/src/main/res/drawable/ic_stat_wellness.png
 
+      - name: Use fixed signing key and increasing version
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
+          GRADLE=android/app/build.gradle
+          sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" "$GRADLE"
+          grep -n "versionCode\|versionName" "$GRADLE"
+
       - name: Sync Capacitor
         run: |
           npx cap sync android
