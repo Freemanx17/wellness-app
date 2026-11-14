@@ -1,1 +1,12 @@
 
+{
+  "appId": "com.wellness.app",
+  "appName": "Wellness",
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_wellness",
+      "iconColor": "#8b5cf6"
+    }
+  }
+}
