@@ -152,6 +152,7 @@
     <!-- Appointment alert banner (visible in all views) -->
     <div id="appt-alert" class="hidden space-y-2"></div>
     <div id="backup-reminder" class="hidden"></div>
+    <div id="health-alert" class="hidden"></div>
 
     <!-- VIEW 1: DAILY MEDS -->
     <div id="view-daily" class="space-y-4">
@@ -291,6 +292,8 @@
                 <p id="notify-status" class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"></p>
                 <button id="notify-toggle"></button>
                 <button onclick="testNotification()" class="w-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 rounded-2xl text-xs">⏱️ تنبيه تجريبي بعد 10 ثوانٍ</button>
+                <label class="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"><input type="checkbox" id="rem2-check" onchange="toggleRem2()" class="mt-0.5 w-4 h-4"><span>تذكير ثانٍ بعد 15 دقيقة إن لم تؤشّر الجرعة (للأيام السبعة القادمة)</span></label>
+                <button onclick="openSetup()" class="w-full bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 font-bold py-2.5 rounded-2xl text-xs">🧭 إعادة معالج الإعداد</button>
                 <p class="text-[10px] text-slate-400 leading-relaxed">يُجدوَل تنبيه لكل جرعة في ساعتها المحددة ولمواعيدك الطبية (مساء اليوم السابق، وصباح يومه، وقبله بساعة) للأيام الأربعة عشر القادمة، ويُحدَّث كلما غيّرت أدويتك أو فتحت التطبيق.</p>
             </div>
         </div>
@@ -308,6 +311,14 @@
                 <p class="text-[10px] text-slate-400 leading-relaxed">أسماء القوائم تختلف بحسب شركة الهاتف (هونر وهواوي وشاومي وسامسونغ...)، لكن المعنى واحد.</p>
                 <button onclick="openExactAlarmSettings()" class="w-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 font-bold py-2.5 rounded-2xl text-xs border border-amber-200 dark:border-amber-800/50">⏰ ضبط المنبّهات والتذكيرات</button>
             </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
+            <button onclick="toggleSection('stats')" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>📊 إحصاءات الالتزام</span><span id="chev-stats" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+            <div id="sec-stats" class="hidden px-4 pb-4 space-y-3"><select id="stats-days" onchange="renderStats()" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7">آخر 7 أيام</option><option value="30" selected>آخر 30 يوماً</option><option value="90">آخر 90 يوماً</option></select><div id="stats-box" class="space-y-3"></div></div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
+            <button onclick="toggleSection('report')" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>📋 تقرير الطبيب</span><span id="chev-report" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+            <div id="sec-report" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400 leading-relaxed">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p><select id="report-days" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7">آخر 7 أيام</option><option value="30" selected>آخر 30 يوماً</option><option value="90">آخر 90 يوماً</option></select><button onclick="makeReport()" class="w-full bg-blue-600 text-white font-bold py-3 rounded-2xl text-xs shadow-md">إنشاء التقرير</button><textarea id="report-box" rows="9" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-[11px] bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea><div class="flex gap-2"><button onclick="shareReport()" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-2xl text-xs">📤 مشاركة</button><button onclick="copyReport()" class="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 rounded-2xl text-xs">نسخ</button></div></div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
             <button onclick="toggleSection('hijri')" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🌙 التاريخ الهجري</span><span id="chev-hijri" class="text-slate-400 transition-transform duration-300">⌄</span></button>
@@ -473,6 +484,8 @@
         <button id="modal-delete-btn" class="hidden w-full bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 font-bold py-2.5 rounded-2xl text-xs border border-rose-200 dark:border-rose-800/50">🗑️ حذف هذا الدواء</button>
     </div>
 </div>
+
+<div id="setup-modal" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm"><div id="setup-card" class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center"></div></div>
 
 <!-- Footer Signature -->
 <nav class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">
@@ -648,7 +661,7 @@
         showToast('تم تغيير حجم الخط!', '🔠');
     }
 
-    const SECTIONS = ['notify', 'battery', 'hijri', 'backup', 'guide', 'theme', 'font', 'name'];
+    const SECTIONS = ['notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'name'];
 
     function toggleSection(id, force) {
         clearBackupBoxes();
@@ -662,7 +675,8 @@
         body.classList.remove('hidden');
         document.getElementById('chev-' + id).style.transform = 'rotate(180deg)';
         if (id === 'guide') renderGuide();
-        if (id === 'notify') renderNotifyStatus();
+        if (id === 'notify') { renderNotifyStatus(); document.getElementById('rem2-check').checked = rem2On(); }
+        if (id === 'stats') renderStats();
         if (id === 'hijri') updateHijriModal();
         if (id === 'theme') updateThemeButtons();
         if (id === 'font') updateFontButtons();
@@ -1102,16 +1116,21 @@
 
     function notifyEnabled() { return localStorage.getItem('wellness_notify') === '1'; }
 
+    function rem2On() { return localStorage.getItem('wellness_rem2') !== '0'; }
+
     function buildReminders() {
-        const now = new Date(), meds = [], appts = [], horizon = now.getTime() + 14 * 86400000;
-        for (let i = 0; i < 14; i++) {
+        const now = new Date(), meds = [], again = [], appts = [], horizon = now.getTime() + 30 * 86400000;
+        for (let i = 0; i < 30; i++) {
             const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
             const state = readJSON('meds_' + getDateKey(day), {});
             getMedsForDate(day).forEach(m => {
                 if (!m.time || state[m.key || m.id]) return;
                 const [h, mi] = m.time.split(':').map(Number);
                 const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
-                if (at > now) meds.push({ at: at.getTime(), title: '💊 حان موعد دوائك', body: `${m.name} — ${m.dose}` + (m.confirm ? ' (جرعة حساسة)' : '') });
+                const body = `${m.name} — ${m.dose}` + (m.confirm ? ' (جرعة حساسة)' : '');
+                if (at > now) meds.push({ at: at.getTime(), title: '💊 حان موعد دوائك', body });
+                const at2 = new Date(at.getTime() + 15 * 60000);
+                if (rem2On() && i < 7 && at2 > now) again.push({ at: at2.getTime(), title: '⏰ لم تؤشّر جرعتك بعد', body });
             });
         }
         getAppointments().forEach(a => {
@@ -1124,10 +1143,8 @@
                 if (t > now && t <= dt && t.getTime() < horizon) appts.push({ at: t.getTime(), title, body });
             });
         });
-        const byTime = (a, b) => a.at - b.at;
-        // مجالا معرّفات منفصلان: الأدوية من 1000، والمواعيد من 5000
-        return [...meds.sort(byTime).slice(0, 60).map((r, i) => ({ ...r, id: 1000 + i })),
-                ...appts.sort(byTime).slice(0, 30).map((r, i) => ({ ...r, id: 5000 + i }))];
+        const byTime = (a, b) => a.at - b.at, tag = (list, cap, base) => list.sort(byTime).slice(0, cap).map((r, i) => ({ ...r, id: base + i }));
+        return [...tag(meds, 150, 1000), ...tag(again, 100, 3000), ...tag(appts, 60, 5000)];
     }
 
     function syncReminders() {
@@ -1188,6 +1205,7 @@
             doSync();
         } catch (e) { showToast('تعذّر تفعيل التنبيهات.', '⚠️'); }
         renderNotifyStatus();
+        checkNotifyHealth();
     }
 
     async function openExactAlarmSettings() {
@@ -1202,6 +1220,7 @@
         doSync();
         showToast('تم إيقاف التنبيهات.', '🔕');
         renderNotifyStatus();
+        checkNotifyHealth();
     }
 
     async function testNotification() {
@@ -1226,6 +1245,149 @@
         b.innerText = on ? '🔕 إيقاف التنبيهات' : '🔔 تفعيل التنبيهات';
         b.className = 'w-full font-bold py-3 rounded-2xl text-xs shadow-md text-white ' + (on ? 'bg-slate-500' : 'bg-blue-600');
         b.onclick = on ? disableNotifications : enableNotifications;
+    }
+
+    function toggleRem2() {
+        safeSet('wellness_rem2', document.getElementById('rem2-check').checked ? '1' : '0');
+    }
+
+    /* ===== فحص صحة التنبيهات ===== */
+    async function checkNotifyHealth() {
+        const box = document.getElementById('health-alert');
+        if (!box) return;
+        let msg = '', label = '', act = '';
+        if (notifyEnv() === 'capacitor') {
+            try {
+                const LN = window.Capacitor.Plugins.LocalNotifications;
+                const p = await LN.checkPermissions();
+                if (p.display !== 'granted') { msg = 'إذن الإشعارات غير مفعّل، فلن تصلك تنبيهات الجرعات.'; label = 'فعّل الإذن'; act = 'enableNotifications()'; }
+                else if (!notifyEnabled()) { msg = 'تنبيهات الأدوية متوقفة من الإعدادات.'; label = 'تفعيل'; act = 'enableNotifications()'; }
+                else if (LN.checkExactNotificationSetting) {
+                    const ex = await LN.checkExactNotificationSetting();
+                    if (ex && ex.exact_alarm && ex.exact_alarm !== 'granted') { msg = 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.'; label = 'ضبط الآن'; act = 'openExactAlarmSettings()'; }
+                }
+            } catch (e) {}
+        }
+        if (!msg) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+        box.innerHTML = `<div class="bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800/60 rounded-3xl p-3.5 space-y-2">
+            <div class="flex items-center gap-2 text-xs font-black text-rose-700 dark:text-rose-300"><span>🚨</span><span>تنبيهاتك معرّضة للتوقف</span></div>
+            <p class="text-[11px] text-rose-800 dark:text-rose-200 leading-relaxed">${msg}</p>
+            <button onclick="${act}" class="w-full bg-rose-600 text-white font-bold py-2 rounded-xl text-xs">${label}</button></div>`;
+        box.classList.remove('hidden');
+    }
+
+    /* ===== معالج الإعداد عند أول فتح ===== */
+    function openSetup() { renderSetup(0); document.getElementById('setup-modal').classList.remove('hidden'); }
+
+    function closeSetup() {
+        safeSet('wellness_setup_done', '1');
+        document.getElementById('setup-modal').classList.add('hidden');
+        checkNotifyHealth();
+    }
+
+    function renderSetup(step) {
+        const dots = [0, 1, 2].map(i => `<span class="inline-block w-2 h-2 rounded-full mx-0.5 ${i === step ? 'bg-violet-500' : 'bg-slate-300 dark:bg-slate-700'}"></span>`).join('');
+        const body = [
+            ['👋', 'مرحباً بك في Wellness', 'سنضبط معك في دقيقة واحدة ما يضمن وصول تنبيهات أدويتك ومواعيدك في وقتها، حتى والتطبيق مغلق.', '<button onclick="renderSetup(1)" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-black py-3 rounded-2xl text-xs">ابدأ الإعداد</button><button onclick="closeSetup()" class="w-full text-slate-400 text-[11px] font-bold py-1">تخطّي الآن</button>'],
+            ['🔔', 'فعّل التنبيهات', 'اسمح للتطبيق بإرسال الإشعارات ليذكّرك بجرعاتك في ساعتها.', '<button onclick="setupEnable()" class="w-full bg-blue-600 text-white font-black py-3 rounded-2xl text-xs">تفعيل التنبيهات</button><button onclick="renderSetup(2)" class="w-full text-slate-400 text-[11px] font-bold py-1">لاحقاً</button>'],
+            ['🔋', 'ليصلك كل تنبيه', 'من إعدادات هاتفك: اسمح بـ "المنبّهات والتذكيرات"، وفعّل للتطبيق التشغيل في الخلفية، واجعله "غير مقيّد" في البطارية. التفاصيل في الإعدادات ← 🔋 ضمان وصول التنبيهات.', '<button onclick="openExactAlarmSettings()" class="w-full bg-amber-500 text-white font-black py-3 rounded-2xl text-xs">⏰ ضبط المنبّهات الدقيقة</button><button onclick="closeSetup()" class="w-full bg-emerald-600 text-white font-black py-3 rounded-2xl text-xs">أنهيت الإعداد ✓</button>']
+        ][step];
+        document.getElementById('setup-card').innerHTML = `<div class="text-4xl">${body[0]}</div><h3 class="calli text-2xl text-slate-800 dark:text-slate-100">${body[1]}</h3><p class="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">${body[2]}</p><div class="space-y-2 pt-1">${body[3]}</div><div>${dots}</div>`;
+    }
+
+    async function setupEnable() { await enableNotifications(); renderSetup(2); }
+
+    /* ===== المشاركة الأصلية ===== */
+    async function shareText(text, title) {
+        try {
+            const SH = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+            if (SH) { await SH.share({ title, text, dialogTitle: title }); return true; }
+            if (navigator.share) { await navigator.share({ title, text }); return true; }
+        } catch (e) {}
+        return false;
+    }
+
+    function canShare() { return !!(navigator.share || (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share)); }
+
+    /* ===== الإحصاءات والتقرير ===== */
+    function computeStats(days) {
+        const now = new Date(), per = [], wd = Array.from({ length: 7 }, () => ({ t: 0, d: 0 })), meds = {};
+        let T = 0, D = 0;
+        for (let i = days; i >= 1; i--) {
+            const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+            const key = getDateKey(day);
+            if (key < START_DATE) continue;
+            const state = readJSON('meds_' + key, {});
+            let t = 0, dn = 0;
+            getMedsForDate(day).forEach(m => {
+                const ok = !!state[m.key || m.id];
+                t++; if (ok) dn++;
+                const e = meds[m.id] || (meds[m.id] = { name: m.name, icon: medIcon(m), t: 0, d: 0 });
+                e.t++; if (ok) e.d++;
+            });
+            T += t; D += dn; wd[day.getDay()].t += t; wd[day.getDay()].d += dn;
+            per.push({ day, t, d: dn });
+        }
+        let best = 0, run = 0;
+        per.forEach(x => { if (x.t > 0 && x.d === x.t) { run++; best = Math.max(best, run); } else if (x.t > 0) run = 0; });
+        return { T, D, per, wd, meds: Object.values(meds), best };
+    }
+
+    const pctOf = (d, t) => t ? Math.round(d / t * 100) : 0;
+
+    function renderStats() {
+        const box = document.getElementById('stats-box');
+        const st = computeStats(parseInt(document.getElementById('stats-days').value, 10));
+        if (!st.T) { box.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">لا توجد بيانات كافية بعد.</div>'; return; }
+        const col = x => !x.t ? 'bg-slate-200 dark:bg-slate-700' : x.d === x.t ? 'bg-emerald-500' : x.d / x.t >= 0.5 ? 'bg-amber-400' : 'bg-rose-400';
+        const days = st.wd.map((w, i) => ({ i, p: w.t ? w.d / w.t : -1 })).filter(x => x.p >= 0);
+        const bestD = days.reduce((a, b) => (b.p > a.p ? b : a), days[0]), worstD = days.reduce((a, b) => (b.p < a.p ? b : a), days[0]);
+        box.innerHTML = `
+            <div class="flex items-end justify-between"><span class="calli text-4xl bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">${pctOf(st.D, st.T)}%</span><span class="text-[11px] text-slate-500 dark:text-slate-400">${st.D} من ${st.T} جرعة${st.best >= 2 ? ' • أطول سلسلة: ' + daysWord(st.best) : ''}</span></div>
+            <div class="flex items-end gap-0.5 h-12">${st.per.map(x => `<div class="flex-1 rounded-sm ${col(x)}" style="height:${6 + Math.round(36 * (x.t ? x.d / x.t : 0))}px"></div>`).join('')}</div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${bestD ? `🌟 أكثر أيامك انتظاماً: <b>${DAY_NAMES[bestD.i]}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>💪 الأضعف: <b>${DAY_NAMES[worstD.i]}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
+            <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-300"><span>${m.icon} ${esc(m.name)}</span><span>${pctOf(m.d, m.t)}%</span></div><div class="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div class="h-2 rounded-full bg-gradient-to-l from-blue-500 to-violet-500" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
+    }
+
+    function makeReport() {
+        const days = parseInt(document.getElementById('report-days').value, 10), now = new Date();
+        const st = computeStats(days), name = getUserName();
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days), end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+        const L = [`📋 تقرير الالتزام الدوائي${name ? ' — ' + name : ''}`, `الفترة: ${fmtKey(getDateKey(start < new Date(START_DATE) ? new Date(START_DATE) : start))} إلى ${fmtKey(getDateKey(end))}`, '━━━━━━━━━━━━', '💊 الالتزام بالأدوية'];
+        if (!st.T) L.push('لا توجد جرعات مسجّلة في هذه الفترة.');
+        else {
+            L.push(`• الإجمالي: ${pctOf(st.D, st.T)}% (${st.D} من ${st.T} جرعة)`);
+            st.meds.forEach(m => L.push(`• ${m.name}: ${pctOf(m.d, m.t)}% (${m.d}/${m.t})${m.d < m.t ? ' — فاتت ' + (m.t - m.d) : ''}`));
+        }
+        const todayKey = getDateKey(now), ap = getAppointments().map(a => ({ a, dt: apptDateTime(a) }));
+        const past = ap.filter(x => x.dt < now && getDateKey(x.dt) >= getDateKey(start)).sort((x, y) => y.dt - x.dt).slice(0, 5);
+        const next = ap.filter(x => x.dt >= now).sort((x, y) => x.dt - y.dt).slice(0, 5);
+        L.push('━━━━━━━━━━━━', '🩺 المواعيد');
+        if (!past.length && !next.length) L.push('لا مواعيد مسجّلة.');
+        past.forEach(x => L.push(`• سابق: ${fmtKey(x.a.date)} ${x.a.time} — ${x.a.note || 'موعد طبي'}`));
+        next.forEach(x => L.push(`• قادم: ${fmtKey(x.a.date)} ${x.a.time} — ${x.a.note || 'موعد طبي'}`));
+        const notes = readArr('wellness_structured_notes').filter(n => n.date >= getDateKey(start) && n.date <= todayKey).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
+        L.push('━━━━━━━━━━━━', '📝 الملاحظات والأعراض');
+        if (!notes.length) L.push('لا ملاحظات في هذه الفترة.');
+        notes.forEach(n => L.push(`• ${fmtKey(n.date)}: ${String(n.text).replace(/\s+/g, ' ').slice(0, 200)}`));
+        L.push('━━━━━━━━━━━━', '⚕️ تقرير مولَّد آلياً من تطبيق Wellness للتذكير والمتابعة، ولا يغني عن التقييم الطبي. يُحسب الالتزام حتى أمس.');
+        document.getElementById('report-box').value = L.join('\n');
+    }
+
+    async function shareReport() {
+        const box = document.getElementById('report-box');
+        if (!box.value) makeReport();
+        if (!(await shareText(box.value, 'تقرير Wellness'))) copyReport();
+    }
+
+    async function copyReport() {
+        const box = document.getElementById('report-box');
+        if (!box.value) makeReport();
+        box.focus(); box.select();
+        let ok = false;
+        try { if (navigator.clipboard) { await navigator.clipboard.writeText(box.value); ok = true; } } catch (e) {}
+        if (!ok) { try { ok = document.execCommand('copy'); } catch (e) {} }
+        showToast(ok ? 'تم نسخ التقرير!' : 'حدّد النص يدوياً وانسخه.', ok ? '📋' : '⚠️');
     }
 
     function updateNav(v) {
@@ -1696,15 +1858,11 @@
         const box = document.getElementById('export-code-box');
         if (!box.value) generateBackupCode();
         if (!box.value) return;
-        try {
-            await navigator.share({ text: box.value });
-        } catch (e) {
-            // إلغاء المستخدم أو عدم الدعم: لا شيء
-        }
+        if (!(await shareText(box.value, 'نسخة Wellness الاحتياطية'))) showToast('تعذّرت المشاركة، استخدم زر النسخ.', '⚠️');
     }
 
     function validateBackup(raw) {
-        const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify)$/;
+        const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify|wellness_rem2)$/;
         const clean = {};
         for (const k of Object.keys(raw)) {
             if (!KEY_RE.test(k)) continue;           // تجاهل أي مفاتيح غريبة
@@ -1714,7 +1872,7 @@
                 if (v !== 'true' && v !== 'false') return null;
             } else if (k === 'wellness_hijri_offset') {
                 if (!/^-?[0-3]$/.test(v)) return null;
-            } else if (k === 'wellness_notify') {
+            } else if (k === 'wellness_notify' || k === 'wellness_rem2') {
                 if (!/^[01]$/.test(v)) return null;
             } else if (k === 'wellness_font_scale') {
                 if (!/^[1-3]$/.test(v)) return null;
@@ -1935,7 +2093,7 @@
         const pct = Math.round(done / total * 100);
         const mood = pct >= 90 ? 'أداء ممتاز 🌟' : pct >= 70 ? 'التزام جيد 👍' : 'يمكنك التحسّن، ابدأ بخطوة اليوم 💪';
         box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center"><h3 class="font-black text-xs text-slate-800 dark:text-slate-100">خلاصة الأسبوع</h3><span class="calli text-2xl bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">${pct}%</span></div>
+            <div class="flex justify-between items-center"><h3 class="font-black text-xs text-slate-800 dark:text-slate-100">خلاصة الأسبوع <button onclick="openSettings('stats')" class="text-[10px] text-violet-500 font-bold mr-2">تفاصيل ←</button></h3><span class="calli text-2xl bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">${pct}%</span></div>
             <div class="flex items-end justify-between gap-1.5 h-14">${cols.map(c => {
                 const p = c.st.total ? c.st.done / c.st.total : 0;
                 const color = !c.st.total ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-500' : c.i === 0 ? 'bg-amber-400' : 'bg-rose-400';
@@ -2267,8 +2425,9 @@
         setInterval(checkDueWeb, 20000);
         startRotators();
         updateNav('daily');
-        if (!localStorage.getItem('wellness_seen_guide')) { safeSet('wellness_seen_guide', '1'); openSettings('guide'); }
-        if (navigator.share) document.getElementById('share-btn').classList.remove('hidden');
+        checkNotifyHealth();
+        if (!localStorage.getItem('wellness_setup_done')) openSetup();
+        if (canShare()) document.getElementById('share-btn').classList.remove('hidden');
         setupImportGuard();
         updateThemeButtons();
         renderDailyView();
@@ -2278,6 +2437,7 @@
             updateApptAlert();
             updateMissedBadge();
             updateBackupReminder();
+            checkNotifyHealth();
         }, 60000);
         window.addEventListener('pagehide', clearBackupBoxes);
         document.addEventListener('visibilitychange', function() {
