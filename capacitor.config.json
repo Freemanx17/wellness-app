@@ -1,12 +1,18 @@
-
 {
-  "appId": "com.wellness.app",
+  "appId": "com.bensalem.wellness",
   "appName": "Wellness",
   "webDir": "www",
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_wellness",
       "iconColor": "#8b5cf6"
+    },
+    "SplashScreen": {
+      "launchShowDuration": 1800,
+      "launchAutoHide": true,
+      "backgroundColor": "#070921",
+      "androidScaleType": "CENTER_INSIDE",
+      "showSpinner": false
     }
   }
 }
