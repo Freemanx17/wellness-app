@@ -75,10 +75,15 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Show signing fingerprint
+      - name: Sign APK with the fixed key
         run: |
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | head -4
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          "$APKSIGNER" sign --ks debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android "$APK"
+          echo "=== fingerprint of debug.keystore in the repo ==="
+          keytool -list -v -keystore debug.keystore -storepass android 2>/dev/null | grep -E "SHA256|SHA1"
+          echo "=== fingerprint of the signed APK (must be identical) ==="
+          "$APKSIGNER" verify --print-certs "$APK" | grep -E "SHA-256|SHA-1"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
