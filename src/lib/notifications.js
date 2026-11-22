@@ -1,8 +1,107 @@
+import { getLang } from './i18n.js';
 import { apptDateTime, getAppointments, getMedsForDate } from './schedule.js';
 import { getDateKey, getStartDate, getStore, readJSON, safeSet } from './storage.js';
 
 let syncTimer = null;
 const firedWeb = new Set();
+
+const NOTIFY_TEXT = {
+    ar: {
+        medDue: '💊 حان موعد دوائك',
+        sensitiveSuffix: ' (جرعة حساسة)',
+        medAgain: '⏰ لم تؤشّر جرعتك بعد',
+        defaultAppt: 'موعد طبي',
+        apptTomorrow: '🩺 موعد طبي غداً',
+        apptToday: '🩺 موعدك الطبي اليوم',
+        apptHour: '🩺 موعدك بعد ساعة',
+        appt15: '🩺 موعدك بعد 15 دقيقة',
+        syncFail: 'تعذّرت جدولة التنبيهات.',
+        permDeniedCap: 'لم يُمنح إذن الإشعارات. فعّله من إعدادات الهاتف.',
+        exactWarn: 'فعّل "المنبّهات والتذكيرات" للتطبيق ليصل التنبيه في ساعته بدقة (حقل 🔋 في الإعدادات).',
+        permDeniedWeb: 'لم يُمنح إذن الإشعارات.',
+        unsupported: 'الإشعارات غير مدعومة في هذه البيئة.',
+        enabled: 'تم تفعيل التنبيهات!',
+        enableFail: 'تعذّر تفعيل التنبيهات.',
+        exactHint: 'افتح: الإعدادات ← التطبيقات ← Wellness ← المنبّهات والتذكيرات.',
+        disabled: 'تم إيقاف التنبيهات.',
+        testTitle: '🔔 تجربة التنبيه',
+        testBody: 'التنبيهات تعمل بنجاح!',
+        testNeedEnable: 'فعّل التنبيهات أولاً أو لا تدعمها هذه البيئة.',
+        testScheduled: 'سيصلك تنبيه تجريبي بعد 10 ثوانٍ. يمكنك إغلاق التطبيق.',
+        testFail: 'تعذّر إرسال التنبيه التجريبي.',
+        healthNoPerm: 'إذن الإشعارات غير مفعّل، فلن تصلك تنبيهات الجرعات.',
+        healthPermBtn: 'فعّل الإذن',
+        healthOff: 'تنبيهات الأدوية متوقفة من الإعدادات.',
+        healthOffBtn: 'تفعيل',
+        healthExact: 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.',
+        healthExactBtn: 'ضبط الآن'
+    },
+    fr: {
+        medDue: '💊 Heure de votre médicament',
+        sensitiveSuffix: ' (Dose sensible)',
+        medAgain: '⏰ Dose non encore validée',
+        defaultAppt: 'Rendez-vous médical',
+        apptTomorrow: '🩺 Rendez-vous demain',
+        apptToday: "🩺 Rendez-vous aujourd'hui",
+        apptHour: '🩺 Rendez-vous dans 1 heure',
+        appt15: '🩺 Rendez-vous dans 15 min',
+        syncFail: 'Impossible de planifier les rappels.',
+        permDeniedCap: "Autorisation de notification refusée. Activez-la dans les paramètres.",
+        exactWarn: 'Autorisez les « Alarmes et rappels » pour garantir des alertes à l’heure.',
+        permDeniedWeb: "Autorisation de notification refusée.",
+        unsupported: 'Notifications non prises en charge ici.',
+        enabled: 'Notifications activées !',
+        enableFail: "Impossible d'activer les notifications.",
+        exactHint: 'Ouvrez : Paramètres → Applications → Wellness → Alarmes et rappels.',
+        disabled: 'Notifications désactivées.',
+        testTitle: '🔔 Test de notification',
+        testBody: 'Les notifications fonctionnent !',
+        testNeedEnable: "Activez d'abord les notifications.",
+        testScheduled: 'Une notification test arrivera dans 10 secondes.',
+        testFail: "Échec de l'envoi du test.",
+        healthNoPerm: 'Autorisation de notifications désactivée.',
+        healthPermBtn: 'Autoriser',
+        healthOff: 'Les rappels sont désactivés dans les paramètres.',
+        healthOffBtn: 'Activer',
+        healthExact: 'Alarmes exactes non autorisées : les rappels peuvent être retardés.',
+        healthExactBtn: 'Régler'
+    },
+    en: {
+        medDue: '💊 Time for your medication',
+        sensitiveSuffix: ' (Sensitive dose)',
+        medAgain: '⏰ Dose not marked taken yet',
+        defaultAppt: 'Medical appointment',
+        apptTomorrow: '🩺 Medical visit tomorrow',
+        apptToday: '🩺 Medical visit today',
+        apptHour: '🩺 Medical visit in 1 hour',
+        appt15: '🩺 Medical visit in 15 min',
+        syncFail: 'Could not schedule reminders.',
+        permDeniedCap: 'Notification permission denied. Enable it in phone settings.',
+        exactWarn: 'Allow "Alarms & reminders" so notifications arrive on time.',
+        permDeniedWeb: 'Notification permission was not granted.',
+        unsupported: 'Notifications are not supported in this environment.',
+        enabled: 'Notifications enabled!',
+        enableFail: 'Failed to enable notifications.',
+        exactHint: 'Open: Settings → Apps → Wellness → Alarms & reminders.',
+        disabled: 'Notifications disabled.',
+        testTitle: '🔔 Notification Test',
+        testBody: 'Notifications are working!',
+        testNeedEnable: 'Enable notifications first or unsupported here.',
+        testScheduled: 'A test notification will arrive in 10 seconds.',
+        testFail: 'Failed to schedule test notification.',
+        healthNoPerm: 'Notification permission is off; dose alerts will not arrive.',
+        healthPermBtn: 'Enable Permission',
+        healthOff: 'Medication reminders are turned off in settings.',
+        healthOffBtn: 'Enable',
+        healthExact: 'Exact alarms permission is off; alerts may be delayed.',
+        healthExactBtn: 'Fix Now'
+    }
+};
+
+function nt(store, lang) {
+    const active = lang || getLang(store);
+    return NOTIFY_TEXT[active] || NOTIFY_TEXT.ar;
+}
 
 export function notifyEnv() {
     if (typeof window === 'undefined') return 'none';
@@ -22,7 +121,8 @@ export function rem2On(customStore) {
     return !s || s.getItem('wellness_rem2') !== '0';
 }
 
-export function buildReminders({ now = new Date(), store, startDate } = {}) {
+export function buildReminders({ now = new Date(), store, startDate, lang } = {}) {
+    const L = nt(store, lang);
     const sDate = startDate ?? getStartDate(store, now);
     const meds = [];
     const again = [];
@@ -37,23 +137,23 @@ export function buildReminders({ now = new Date(), store, startDate } = {}) {
             if (!m.time || state[m.key || m.id]) return;
             const [h, mi] = m.time.split(':').map(Number);
             const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
-            const body = `${m.name} — ${m.dose}` + (m.confirm ? ' (جرعة حساسة)' : '');
-            if (at > now) meds.push({ at: at.getTime(), title: '💊 حان موعد دوائك', body });
+            const body = `${m.name} — ${m.dose}` + (m.confirm ? L.sensitiveSuffix : '');
+            if (at > now) meds.push({ at: at.getTime(), title: L.medDue, body });
             const at2 = new Date(at.getTime() + 15 * 60000);
             if (secondReminder && i < 7 && at2 > now) {
-                again.push({ at: at2.getTime(), title: '⏰ لم تؤشّر جرعتك بعد', body });
+                again.push({ at: at2.getTime(), title: L.medAgain, body });
             }
         });
     }
 
     getAppointments(store).forEach(a => {
         const dt = apptDateTime(a);
-        const body = `${a.note || 'موعد طبي'} — ${a.time}`;
+        const body = `${a.note || L.defaultAppt} — ${a.time}`;
         [
-            [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1, 18, 0), '🩺 موعد طبي غداً'],
-            [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 8, 0), '🩺 موعدك الطبي اليوم'],
-            [new Date(dt.getTime() - 3600000), '🩺 موعدك بعد ساعة'],
-            [new Date(dt.getTime() - 900000), '🩺 موعدك بعد 15 دقيقة']
+            [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1, 18, 0), L.apptTomorrow],
+            [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 8, 0), L.apptToday],
+            [new Date(dt.getTime() - 3600000), L.apptHour],
+            [new Date(dt.getTime() - 900000), L.appt15]
         ].forEach(([t, title]) => {
             if (t > now && t <= dt && t.getTime() < horizon) {
                 appts.push({ at: t.getTime(), title, body });
@@ -75,6 +175,7 @@ export async function doSync(onToast) {
     const env = notifyEnv();
     if (env !== 'capacitor' && env !== 'appinventor') return;
     const list = notifyEnabled() ? buildReminders() : [];
+    const L = nt();
     try {
         if (env === 'capacitor') {
             const LN = window.Capacitor.Plugins.LocalNotifications;
@@ -97,7 +198,7 @@ export async function doSync(onToast) {
             window.AppInventor.setWebViewString('WELLNESS_SYNC:' + JSON.stringify(list));
         }
     } catch {
-        if (typeof onToast === 'function') onToast('تعذّرت جدولة التنبيهات.', '⚠️');
+        if (typeof onToast === 'function') onToast(L.syncFail, '⚠️');
     }
 }
 
@@ -120,83 +221,88 @@ export function checkDueWeb(onToast) {
 
 export async function enableNotifications(onToast) {
     const env = notifyEnv();
+    const L = nt();
     try {
         if (env === 'capacitor') {
             const LN = window.Capacitor.Plugins.LocalNotifications;
             let p = await LN.checkPermissions();
             if (p.display !== 'granted') p = await LN.requestPermissions();
             if (p.display !== 'granted') {
-                onToast?.('لم يُمنح إذن الإشعارات. فعّله من إعدادات الهاتف.', '⚠️');
+                onToast?.(L.permDeniedCap, '⚠️');
                 return;
             }
             try {
                 if (LN.checkExactNotificationSetting) {
                     const ex = await LN.checkExactNotificationSetting();
                     if (ex && ex.exact_alarm && ex.exact_alarm !== 'granted') {
-                        onToast?.('فعّل "المنبّهات والتذكيرات" للتطبيق ليصل التنبيه في ساعته بدقة (حقل 🔋 في الإعدادات).', '⚠️');
+                        onToast?.(L.exactWarn, '⚠️');
                     }
                 }
             } catch {}
         } else if (env === 'web') {
             if ((await Notification.requestPermission()) !== 'granted') {
-                onToast?.('لم يُمنح إذن الإشعارات.', '⚠️');
+                onToast?.(L.permDeniedWeb, '⚠️');
                 return;
             }
         } else if (env === 'none') {
-            onToast?.('الإشعارات غير مدعومة في هذه البيئة.', '⚠️');
+            onToast?.(L.unsupported, '⚠️');
             return;
         }
         safeSet('wellness_notify', '1');
-        onToast?.('تم تفعيل التنبيهات!', '🔔');
+        onToast?.(L.enabled, '🔔');
         await doSync(onToast);
     } catch {
-        onToast?.('تعذّر تفعيل التنبيهات.', '⚠️');
+        onToast?.(L.enableFail, '⚠️');
     }
 }
 
 export async function openExactAlarmSettings(onToast) {
+    const L = nt();
     try {
         const LN = window.Capacitor.Plugins.LocalNotifications;
         await LN.changeExactNotificationSetting();
     } catch {
-        onToast?.('افتح: الإعدادات ← التطبيقات ← Wellness ← المنبّهات والتذكيرات.', 'ℹ️');
+        onToast?.(L.exactHint, 'ℹ️');
     }
 }
 
 export function disableNotifications(onToast) {
+    const L = nt();
     safeSet('wellness_notify', '0');
     doSync(onToast);
-    onToast?.('تم إيقاف التنبيهات.', '🔕');
+    onToast?.(L.disabled, '🔕');
 }
 
 export async function testNotification(onToast) {
     const env = notifyEnv();
+    const L = nt();
     try {
         if (env === 'capacitor') {
             await window.Capacitor.Plugins.LocalNotifications.schedule({
                 notifications: [{
                     id: 999999,
-                    title: '🔔 تجربة التنبيه',
-                    body: 'التنبيهات تعمل بنجاح!',
+                    title: L.testTitle,
+                    body: L.testBody,
                     schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true }
                 }]
             });
         } else if (env === 'appinventor') {
             window.AppInventor.setWebViewString('WELLNESS_TEST');
         } else if (env === 'web' && Notification.permission === 'granted') {
-            setTimeout(() => new Notification('🔔 تجربة التنبيه', { body: 'التنبيهات تعمل بنجاح!' }), 10000);
+            setTimeout(() => new Notification(L.testTitle, { body: L.testBody }), 10000);
         } else {
-            onToast?.('فعّل التنبيهات أولاً أو لا تدعمها هذه البيئة.', '⚠️');
+            onToast?.(L.testNeedEnable, '⚠️');
             return;
         }
-        onToast?.('سيصلك تنبيه تجريبي بعد 10 ثوانٍ. يمكنك إغلاق التطبيق.', '⏱️');
+        onToast?.(L.testScheduled, '⏱️');
     } catch {
-        onToast?.('تعذّر إرسال التنبيه التجريبي.', '⚠️');
+        onToast?.(L.testFail, '⚠️');
     }
 }
 
 export async function getNotifyHealthStatus() {
     const s = getStore();
+    const L = nt(s);
     if (Date.now() < parseInt((s && s.getItem('wellness_health_snooze')) || '0', 10)) {
         return null;
     }
@@ -205,15 +311,15 @@ export async function getNotifyHealthStatus() {
             const LN = window.Capacitor.Plugins.LocalNotifications;
             const p = await LN.checkPermissions();
             if (p.display !== 'granted') {
-                return { msg: 'إذن الإشعارات غير مفعّل، فلن تصلك تنبيهات الجرعات.', label: 'فعّل الإذن', action: 'health-enable' };
+                return { msg: L.healthNoPerm, label: L.healthPermBtn, action: 'health-enable' };
             }
             if (!notifyEnabled()) {
-                return { msg: 'تنبيهات الأدوية متوقفة من الإعدادات.', label: 'تفعيل', action: 'health-enable' };
+                return { msg: L.healthOff, label: L.healthOffBtn, action: 'health-enable' };
             }
             if (LN.checkExactNotificationSetting) {
                 const ex = await LN.checkExactNotificationSetting();
                 if (ex && ex.exact_alarm && ex.exact_alarm !== 'granted') {
-                    return { msg: 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.', label: 'ضبط الآن', action: 'exact-alarm' };
+                    return { msg: L.healthExact, label: L.healthExactBtn, action: 'exact-alarm' };
                 }
             }
         } catch {}

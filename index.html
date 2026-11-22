@@ -7,87 +7,87 @@
     <link rel="stylesheet" href="./assets/fonts/fonts.css">
     <link rel="stylesheet" href="./dist/styles.css">
 </head>
-<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-300">
+<body class="min-h-screen flex flex-col transition-colors duration-300">
 
 <!-- Custom In-App Toast Notification -->
-<div id="toast-notification" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 hidden bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 border border-slate-700 transition-all">
-    <span id="toast-icon">✨</span>
+<div id="toast-notification" role="status" aria-live="polite" class="fixed top-16 left-1/2 transform -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 border border-slate-700 transition-all max-w-[90vw]">
+    <span id="toast-icon" aria-hidden="true">✨</span>
     <span id="toast-message">تمت العملية بنجاح!</span>
 </div>
 
 <!-- Custom Confirm Modal -->
-<div id="custom-confirm-modal" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="custom-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 text-center">
-        <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mx-auto text-lg font-bold">⚠️</div>
-        <h3 id="confirm-title" class="font-black text-sm text-slate-800 dark:text-slate-100">تأكيد الإجراء</h3>
-        <p id="confirm-text" class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">هل أنت متأكد من رغبتك في المتابعة؟</p>
+        <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-lg font-bold" aria-hidden="true">⚠️</div>
+        <h3 id="confirm-title" class="font-black text-base text-slate-800 dark:text-slate-100" data-i18n="confirmDefaultTitle">تأكيد الإجراء</h3>
+        <p id="confirm-text" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="confirmDefaultText">هل أنت متأكد من رغبتك في المتابعة؟</p>
         <div class="flex gap-2 pt-2">
-            <button id="confirm-yes-btn" type="button" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-2xl text-xs shadow-md transition">نعم، حذف</button>
-            <button type="button" data-action="cancel-confirm" class="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-2.5 rounded-2xl text-xs transition">إلغاء</button>
+            <button id="confirm-yes-btn" type="button" class="flex-1 btn-danger btn-danger-solid" data-i18n="confirmYesDelete">نعم، حذف</button>
+            <button type="button" data-action="cancel-confirm" class="flex-1 btn-secondary" data-i18n="cancel">إلغاء</button>
         </div>
     </div>
 </div>
 
 <!-- Header Section -->
 <header class="sticky top-2 z-40 px-3">
-    <div class="relative max-w-md mx-auto rounded-full overflow-hidden bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/70 dark:border-white/10 shadow-lg px-5 py-2.5 flex items-center justify-center gap-3">
-        <div class="logo-pulse w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-base shadow-md">💊</div>
+    <div class="relative max-w-md mx-auto rounded-full overflow-hidden bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md px-5 py-2.5 flex items-center justify-center gap-3">
+        <div class="logo-pulse w-10 h-10 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
         <div class="text-center">
-            <h1 class="title-shimmer text-base font-black tracking-widest leading-none">WELLNESS</h1>
-            <p id="header-sub" class="fade-swap text-[10px] text-slate-400 font-medium mt-0.5">Medication &amp; Care Companion</p>
+            <h1 class="brand-title text-base font-black leading-none">WELLNESS</h1>
+            <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
         </div>
     </div>
 </header>
 
 <!-- Main Container -->
-<main class="flex-1 max-w-md w-full mx-auto p-4 pb-36 space-y-4">
+<main class="flex-1 max-w-md w-full mx-auto p-4 pb-40 space-y-4">
 
-    <!-- Appointment alert banner (visible in all views) -->
-    <div id="appt-alert" class="hidden space-y-2"></div>
+    <!-- Banners (visible in all views) -->
+    <div id="appt-alert" class="hidden space-y-2" aria-live="polite"></div>
     <div id="backup-reminder" class="hidden"></div>
-    <div id="health-alert" class="hidden"></div>
+    <div id="health-alert" class="hidden" aria-live="polite"></div>
 
     <!-- VIEW 1: DAILY MEDS -->
-    <div id="view-daily" class="space-y-4">
+    <section id="view-daily" class="space-y-4" aria-label="Daily schedule">
 
         <!-- Missed dose badge -->
-        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-right bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 rounded-3xl p-3.5 space-y-1">
-            <div class="flex items-center gap-2 text-xs font-black text-rose-600 dark:text-rose-400"><span>⚠️</span><span>فاتتك جرعة</span></div>
-            <div id="missed-badge-text" class="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed whitespace-pre-line"></div>
-            <div class="text-[10px] text-rose-400">انقر للانتقال إلى ذلك اليوم</div>
+        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-3xl p-4 space-y-1 touch-target">
+            <div class="flex items-center gap-2 text-xs font-black text-rose-700 dark:text-rose-300"><span aria-hidden="true">⚠️</span><span data-i18n="missedDoseTitle">فاتتك جرعة</span></div>
+            <div id="missed-badge-text" class="text-xs text-rose-800 dark:text-rose-200 leading-relaxed whitespace-pre-line"></div>
+            <div class="text-xs font-semibold text-rose-600 dark:text-rose-400" data-i18n="missedDoseHint">انقر للانتقال إلى ذلك اليوم</div>
         </button>
 
-        <div class="bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-500 rounded-3xl p-4 text-white shadow-md space-y-1 relative overflow-hidden">
+        <div class="bg-[var(--color-primary)] rounded-3xl p-4 text-white shadow-md space-y-1.5 relative overflow-hidden">
             <div class="flex justify-between items-center">
-                <span class="text-[11px] font-bold bg-white/20 px-2.5 py-0.5 rounded-full">نصيحة طبية</span>
-                <span class="text-xs opacity-80" id="header-day-tag">السبت</span>
+                <span class="text-xs font-bold bg-white/20 px-3 py-1 rounded-full" data-i18n="medicalTipBadge">نصيحة طبية</span>
+                <span class="text-xs font-bold opacity-95" id="header-day-tag">السبت</span>
             </div>
             <p id="greeting-text" class="hidden calli text-2xl pt-1"></p>
-            <h3 class="font-bold text-sm pt-1" id="insight-title">تذكير الوصفة الطبية</h3>
-            <p class="text-[11px] opacity-90 leading-relaxed" id="insight-text">احرص على أخذ الجرعات في مواعيدها لضمان الفاعلية التامة.</p>
+            <h2 class="font-bold text-sm pt-1" id="insight-title">تذكير الوصفة الطبية</h2>
+            <p class="text-xs opacity-95 leading-relaxed" id="insight-text">احرص على أخذ الجرعات في مواعيدها لضمان الفاعلية التامة.</p>
         </div>
 
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <div class="flex items-center justify-between">
-                <button type="button" data-action="change-day" data-delta="-1" class="px-3.5 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-blue-50 transition">❮ الأمس</button>
-                <div class="text-center">
-                    <h2 id="current-day-name" class="calli text-3xl leading-snug bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">السبت</h2>
-                    <p id="current-date-string" class="text-xs text-slate-400 font-bold"></p>
-                    <p id="hijri-date" class="calli text-sm text-violet-500 dark:text-violet-300"></p>
-                    <div id="today-indicator" class="mt-1.5 flex justify-center"></div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <button type="button" data-action="change-day" data-delta="-1" class="btn-secondary min-w-[88px]" data-i18n="prevDay">❮ الأمس</button>
+                <div class="text-center flex-1 min-w-0">
+                    <h2 id="current-day-name" class="calli text-3xl leading-snug text-[var(--color-primary)] dark:text-indigo-300">السبت</h2>
+                    <p id="current-date-string" class="text-xs text-slate-600 dark:text-slate-300 font-bold"></p>
+                    <p id="hijri-date" class="calli text-sm text-[var(--color-primary)] dark:text-indigo-300"></p>
+                    <div id="today-indicator" class="mt-2 flex justify-center"></div>
                 </div>
-                <button type="button" data-action="change-day" data-delta="1" class="px-3.5 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-blue-50 transition">الغد ❯</button>
+                <button type="button" data-action="change-day" data-delta="1" class="btn-secondary min-w-[88px]" data-i18n="nextDay">الغد ❯</button>
             </div>
 
             <div class="space-y-2">
                 <div class="flex justify-between items-center text-xs font-bold">
-                    <span id="progress-text-label" class="text-violet-600 dark:text-violet-300">(0/0) 0%</span>
-                    <span class="text-slate-400">نسبة الإنجاز</span>
+                    <span id="progress-text-label" class="text-[var(--color-primary)] dark:text-indigo-300">(0/0) 0%</span>
+                    <span class="text-slate-600 dark:text-slate-300" data-i18n="completionRate">نسبة الإنجاز</span>
                 </div>
-                <div class="w-full bg-slate-100 dark:bg-white/10 h-3 rounded-full overflow-hidden">
-                    <div id="progress-bar" class="bg-gradient-to-l from-blue-500 to-violet-500 h-3 rounded-full transition-all duration-700" style="width: 0%"></div>
+                <div class="w-full bg-slate-200 dark:bg-white/10 h-3 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
+                    <div id="progress-bar" class="bg-[var(--color-primary)] h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
                 </div>
-                <div id="streak-chip" class="hidden inline-block text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800/50 px-2.5 py-1 rounded-full"></div>
+                <div id="streak-chip" class="hidden inline-block text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700/60 px-3 py-1 rounded-full"></div>
             </div>
         </div>
 
@@ -95,311 +95,329 @@
 
         <div id="medications-container" class="space-y-3"></div>
 
-        <!-- Upcoming card -->
+        <!-- Upcoming & summary cards -->
         <div id="upcoming-card"></div>
         <div id="weekly-summary"></div>
-    </div>
+    </section>
 
     <!-- VIEW 2: MEDS LIST -->
-    <div id="view-meds" class="hidden space-y-4">
-        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800">
-            <h3 class="font-black text-slate-800 dark:text-slate-100 text-sm">أدويتي</h3>
-            <button type="button" data-action="open-add-modal" class="text-xs font-bold bg-blue-600 text-white px-3.5 py-2 rounded-xl shadow-md">➕ إضافة دواء</button>
+    <section id="view-meds" class="hidden space-y-4" aria-label="My medications">
+        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
+            <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="myMedsTitle">أدويتي</h2>
+            <button type="button" data-action="open-add-modal" class="btn-primary" data-i18n="addMedBtn">➕ إضافة دواء</button>
         </div>
         <div id="meds-list" class="space-y-3"></div>
-    </div>
+    </section>
 
     <!-- VIEW 3: WEEKLY ACCORDION -->
-    <div id="view-weekly" class="hidden space-y-4">
+    <section id="view-weekly" class="hidden space-y-4" aria-label="Weekly schedule">
         <div class="tabs-slot"></div>
-        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800">
-            <h3 class="font-black text-slate-800 dark:text-slate-100 text-sm">الجدول الأسبوعي المجدول</h3>
-            <button type="button" data-action="switch-view" data-view="daily" class="text-xs font-bold bg-blue-50 dark:bg-blue-900/40 text-blue-600 px-3 py-1.5 rounded-xl">رجوع للرئيسية</button>
+        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
+            <h2 class="font-black text-slate-800 dark:text-slate-100 text-sm" data-i18n="weeklyScheduleTitle">الجدول الأسبوعي المجدول</h2>
+            <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backHome">رجوع للرئيسية</button>
         </div>
         <div id="weekly-accordion" class="space-y-2"></div>
-    </div>
+    </section>
 
     <!-- VIEW 4: MONTHLY CALENDAR -->
-    <div id="view-monthly" class="hidden space-y-4">
+    <section id="view-monthly" class="hidden space-y-4" aria-label="Monthly calendar">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-4">
-            <div class="flex justify-between items-center">
-                <h3 class="font-black text-slate-800 dark:text-slate-100 text-base" id="calendar-month-year">نوفمبر 2026</h3>
-                <button type="button" data-action="switch-view" data-view="daily" class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/40 px-3 py-1.5 rounded-xl">رجوع للرئيسية</button>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex justify-between items-center gap-3">
+                <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" id="calendar-month-year">نوفمبر 2026</h2>
+                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backHome">رجوع للرئيسية</button>
             </div>
-            <div class="flex items-center justify-between">
-                <button type="button" data-action="change-month" data-delta="-1" class="px-3.5 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-blue-50 transition">❮ الشهر السابق</button>
-                <button type="button" data-action="change-month" data-delta="1" class="px-3.5 py-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-blue-50 transition">الشهر التالي ❯</button>
+            <div class="flex items-center justify-between gap-2">
+                <button type="button" data-action="change-month" data-delta="-1" class="btn-secondary flex-1" data-i18n="prevMonth">❮ الشهر السابق</button>
+                <button type="button" data-action="change-month" data-delta="1" class="btn-secondary flex-1" data-i18n="nextMonth">الشهر التالي ❯</button>
             </div>
-            <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-400 mb-2">
+            <div id="calendar-weekdays" class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 dark:text-slate-300 mb-2">
                 <div>أحد</div><div>إثنين</div><div>ثلاثاء</div><div>أربعاء</div><div>خميس</div><div>جمعة</div><div>سبت</div>
             </div>
-            <div id="calendar-grid" class="grid grid-cols-7 gap-2 text-center text-xs" dir="rtl"></div>
-            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-center gap-x-4 gap-y-2 text-[11px] font-semibold text-slate-500">
-                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span> مجدول</div>
-                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> مكتمل</div>
-                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> فاتتك جرعة</div>
-                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> اليوم (قيد التنفيذ)</div>
-                <div class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block ring-2 ring-purple-500 ring-offset-1 dark:ring-offset-slate-900"></span> يوم دواء شهري</div>
+            <div id="calendar-grid" class="grid grid-cols-7 gap-2 text-center text-xs"></div>
+            <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-400 inline-block"></span> <span data-i18n="legendScheduled">مجدول</span></div>
+                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> <span data-i18n="legendDone">مكتمل</span></div>
+                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600 inline-block"></span> <span data-i18n="legendMissed">فاتتك جرعة</span></div>
+                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> <span data-i18n="legendToday">اليوم (قيد التنفيذ)</span></div>
+                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-400 inline-block ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-900"></span> <span data-i18n="legendMonthly">يوم دواء شهري</span></div>
             </div>
         </div>
-    </div>
+    </section>
 
     <!-- VIEW 5: NOTES MANAGEMENT -->
-    <div id="view-notes" class="hidden space-y-4">
+    <section id="view-notes" class="hidden space-y-4" aria-label="Health notes">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center">
-                <h3 id="note-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100">إضافة ملاحظة جديدة</h3>
-                <button type="button" data-action="switch-view" data-view="daily" class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/40 px-3 py-1.5 rounded-xl">رجوع</button>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex justify-between items-center gap-3">
+                <h2 id="note-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addNoteTitle">إضافة ملاحظة جديدة</h2>
+                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-3">
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 mb-1 block">تاريخ الملاحظة:</label>
-                    <input type="date" id="note-date-input" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500">
+                    <label for="note-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="noteDateLabel">تاريخ الملاحظة:</label>
+                    <input type="date" id="note-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 mb-1 block">نص الملاحظة أو العرض الجانبي:</label>
-                    <textarea id="note-text-input" rows="4" class="w-full p-3.5 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500" placeholder="اكتب التفاصيل الصحية هنا..."></textarea>
+                    <label for="note-text-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="noteTextLabel">نص الملاحظة أو العرض الجانبي:</label>
+                    <textarea id="note-text-input" rows="4" data-i18n-placeholder="notePlaceholder" class="w-full p-3.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" placeholder="اكتب التفاصيل الصحية هنا..."></textarea>
                 </div>
             </div>
 
             <div class="flex gap-2">
-                <button type="button" data-action="save-note" id="btn-save-note" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-2xl text-xs shadow-md transition">حفظ الملاحظة</button>
-                <button type="button" data-action="reset-note" id="btn-cancel-edit" class="hidden px-4 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-3 rounded-2xl text-xs transition">إلغاء</button>
+                <button type="button" data-action="save-note" id="btn-save-note" class="flex-1 btn-primary" data-i18n="saveNote">حفظ الملاحظة</button>
+                <button type="button" data-action="reset-note" id="btn-cancel-edit" class="hidden btn-secondary" data-i18n="cancel">إلغاء</button>
             </div>
         </div>
 
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <h4 class="font-black text-xs text-slate-400 uppercase tracking-wider">سجل الملاحظات المحفوظة</h4>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedNotesHeader">سجل الملاحظات المحفوظة</h3>
             <div id="notes-list-container" class="space-y-2.5"></div>
         </div>
-    </div>
+    </section>
 
     <!-- VIEW 6: SETTINGS (accordion) -->
-    <div id="view-settings" class="hidden space-y-3">
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="notify" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🔔 التنبيهات</span><span id="chev-notify" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+    <section id="view-settings" class="hidden space-y-3" aria-label="Settings">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="notify" aria-expanded="false" aria-controls="sec-notify" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secNotify">🔔 التنبيهات</span><span id="chev-notify" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-notify" class="hidden px-4 pb-4 space-y-3">
-                <p id="notify-status" class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"></p>
+                <p id="notify-status" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed"></p>
                 <button id="notify-toggle" type="button"></button>
-                <button type="button" data-action="test-notify" class="w-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 rounded-2xl text-xs">⏱️ تنبيه تجريبي بعد 10 ثوانٍ</button>
-                <label class="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"><input type="checkbox" id="rem2-check" data-action="toggle-rem2" class="mt-0.5 w-4 h-4"><span>تذكير ثانٍ بعد 15 دقيقة إن لم تؤشّر الجرعة (للأيام السبعة القادمة)</span></label>
-                <button type="button" data-action="open-setup" class="w-full bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 font-bold py-2.5 rounded-2xl text-xs">🧭 إعادة معالج الإعداد</button>
-                <p class="text-[10px] text-slate-400 leading-relaxed">يُجدوَل تنبيه لكل جرعة في ساعتها المحددة ولمواعيدك الطبية (مساء اليوم السابق، وصباح يومه، وقبله بساعة) للأيام الأربعة عشر القادمة، ويُحدَّث كلما غيّرت أدويتك أو فتحت التطبيق.</p>
+                <button type="button" data-action="test-notify" class="w-full btn-secondary" data-i18n="testNotifyBtn">⏱️ تنبيه تجريبي بعد 10 ثوانٍ</button>
+                <label class="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-h-[48px] py-1"><input type="checkbox" id="rem2-check" data-action="toggle-rem2" class="mt-0.5 w-5 h-5 shrink-0"><span data-i18n="rem2Label">تذكير ثانٍ بعد 15 دقيقة إن لم تؤشّر الجرعة (للأيام السبعة القادمة)</span></label>
+                <button type="button" data-action="open-setup" class="w-full btn-secondary" data-i18n="reopenSetupBtn">🧭 إعادة معالج الإعداد</button>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="notifyExplain">يُجدوَل تنبيه لكل جرعة في ساعتها المحددة ولمواعيدك الطبية (مساء اليوم السابق، وصباح يومه، وقبله بساعة) للأيام الأربعة عشر القادمة، ويُحدَّث كلما غيّرت أدويتك أو فتحت التطبيق.</p>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="battery" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🔋 ضمان وصول التنبيهات</span><span id="chev-battery" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="battery" aria-expanded="false" aria-controls="sec-battery" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secBattery">🔋 ضمان وصول التنبيهات</span><span id="chev-battery" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-battery" class="hidden px-4 pb-4 space-y-3">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
-                <ol class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed space-y-2 list-decimal pr-4">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
+                <ol class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed space-y-2 list-decimal pr-4">
                     <li><b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</li>
                     <li><b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</li>
                     <li><b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</li>
                     <li><b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</li>
                     <li>لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
                 </ol>
-                <p class="text-[10px] text-slate-400 leading-relaxed">أسماء القوائم تختلف بحسب شركة الهاتف (هونر وهواوي وشاومي وسامسونغ...)، لكن المعنى واحد.</p>
-                <button type="button" data-action="exact-alarm" class="w-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 font-bold py-2.5 rounded-2xl text-xs border border-amber-200 dark:border-amber-800/50">⏰ ضبط المنبّهات والتذكيرات</button>
+                <button type="button" data-action="exact-alarm" class="w-full btn-secondary" data-i18n="exactAlarmBtn">⏰ ضبط المنبّهات والتذكيرات</button>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="stats" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>📊 إحصاءات الالتزام</span><span id="chev-stats" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-stats" class="hidden px-4 pb-4 space-y-3"><select id="stats-days" data-action="stats-days" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7">آخر 7 أيام</option><option value="30" selected>آخر 30 يوماً</option><option value="90">آخر 90 يوماً</option></select><div id="stats-box" class="space-y-3"></div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="stats" aria-expanded="false" aria-controls="sec-stats" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secStats">📊 إحصاءات الالتزام</span><span id="chev-stats" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-stats" class="hidden px-4 pb-4 space-y-3"><select id="stats-days" data-action="stats-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select><div id="stats-box" class="space-y-3"></div></div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="report" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>📋 تقرير الطبيب</span><span id="chev-report" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-report" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400 leading-relaxed">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p><select id="report-days" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7">آخر 7 أيام</option><option value="30" selected>آخر 30 يوماً</option><option value="90">آخر 90 يوماً</option></select><button type="button" data-action="make-report" class="w-full bg-blue-600 text-white font-bold py-3 rounded-2xl text-xs shadow-md">إنشاء التقرير</button><textarea id="report-box" rows="9" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-[11px] bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea><div class="flex gap-2"><button type="button" data-action="share-report" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-2xl text-xs">📤 مشاركة</button><button type="button" data-action="copy-report" class="flex-1 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2.5 rounded-2xl text-xs">نسخ</button></div></div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="report" aria-expanded="false" aria-controls="sec-report" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secReport">📋 تقرير الطبيب</span><span id="chev-report" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-report" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p><select id="report-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select><button type="button" data-action="make-report" class="w-full btn-primary" data-i18n="makeReportBtn">إنشاء التقرير</button><textarea id="report-box" rows="9" data-i18n-placeholder="reportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea><div class="flex gap-2"><button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button><button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button></div></div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="motion" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🎞️ الحركة والأداء</span><span id="chev-motion" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="motion" aria-expanded="false" aria-controls="sec-motion" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secMotion">🎞️ الحركة والأداء</span><span id="chev-motion" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-motion" class="hidden px-4 pb-4 space-y-3">
-                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">الحركات المستمرة والتمويه تستهلك المعالج الرسومي والبطارية أثناء فتح التطبيق، خصوصاً في الهواتف الضعيفة.</p>
-                <div class="flex gap-2"><button type="button" id="motion-auto" data-action="set-motion" data-mode="auto">تلقائي</button><button type="button" id="motion-full" data-action="set-motion" data-mode="full">كامل</button><button type="button" id="motion-low" data-action="set-motion" data-mode="low">مخفّض</button></div>
-                <p class="text-[10px] text-slate-400 leading-relaxed"><b>تلقائي:</b> يهدأ التطبيق بعد دقيقة بلا لمس، وفي الليل (من 22:00 إلى 06:00)، ولمن فعّل تقليل الحركة في هاتفه، ويخفّف فحوصه الدورية عندئذ. <b>مخفّض:</b> هادئ دائماً. <b>كامل:</b> كل الحركات دائماً.</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="motionDesc">الحركات المستمرة والتمويه تستهلك المعالج الرسومي والبطارية أثناء فتح التطبيق، خصوصاً في الهواتف الضعيفة.</p>
+                <div class="flex gap-2"><button type="button" id="motion-auto" data-action="set-motion" data-mode="auto" data-i18n="motionAuto">تلقائي</button><button type="button" id="motion-full" data-action="set-motion" data-mode="full" data-i18n="motionFull">كامل</button><button type="button" id="motion-low" data-action="set-motion" data-mode="low" data-i18n="motionLow">مخفّض</button></div>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="hijri" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🌙 التاريخ الهجري</span><span id="chev-hijri" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-hijri" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400 leading-relaxed">اضبط التاريخ ليوافق رؤية الهلال عندكم بزيادة يوم أو إنقاصه.</p>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="hijri" aria-expanded="false" aria-controls="sec-hijri" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secHijri">🌙 التاريخ الهجري</span><span id="chev-hijri" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-hijri" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="hijriDesc">اضبط التاريخ ليوافق رؤية الهلال عندكم بزيادة يوم أو إنقاصه.</p>
             <div class="flex items-center justify-center gap-4">
-                <button type="button" data-action="hijri-offset" data-delta="1" class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-300 text-2xl font-black">+</button>
-                <div class="min-w-[120px] text-center"><div id="hijri-preview" class="calli text-xl text-violet-500 dark:text-violet-300"></div><div id="hijri-offset-label" class="text-[11px] text-slate-400 mt-1"></div></div>
-                <button type="button" data-action="hijri-offset" data-delta="-1" class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-300 text-2xl font-black">−</button>
+                <button type="button" data-action="hijri-offset" data-delta="1" aria-label="Increase Hijri day" class="btn-secondary w-12 h-12 text-xl font-black">+</button>
+                <div class="min-w-[120px] text-center"><div id="hijri-preview" class="calli text-xl text-[var(--color-primary)] dark:text-indigo-300"></div><div id="hijri-offset-label" class="text-xs text-slate-600 dark:text-slate-300 mt-1"></div></div>
+                <button type="button" data-action="hijri-offset" data-delta="-1" aria-label="Decrease Hijri day" class="btn-secondary w-12 h-12 text-xl font-black">−</button>
             </div></div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="backup" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>💾 النسخ الاحتياطي والاسترجاع الآمن</span><span id="chev-backup" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-backup" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400 leading-relaxed">انسخ الكود وأرسله عبر واتساب أو احفظه، ثم الصقه في خانة الاسترجاع لاستعادة بياناتك.</p>
-            <button type="button" data-action="gen-backup" class="w-full bg-blue-600 text-white font-bold py-3 rounded-2xl text-xs shadow-md">توليد ونسخ كود البيانات</button>
-            <textarea id="export-code-box" rows="3" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-[10px] bg-slate-50 dark:bg-slate-800 font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
-            <p id="backup-info" class="text-[10px] text-slate-400"></p>
-            <button type="button" data-action="copy-backup" class="w-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2 rounded-xl text-xs">نسخ الكود إلى الحافظة</button>
-            <button type="button" id="share-btn" data-action="share-backup" class="hidden w-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-bold py-2 rounded-xl text-xs border border-emerald-200 dark:border-emerald-800/50">مشاركة الكود (واتساب وغيره)</button>
-            <hr class="border-slate-100 dark:border-slate-800">
-            <label class="text-[11px] font-bold text-slate-400 block">لصق كود النسخة للاسترجاع:</label>
-            <textarea id="import-code-box" rows="3" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-[10px] bg-slate-50 dark:bg-slate-800 font-mono" placeholder="الصق الكود هنا (الكتابة اليدوية غير مسموحة)..."></textarea>
-            <button type="button" data-action="paste-backup" class="w-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold py-2 rounded-xl text-xs">لصق من الحافظة</button>
-            <button type="button" data-action="restore-backup" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-2xl text-xs shadow-md">استرجاع وتطبيق البيانات</button></div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="backup" aria-expanded="false" aria-controls="sec-backup" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secBackup">💾 النسخ الاحتياطي والاسترجاع الآمن</span><span id="chev-backup" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-backup" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="backupDesc">انسخ الكود وأرسله عبر واتساب أو احفظه، ثم الصقه في خانة الاسترجاع لاستعادة بياناتك.</p>
+            <button type="button" data-action="gen-backup" class="w-full btn-primary" data-i18n="genBackupBtn">توليد ونسخ كود البيانات</button>
+            <textarea id="export-code-box" rows="3" data-i18n-placeholder="exportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
+            <p id="backup-info" class="text-xs text-slate-600 dark:text-slate-300"></p>
+            <button type="button" data-action="copy-backup" class="w-full btn-secondary" data-i18n="copyCodeBtn">نسخ الكود إلى الحافظة</button>
+            <button type="button" id="share-btn" data-action="share-backup" class="hidden w-full btn-secondary" data-i18n="shareCodeBtn">مشاركة الكود (واتساب وغيره)</button>
+            <hr class="border-slate-200 dark:border-slate-800">
+            <label for="import-code-box" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="pasteLabel">لصق كود النسخة للاسترجاع:</label>
+            <textarea id="import-code-box" rows="3" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="importPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 font-mono" placeholder="الصق الكود هنا (الكتابة اليدوية غير مسموحة)..."></textarea>
+            <button type="button" data-action="paste-backup" class="w-full btn-secondary" data-i18n="pasteBtn">لصق من الحافظة</button>
+            <button type="button" data-action="restore-backup" class="w-full btn-primary" data-i18n="restoreBtn">استرجاع وتطبيق البيانات</button></div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="guide" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>📖 دليل الاستخدام</span><span id="chev-guide" class="text-slate-400 transition-transform duration-300">⌄</span></button>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="guide" aria-expanded="false" aria-controls="sec-guide" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secGuide">📖 دليل الاستخدام</span><span id="chev-guide" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-guide" class="hidden px-4 pb-4 space-y-3"><div id="guide-container" class="space-y-3"></div></div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="theme" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🎨 المظهر (الليلي والنهاري)</span><span id="chev-theme" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-theme" class="hidden px-4 pb-4 space-y-3"><div class="flex gap-2">
-                <button type="button" id="theme-dark" data-action="set-theme" data-dark="true">🌙 الوضع الليلي</button>
-                <button type="button" id="theme-light" data-action="set-theme" data-dark="false">☀️ الوضع النهاري</button>
-            </div></div>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="font" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>🔠 حجم الخط</span><span id="chev-font" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-font" class="hidden px-4 pb-4 space-y-3">
-                <p class="text-[11px] text-slate-400 leading-relaxed">كبّر الخط ليسهل عليك القراءة. يُطبَّق التغيير فوراً على كل التطبيق.</p>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="theme" aria-expanded="false" aria-controls="sec-theme" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secTheme">🎨 المظهر والتباين</span><span id="chev-theme" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-theme" class="hidden px-4 pb-4 space-y-3">
                 <div class="flex gap-2">
-                    <button type="button" id="font-1" data-action="set-font" data-level="1">عادي</button>
-                    <button type="button" id="font-2" data-action="set-font" data-level="2">كبير</button>
-                    <button type="button" id="font-3" data-action="set-font" data-level="3">أكبر</button>
+                    <button type="button" id="theme-dark" data-action="set-theme" data-dark="true" data-i18n="themeDark">🌙 الوضع الليلي</button>
+                    <button type="button" id="theme-light" data-action="set-theme" data-dark="false" data-i18n="themeLight">☀️ الوضع النهاري</button>
                 </div>
-                <p class="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-2xl p-3 leading-relaxed">مثال: خذ جرعتك في موعدها ولا تنسَ شرب الماء 💧</p>
+                <label class="flex items-center gap-3 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[48px] px-2 rounded-2xl border border-slate-200 dark:border-slate-700 cursor-pointer">
+                    <input type="checkbox" id="high-contrast-check" data-action="toggle-contrast" class="w-5 h-5">
+                    <span data-i18n="highContrastLabel">وضع التباين العالي (لوضوح أفضل)</span>
+                </label>
             </div>
         </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="name" class="w-full flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span>👋 اسمك</span><span id="chev-name" class="text-slate-400 transition-transform duration-300">⌄</span></button>
-            <div id="sec-name" class="hidden px-4 pb-4 space-y-3"><p class="text-[11px] text-slate-400">ليحيّيك التطبيق باسمك.</p>
-            <input type="text" id="user-name-input" data-action="save-user-name" maxlength="20" placeholder="اكتب اسمك" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="font" aria-expanded="false" aria-controls="sec-font" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secFont">🔠 حجم الخط</span><span id="chev-font" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-font" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="fontDesc">كبّر الخط ليسهل عليك القراءة. يُطبَّق التغيير فوراً ويدعم إعداد حجم الخط في هاتفك.</p>
+                <div class="flex gap-2">
+                    <button type="button" id="font-1" data-action="set-font" data-level="1" data-i18n="font1">عادي</button>
+                    <button type="button" id="font-2" data-action="set-font" data-level="2" data-i18n="font2">كبير</button>
+                    <button type="button" id="font-3" data-action="set-font" data-level="3" data-i18n="font3">أكبر</button>
+                </div>
+                <p class="text-xs text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-2xl p-3 leading-relaxed" data-i18n="fontPreview">مثال: خذ جرعتك في موعدها ولا تنسَ شرب الماء 💧</p>
+            </div>
         </div>
-        <p class="text-center text-[11px] font-bold tracking-wider pt-2"><span class="text-slate-400">Developed with</span> <span class="heartbeat text-rose-500">❤</span> <span class="text-slate-400">by</span> <span class="title-shimmer">Ben salem</span></p>
-    </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="lang" aria-expanded="false" aria-controls="sec-lang" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secLang">🌐 اللغة (Language)</span><span id="chev-lang" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-lang" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="langDesc">اختر لغة واجهة التطبيق:</p>
+                <div class="flex gap-2">
+                    <button type="button" id="lang-ar" data-action="set-lang" data-lang="ar">العربية</button>
+                    <button type="button" id="lang-fr" data-action="set-lang" data-lang="fr">Français</button>
+                    <button type="button" id="lang-en" data-action="set-lang" data-lang="en">English</button>
+                </div>
+            </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="name" aria-expanded="false" aria-controls="sec-name" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secName">👋 اسمك</span><span id="chev-name" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-name" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300" data-i18n="nameDesc">ليحيّيك التطبيق باسمك.</p>
+            <input type="text" id="user-name-input" data-action="save-user-name" maxlength="20" data-i18n-placeholder="namePlaceholder" placeholder="اكتب اسمك" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+        </div>
+        <p class="text-center text-xs font-bold tracking-wider pt-2"><span class="text-slate-600 dark:text-slate-300">Developed with</span> <span class="heartbeat text-rose-600" aria-hidden="true">❤</span> <span class="text-slate-600 dark:text-slate-300">by</span> <span class="brand-title">Ben Salem</span></p>
+    </section>
 
     <!-- VIEW 7: MEDICAL APPOINTMENTS -->
-    <div id="view-appointments" class="hidden space-y-4">
+    <section id="view-appointments" class="hidden space-y-4" aria-label="Medical appointments">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center">
-                <h3 id="appt-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100">إضافة موعد طبي</h3>
-                <button type="button" data-action="switch-view" data-view="daily" class="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-900/40 px-3 py-1.5 rounded-xl">رجوع</button>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex justify-between items-center gap-3">
+                <h2 id="appt-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addApptTitle">إضافة موعد طبي</h2>
+                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
             </div>
             <div class="space-y-2">
                 <div class="flex gap-2">
                     <div class="flex-1">
-                        <label class="text-[11px] font-bold text-slate-400 mb-1 block">تاريخ الموعد:</label>
-                        <input type="date" id="appt-date-input" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500">
+                        <label for="appt-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptDateLabel">تاريخ الموعد:</label>
+                        <input type="date" id="appt-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                     </div>
                     <div class="flex-1">
-                        <label class="text-[11px] font-bold text-slate-400 mb-1 block">الساعة:</label>
-                        <input type="time" id="appt-time-input" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500">
+                        <label for="appt-time-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptTimeLabel">الساعة:</label>
+                        <input type="time" id="appt-time-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                     </div>
                 </div>
                 <div>
-                    <label class="text-[11px] font-bold text-slate-400 mb-1 block">اسم الطبيب أو ملاحظة الموعد:</label>
-                    <input type="text" id="appt-note-input" placeholder="مثال: د. فلان - تحاليل المتابعة" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-500">
+                    <label for="appt-note-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptNoteLabel">اسم الطبيب أو ملاحظة الموعد:</label>
+                    <input type="text" id="appt-note-input" data-i18n-placeholder="apptNotePlaceholder" placeholder="مثال: د. فلان - تحاليل المتابعة" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
                 </div>
             </div>
             <div class="flex gap-2">
-                <button type="button" data-action="save-appt" id="btn-save-appt" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-2xl text-xs shadow-md transition">حفظ الموعد</button>
-                <button type="button" data-action="reset-appt" id="btn-cancel-appt" class="hidden px-4 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-3 rounded-2xl text-xs transition">إلغاء</button>
+                <button type="button" data-action="save-appt" id="btn-save-appt" class="flex-1 btn-primary" data-i18n="saveAppt">حفظ الموعد</button>
+                <button type="button" data-action="reset-appt" id="btn-cancel-appt" class="hidden btn-secondary" data-i18n="cancel">إلغاء</button>
             </div>
-            <p class="text-[10px] text-slate-400 leading-relaxed">سيظهر تنبيه بارز في التطبيق قبل الموعد بيوم، وفي يوم الموعد نفسه إلى حين حلول ساعته.</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="apptHint">سيظهر تنبيه بارز في التطبيق قبل الموعد بيوم، وفي يوم الموعد نفسه إلى حين حلول ساعته.</p>
         </div>
 
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
             <div id="appt-list-container" class="space-y-2.5"></div>
         </div>
-    </div>
+    </section>
 
 </main>
 
+<!-- Floating Action Button (Quick Add Med) -->
+<button id="fab-add-med" type="button" data-action="open-add-modal" class="fab-btn" aria-label="إضافة دواء جديد"></button>
+
 <!-- Modal: Add Custom Med -->
-<div id="add-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+<div id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
     <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
         <div class="flex justify-between items-center">
-            <h3 id="add-modal-title" class="font-black text-slate-800 dark:text-slate-100 text-sm">إضافة دواء جديد</h3>
-            <button type="button" data-action="close-add-modal" class="text-slate-400 font-bold">✕</button>
+            <h3 id="add-modal-title" class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="addMedModalTitle">إضافة دواء جديد</h3>
+            <button type="button" data-action="close-add-modal" aria-label="إغلاق" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
-        <input type="text" id="custom-name" placeholder="اسم الدواء" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <input type="text" id="custom-dose" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <select id="custom-type" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
-        <div class="space-y-2"><label class="text-[11px] font-bold text-slate-400 block">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label><div id="add-slots-box" class="flex flex-wrap gap-1.5"></div><div id="add-times-box" class="space-y-1.5"></div><p class="text-[10px] text-slate-400">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p></div>
+        <input type="text" id="custom-name" data-i18n-placeholder="medNamePlaceholder" placeholder="اسم الدواء" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+        <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+        <select id="custom-type" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
+        <div class="space-y-2"><label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="slotsLabel">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label><div id="add-slots-box" class="flex flex-wrap gap-1.5"></div><div id="add-times-box" class="space-y-1.5"></div><p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="slotsHint">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p></div>
         <div class="space-y-2">
-            <label class="text-[11px] font-bold text-slate-400 block">التكرار:</label>
-            <div class="flex gap-1.5">
-                <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily">يومياً</button>
-                <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days">أيام محددة</button>
-                <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly">شهرياً</button>
-                <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval">كل عدة أيام</button>
+            <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="repeatLabel">التكرار:</label>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily" data-i18n="modeDaily">يومياً</button>
+                <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days" data-i18n="modeDays">أيام محددة</button>
+                <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly" data-i18n="modeMonthly">شهرياً</button>
+                <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval" data-i18n="modeInterval">كل عدة أيام</button>
             </div>
             <div id="add-days-box" class="hidden flex flex-wrap gap-1.5"></div>
-            <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
-            <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+            <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" data-i18n-placeholder="monthDayPlaceholder" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+            <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" data-i18n-placeholder="everyDaysPlaceholder" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
         </div>
 
         <div class="space-y-2">
-            <label class="text-[11px] font-bold text-slate-400 block">المدة:</label>
-            <select id="custom-duration" data-action="duration-change" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-                <option value="0">بدون مدة (مستمر)</option>
-                <option value="7">أسبوع (7 أيام)</option>
-                <option value="14">أسبوعان (14 يوماً)</option>
-                <option value="30">شهر (30 يوماً)</option>
-                <option value="60">شهران (60 يوماً)</option>
-                <option value="90">3 أشهر (90 يوماً)</option>
-                <option value="custom">عدد أيام مخصص</option>
+            <label for="custom-duration" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="durationLabel">المدة:</label>
+            <select id="custom-duration" data-action="duration-change" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                <option value="0" data-i18n="durContinuous">بدون مدة (مستمر)</option>
+                <option value="7" data-i18n="dur7">أسبوع (7 أيام)</option>
+                <option value="14" data-i18n="dur14">أسبوعان (14 يوماً)</option>
+                <option value="30" data-i18n="dur30">شهر (30 يوماً)</option>
+                <option value="60" data-i18n="dur60">شهران (60 يوماً)</option>
+                <option value="90" data-i18n="dur90">3 أشهر (90 يوماً)</option>
+                <option value="custom" data-i18n="durCustom">عدد أيام مخصص</option>
             </select>
-            <input type="number" id="custom-duration-days" min="1" max="365" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+            <input type="number" id="custom-duration-days" min="1" max="365" data-i18n-placeholder="durDaysPlaceholder" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
         </div>
 
         <div class="space-y-2">
-            <label class="text-[11px] font-bold text-slate-400 block">تاريخ البدء:</label>
-            <input type="date" id="custom-start" class="w-full p-3 border dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+            <label for="custom-start" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="startDateLabel">تاريخ البدء:</label>
+            <input type="date" id="custom-start" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
         </div>
 
-        <label class="flex items-start gap-2 text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-4 h-4"><span>جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
-        <button id="btn-save-med" type="button" data-action="save-med" class="w-full bg-blue-600 text-white font-bold py-3 rounded-2xl text-xs shadow-md">حفظ وإضافة</button>
+        <label class="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-h-[48px] py-1"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-5 h-5 shrink-0"><span data-i18n="sensitiveDoseCheck">جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
+        <button id="btn-save-med" type="button" data-action="save-med" class="w-full btn-primary" data-i18n="saveAndAdd">حفظ وإضافة</button>
     </div>
 </div>
 
 <!-- Modal Details Window -->
-<div id="detail-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+<div id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
     <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
         <div class="flex justify-between items-center">
             <h3 id="modal-title" class="font-black text-base text-slate-800 dark:text-slate-100">اسم الدواء</h3>
-            <button type="button" data-action="close-detail-modal" class="text-slate-400 font-bold">✕</button>
+            <button type="button" data-action="close-detail-modal" aria-label="إغلاق" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
-        <p id="modal-sub" class="text-xs text-blue-600 dark:text-blue-400 font-medium">الوصف</p>
+        <p id="modal-sub" class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-bold">الوصف</p>
 
-        <div id="modal-warning" class="hidden bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 p-3 rounded-2xl text-[11px] font-bold text-rose-700 dark:text-rose-300 leading-relaxed"></div>
+        <div id="modal-warning" class="hidden bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 p-3 rounded-2xl text-xs font-bold text-rose-700 dark:text-rose-300 leading-relaxed"></div>
 
         <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl space-y-2 text-xs">
-            <div class="flex justify-between"><span class="text-slate-400">الجرعة:</span><span id="modal-dose" class="font-bold">01 قرص</span></div>
-            <div class="flex justify-between"><span class="text-slate-400">التوقيت:</span><span id="modal-time" class="font-bold">منتصف النهار</span></div>
+            <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300" data-i18n="doseLabel">الجرعة:</span><span id="modal-dose" class="font-bold">01 قرص</span></div>
+            <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300" data-i18n="timeLabel">التوقيت:</span><span id="modal-time" class="font-bold">منتصف النهار</span></div>
         </div>
-        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/40 p-3.5 rounded-2xl">
-            <h4 class="font-bold text-amber-800 dark:text-amber-300 text-xs mb-1">تعليمات الطبيب:</h4>
-            <p id="modal-instructions" class="text-[11px] text-amber-700 dark:text-amber-400 leading-relaxed">تعليمات...</p>
+        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800/50 p-3.5 rounded-2xl">
+            <h4 class="font-bold text-amber-900 dark:text-amber-300 text-xs mb-1" data-i18n="doctorInstructions">تعليمات الطبيب:</h4>
+            <p id="modal-instructions" class="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">تعليمات...</p>
         </div>
 
-        <button id="modal-edit-btn" type="button" class="hidden w-full bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-300 font-bold py-2.5 rounded-2xl text-xs border border-blue-200 dark:border-blue-800/50">✏️ تعديل هذا الدواء</button>
-        <button id="modal-delete-btn" type="button" class="hidden w-full bg-rose-50 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400 font-bold py-2.5 rounded-2xl text-xs border border-rose-200 dark:border-rose-800/50">🗑️ حذف هذا الدواء</button>
+        <button id="modal-edit-btn" type="button" class="hidden w-full btn-secondary" data-i18n="editThisMed">✏️ تعديل هذا الدواء</button>
+        <button id="modal-delete-btn" type="button" class="hidden w-full btn-danger" data-i18n="deleteThisMed">🗑️ حذف هذا الدواء</button>
     </div>
 </div>
 
 <!-- Modal: First-run Setup Wizard -->
-<div id="setup-modal" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+<div id="setup-modal" role="dialog" aria-modal="true" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
     <div id="setup-card" class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center"></div>
 </div>
 
-<!-- Bottom Navigation -->
-<nav class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">
-    <div class="relative max-w-md mx-auto rounded-full p-1.5 flex" style="background:rgba(14,16,42,.94);border:1px solid rgba(139,120,255,.28);box-shadow:0 10px 30px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)">
-        <div id="nav-indicator" class="absolute top-1.5 bottom-1.5 rounded-full" style="width:calc((100% - 12px) / 5);right:6px;background:linear-gradient(135deg,#6366f1,#8b5cf6);box-shadow:0 4px 14px rgba(139,92,246,.5);transition:right .35s cubic-bezier(.4,0,.2,1)"></div>
-        <button id="nav-daily" type="button" data-action="switch-view" data-view="daily" class="relative z-10 flex-1"><span class="text-lg block leading-none">🏠</span><span class="text-[10px] font-bold block mt-0.5">الرئيسية</span></button>
-        <button id="nav-meds" type="button" data-action="switch-view" data-view="meds" class="relative z-10 flex-1"><span class="text-lg block leading-none">💊</span><span class="text-[10px] font-bold block mt-0.5">الأدوية</span></button>
-        <button id="nav-monthly" type="button" data-action="switch-view" data-view="monthly" class="relative z-10 flex-1"><span class="text-lg block leading-none">📅</span><span class="text-[10px] font-bold block mt-0.5">التقويم</span></button>
-        <button id="nav-appointments" type="button" data-action="switch-view" data-view="appointments" class="relative z-10 flex-1"><span class="text-lg block leading-none">🩺</span><span class="text-[10px] font-bold block mt-0.5">المواعيد</span></button>
-        <button id="nav-settings" type="button" data-action="switch-view" data-view="settings" class="relative z-10 flex-1"><span class="text-lg block leading-none">⚙️</span><span class="text-[10px] font-bold block mt-0.5">الإعدادات</span></button>
+<!-- Bottom Navigation (SVG icons, 48dp targets) -->
+<nav aria-label="التنقل الرئيسي" class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">
+    <div class="relative max-w-md mx-auto rounded-full p-1.5 flex" style="background:rgba(14,16,42,.95);border:1px solid rgba(148,163,184,.28);box-shadow:0 10px 30px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)">
+        <div id="nav-indicator" class="absolute top-1.5 bottom-1.5 rounded-full" style="width:calc((100% - 12px) / 5);inset-inline-start:6px;background:var(--color-primary);box-shadow:0 4px 14px rgba(67,56,202,.45);transition:inset-inline-start .3s cubic-bezier(.4,0,.2,1)"></div>
+        <button id="nav-daily" type="button" data-action="switch-view" data-view="daily" aria-label="الرئيسية" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navDaily">الرئيسية</span></button>
+        <button id="nav-meds" type="button" data-action="switch-view" data-view="meds" aria-label="الأدوية" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navMeds">الأدوية</span></button>
+        <button id="nav-monthly" type="button" data-action="switch-view" data-view="monthly" aria-label="التقويم" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navMonthly">التقويم</span></button>
+        <button id="nav-appointments" type="button" data-action="switch-view" data-view="appointments" aria-label="المواعيد" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navAppointments">المواعيد</span></button>
+        <button id="nav-settings" type="button" data-action="switch-view" data-view="settings" aria-label="الإعدادات" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navSettings">الإعدادات</span></button>
     </div>
     <p id="footer-tip" class="hidden"></p>
 </nav>

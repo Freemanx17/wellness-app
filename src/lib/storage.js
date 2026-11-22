@@ -72,15 +72,27 @@ export function fmtKey(key) {
     return `${d}/${m}/${y}`;
 }
 
-export function dayLabel(d) {
-    return `${DAY_NAMES[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+export function dayLabel(d, dayNames = DAY_NAMES) {
+    return `${dayNames[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 export function esc(str) {
     return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-export function relDays(i) {
+export function relDays(i, lang = 'ar') {
+    if (lang === 'fr') {
+        if (i === 0) return "Aujourd'hui";
+        if (i === 1) return 'Demain';
+        if (i === 2) return 'Dans 2 jours';
+        return `Dans ${i} jours`;
+    }
+    if (lang === 'en') {
+        if (i === 0) return 'Today';
+        if (i === 1) return 'Tomorrow';
+        if (i === 2) return 'In 2 days';
+        return `In ${i} days`;
+    }
     if (i === 0) return 'اليوم';
     if (i === 1) return 'غداً';
     if (i === 2) return 'بعد يومين';
@@ -88,7 +100,9 @@ export function relDays(i) {
     return `بعد ${i} يوماً`;
 }
 
-export function daysWord(n) {
+export function daysWord(n, lang = 'ar') {
+    if (lang === 'fr') return n === 1 ? '1 jour' : `${n} jours`;
+    if (lang === 'en') return n === 1 ? '1 day' : `${n} days`;
     if (n === 1) return 'يوم واحد';
     if (n === 2) return 'يومان';
     if (n <= 10) return `${n} أيام`;
@@ -138,20 +152,27 @@ export function getFontLevel(customStore) {
     return FONT_SCALES[v] ? v : 1;
 }
 
+export function getHighContrast(customStore) {
+    const s = getStore(customStore);
+    return !!(s && s.getItem('wellness_high_contrast') === '1');
+}
+
 export function getHijriOffset(customStore) {
     const s = getStore(customStore);
     const v = parseInt(s ? s.getItem('wellness_hijri_offset') : '', 10);
     return Number.isFinite(v) ? Math.max(-3, Math.min(3, v)) : 0;
 }
 
-export function hijriText(d0, customStore) {
+export function hijriText(d0, customStore, lang = 'ar') {
     try {
         const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + getHijriOffset(customStore), 12);
-        const parts = new Intl.DateTimeFormat('ar-u-ca-islamic-umalqura-nu-latn', {
+        const locale = lang === 'fr' ? 'fr-u-ca-islamic-umalqura' : lang === 'en' ? 'en-u-ca-islamic-umalqura' : 'ar-u-ca-islamic-umalqura-nu-latn';
+        const parts = new Intl.DateTimeFormat(locale, {
             day: 'numeric', month: 'long', year: 'numeric'
         }).formatToParts(d);
         const g = t => (parts.find(p => p.type === t) || {}).value || '';
-        return `${g('day')} ${g('month')} ${g('year')} هـ`;
+        const suffix = lang === 'ar' ? ' هـ' : ' AH';
+        return `${g('day')} ${g('month')} ${g('year')}${suffix}`;
     } catch {
         return '';
     }

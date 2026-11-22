@@ -1,20 +1,15 @@
 import {
     CELEBRATION_MSGS,
-    CHIP_LABELS,
     CHIP_ORDER,
-    DAY_NAMES,
     DEFAULT_TIMES,
     FONT_SCALES,
-    FOOTER_TIPS,
     MED_TYPES,
-    MONTH_NAMES,
     SECTIONS,
-    SLOT_LABEL,
-    SUB_ROTATE,
-    TAB_GROUPS,
-    TABS
+    TAB_GROUPS
 } from './constants.js';
 import { applyBackupSnapshot, buildBackupCode, decodeBackupCode } from './backup.js';
+import { applyDocumentDirection, getDict, getLang, setLang, t } from './i18n.js';
+import { ICONS } from './icons.js';
 import { canShare, shareText } from './native.js';
 import {
     checkDueWeb,
@@ -47,6 +42,7 @@ import {
     fmtKey,
     getDateKey,
     getFontLevel,
+    getHighContrast,
     getHijriOffset,
     getStartDate,
     getUserName,
@@ -64,15 +60,18 @@ import {
 let currentDate = new Date();
 let calendarDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
 let isDark = localStorage.getItem('darkMode') === 'true';
+let isHighContrast = getHighContrast();
 let currentView = 'daily';
 let editingNoteId = null;
 let editingApptId = null;
 let missedTargetDate = null;
 let toastTimer = null;
 let celebrateNext = false;
+let lastCheckedKey = null;
 let importPrev = '';
 let idleTimer = null;
 let isIdle = false;
+let suppressCardClickUntil = 0;
 
 let addMode = 'daily';
 let addSlots = [1];
@@ -81,9 +80,98 @@ let editingMedId = null;
 let addDays = [];
 
 if (isDark) document.documentElement.classList.add('dark');
+if (isHighContrast) document.documentElement.classList.add('high-contrast');
+
+const GUIDE_STEPS = {
+    ar: [
+        ['💊', 'أضف أدويتك', 'من قائمة "الأدوية" أو زر ➕، اختر نوع الدواء والجرعة ووقته. ثم حدّد تكراره: يومياً، أو أياماً بعينها، أو شهرياً، أو كل عدة أيام.'],
+        ['✅', 'سجّل جرعاتك', 'اسحب بطاقة الدواء أو اضغط مربع التأشير بعد تناول الجرعة. الجرعة المؤشرة في يوم سابق تُقفل حفاظاً على دقة السجل.'],
+        ['🔔', 'التنبيهات', 'حدّد ساعة كل جرعة عند إضافة الدواء، ثم فعّل التنبيهات من الإعدادات ليصلك إشعار في هاتفك في ساعتها، وكذلك لمواعيدك الطبية.'],
+        ['🔥', 'تابع التزامك', 'شريط الإنجاز يبيّن تقدّم يومك، والأيام المتواصلة تعدّ التزامك الكامل. وفي التقويم: نقطة خضراء للمكتمل، وحمراء للفائت، وصفراء لليوم الجاري.'],
+        ['🩺', 'المواعيد والملاحظات', 'سجّل مواعيدك الطبية فيظهر لك تنبيه بارز قبلها بيوم وفي صباحها. ودوّن أعراضك وملاحظاتك لمراجعة طبيبك.'],
+        ['💾', 'احفظ بياناتك', 'بياناتك محفوظة على جهازك فقط. ولّد كود النسخ الاحتياطي من "الإعدادات" أسبوعياً واحفظه في مكان آمن.']
+    ],
+    fr: [
+        ['💊', 'Ajoutez vos médicaments', 'Depuis « Médicaments » ou le bouton +, choisissez le type, le dosage, les heures et la fréquence (quotidien, jours précis, mensuel, etc.).'],
+        ['✅', 'Validez vos prises', 'Glissez la carte ou cochez la case après avoir pris votre dose. Les jours passés validés sont verrouillés pour préserver l’historique.'],
+        ['🔔', 'Notifications', 'Définissez l’heure de chaque prise puis activez les notifications dans les Paramètres pour recevoir des rappels locaux.'],
+        ['🔥', 'Suivez votre régularité', 'La barre de progression indique l’avancement du jour et le calendrier utilise des codes couleur clairs.'],
+        ['🩺', 'Rendez-vous & notes', 'Enregistrez vos visites médicales et vos symptômes pour les partager facilement avec votre médecin.'],
+        ['💾', 'Sauvegardez vos données', 'Tout reste stocké localement sur votre appareil. Générez un code de sauvegarde chaque semaine.']
+    ],
+    en: [
+        ['💊', 'Add your medications', 'From Meds or the + button, choose type, dose, schedule times, and frequency (daily, specific weekdays, monthly, or every N days).'],
+        ['✅', 'Log your doses', 'Swipe a dose card or tap the checkbox after taking it. Past confirmed doses lock automatically to keep your log accurate.'],
+        ['🔔', 'Reminders', 'Set exact times for each dose and enable notifications in Settings for local reminders on your device.'],
+        ['🔥', 'Track adherence', 'The daily progress bar, streak counter, and color-coded monthly calendar help you stay consistent.'],
+        ['🩺', 'Visits & notes', 'Record medical appointments for advance alerts and keep dated symptom notes for your doctor.'],
+        ['💾', 'Back up regularly', 'Your data stays strictly on your device. Generate a backup code weekly in Settings and store it safely.']
+    ]
+};
+
+const BATTERY_CONTENT = {
+    ar: {
+        intro: 'بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:',
+        steps: [
+            '<b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.',
+            '<b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.',
+            '<b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل التشغيل في الخلفية.',
+            '<b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.',
+            'لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.'
+        ]
+    },
+    fr: {
+        intro: 'Certains téléphones ferment les applications en arrière-plan. Configurez ceci une seule fois pour garantir vos alertes :',
+        steps: [
+            '<b>Notifications :</b> Paramètres → Applications → Wellness → tout autoriser.',
+            '<b>Alarmes et rappels</b> (Android 12+) : autorisez via le bouton ci-dessous.',
+            '<b>Arrière-plan :</b> Paramètres → Batterie → Lancement d’applications → Wellness → autoriser l’exécution en arrière-plan.',
+            '<b>Optimisation batterie :</b> choisissez « Non restreint » ou « Ne pas optimiser ».',
+            'Évitez les nettoyeurs de mémoire automatiques qui ferment les apps.'
+        ]
+    },
+    en: {
+        intro: 'Some phones restrict background apps to save battery, delaying alerts. Adjust these once:',
+        steps: [
+            '<b>Notifications:</b> Settings → Apps → Wellness → allow all notifications.',
+            '<b>Alarms & reminders</b> (Android 12+): allow via the shortcut button below.',
+            '<b>Background running:</b> Settings → Battery → App launch → Wellness → allow background activity.',
+            '<b>Battery exception:</b> set Wellness to "Unrestricted" or "Don’t optimize".',
+            'Avoid aggressive RAM-cleaning tools that force-stop apps.'
+        ]
+    }
+};
+
+const CELEBRATION_EXTRA = {
+    fr: [
+        'Bravo ! Toutes vos doses du jour sont prises 🎉',
+        'Votre régularité aujourd’hui protège votre santé demain 💙',
+        'Journée complète, prenez soin de vous 🌿',
+        'Chaque petit geste compte pour votre bien-être ✨'
+    ],
+    en: [
+        'Well done! All doses for today are complete 🎉',
+        'Today’s consistency builds tomorrow’s health 💙',
+        'Day complete — wishing you good health 🌿',
+        'Small daily steps make a big difference ✨'
+    ]
+};
+
+const SUB_ROTATE_LOCAL = {
+    ar: ['Medication & Care Companion', 'رفيق العناية بالأدوية'],
+    fr: ['Medication & Care Companion', 'Compagnon de suivi médical'],
+    en: ['Wellness App', 'Medication & Care Companion']
+};
+
+function slotLabel(sl) {
+    if (sl === 1) return t('slotMorning');
+    if (sl === 2) return t('slotNoon');
+    return t('slotNight');
+}
 
 export function showToast(message, icon = '✨') {
     const toast = document.getElementById('toast-notification');
+    if (!toast) return;
     document.getElementById('toast-message').innerText = message;
     document.getElementById('toast-icon').innerText = icon;
     toast.classList.remove('hidden');
@@ -91,13 +179,12 @@ export function showToast(message, icon = '✨') {
     toastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 3000);
 }
 
-function showCustomConfirm(title, text, onYesCallback, yesLabel = 'نعم، حذف', danger = true) {
+function showCustomConfirm(title, text, onYesCallback, yesLabel = t('confirmYesDelete'), danger = true) {
     document.getElementById('confirm-title').innerText = title;
     document.getElementById('confirm-text').innerText = text;
     const yesBtn = document.getElementById('confirm-yes-btn');
     yesBtn.innerText = yesLabel;
-    yesBtn.className = 'flex-1 text-white font-bold py-2.5 rounded-2xl text-xs shadow-md transition ' +
-        (danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700');
+    yesBtn.className = danger ? 'flex-1 btn-danger btn-danger-solid' : 'flex-1 btn-primary';
     document.getElementById('custom-confirm-modal').classList.remove('hidden');
     yesBtn.onclick = function () {
         closeCustomConfirm();
@@ -125,9 +212,24 @@ function updateThemeButtons() {
     [['theme-dark', true], ['theme-light', false]].forEach(([id, d]) => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        btn.className = 'flex-1 py-2.5 rounded-2xl text-xs font-bold ' +
-            (isDark === d ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
+        btn.className = 'flex-1 ' + (isDark === d ? 'btn-primary' : 'btn-secondary');
+        btn.setAttribute('aria-pressed', String(isDark === d));
     });
+}
+
+export function applyHighContrast() {
+    isHighContrast = getHighContrast();
+    document.documentElement.classList.toggle('high-contrast', isHighContrast);
+    const chk = document.getElementById('high-contrast-check');
+    if (chk) chk.checked = isHighContrast;
+}
+
+function toggleContrast() {
+    const chk = document.getElementById('high-contrast-check');
+    const next = chk ? !!chk.checked : !isHighContrast;
+    safeSet('wellness_high_contrast', next ? '1' : '0');
+    applyHighContrast();
+    showToast(t(next ? 'toastContrastOn' : 'toastContrastOff'), '🌗');
 }
 
 export function applyFontScale() {
@@ -138,9 +240,9 @@ function updateFontButtons() {
     [1, 2, 3].forEach(l => {
         const btn = document.getElementById('font-' + l);
         if (!btn) return;
-        btn.className = 'flex-1 py-2.5 rounded-2xl font-bold ' +
-            (getFontLevel() === l ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300') +
+        btn.className = 'flex-1 ' + (getFontLevel() === l ? 'btn-primary' : 'btn-secondary') +
             ' ' + ({ 1: 'text-xs', 2: 'text-sm', 3: 'text-base' })[l];
+        btn.setAttribute('aria-pressed', String(getFontLevel() === l));
     });
 }
 
@@ -148,7 +250,106 @@ function setFontScale(l) {
     safeSet('wellness_font_scale', String(l));
     applyFontScale();
     updateFontButtons();
-    showToast('تم تغيير حجم الخط!', '🔠');
+    showToast(t('toastFontChanged'), '🔠');
+}
+
+function updateLangButtons() {
+    const active = getLang();
+    ['ar', 'fr', 'en'].forEach(code => {
+        const btn = document.getElementById('lang-' + code);
+        if (!btn) return;
+        btn.className = 'flex-1 ' + (active === code ? 'btn-primary' : 'btn-secondary');
+        btn.setAttribute('aria-pressed', String(active === code));
+    });
+}
+
+export function applyTranslations() {
+    const lang = getLang();
+    const dict = getDict(lang);
+
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.dataset.i18n;
+        if (!key) return;
+        const val = t(key, {}, lang);
+        if (typeof val === 'string') el.innerText = val;
+    });
+
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.dataset.i18nPlaceholder;
+        if (key) el.placeholder = t(key, {}, lang);
+    });
+
+    const weekdaysEl = document.getElementById('calendar-weekdays');
+    if (weekdaysEl && Array.isArray(dict.daysShort)) {
+        weekdaysEl.innerHTML = dict.daysShort.map(d => `<div>${esc(d)}</div>`).join('');
+    }
+
+    const navLabels = [
+        ['nav-daily', 'navDaily'],
+        ['nav-meds', 'navMeds'],
+        ['nav-monthly', 'navMonthly'],
+        ['nav-appointments', 'navAppointments'],
+        ['nav-settings', 'navSettings']
+    ];
+    navLabels.forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute('aria-label', t(key, {}, lang));
+    });
+
+    const fab = document.getElementById('fab-add-med');
+    if (fab) fab.setAttribute('aria-label', t('fabAddMed', {}, lang));
+
+    const bat = document.getElementById('sec-battery');
+    if (bat) {
+        const bData = BATTERY_CONTENT[lang] || BATTERY_CONTENT.ar;
+        const p = bat.querySelector('p');
+        const ol = bat.querySelector('ol');
+        if (p) p.innerText = bData.intro;
+        if (ol) {
+            ol.className = 'text-xs text-slate-700 dark:text-slate-200 leading-relaxed space-y-2 list-decimal ' + (lang === 'ar' ? 'pr-4' : 'pl-4');
+            ol.innerHTML = bData.steps.map(s => `<li>${s}</li>`).join('');
+        }
+    }
+
+    updateLangButtons();
+}
+
+function setAppLang(lang) {
+    const clean = setLang(lang);
+    applyDocumentDirection(clean);
+    applyTranslations();
+    fillTabs(currentView);
+    updateNav(currentView);
+    renderDailyView();
+    if (currentView === 'meds') renderMedsList();
+    if (currentView === 'monthly') renderCalendar();
+    if (currentView === 'weekly') renderWeeklyAccordion();
+    if (currentView === 'notes') renderNotesList();
+    if (currentView === 'appointments') renderApptList();
+    if (!document.getElementById('sec-guide').classList.contains('hidden')) renderGuide();
+    if (!document.getElementById('sec-notify').classList.contains('hidden')) renderNotifyStatus();
+    if (!document.getElementById('sec-stats').classList.contains('hidden')) renderStats();
+    if (!document.getElementById('sec-hijri').classList.contains('hidden')) updateHijriModal();
+    checkNotifyHealth();
+    showToast(t('toastLangChanged'), '🌐');
+}
+
+function injectStaticIcons() {
+    const logo = document.getElementById('header-logo-icon');
+    if (logo) logo.innerHTML = ICONS.pill;
+    const fab = document.getElementById('fab-add-med');
+    if (fab) fab.innerHTML = ICONS.plus;
+    const navIcons = {
+        'nav-daily': ICONS.home,
+        'nav-meds': ICONS.pill,
+        'nav-monthly': ICONS.calendar,
+        'nav-appointments': ICONS.stethoscope,
+        'nav-settings': ICONS.settings
+    };
+    Object.entries(navIcons).forEach(([id, svg]) => {
+        const slot = document.querySelector(`#${id} .nav-icon`);
+        if (slot) slot.innerHTML = svg;
+    });
 }
 
 function clearBackupBoxes() {
@@ -167,12 +368,20 @@ function toggleSection(id, force) {
     if (!body) return;
     const willOpen = force === true || body.classList.contains('hidden');
     SECTIONS.forEach(x => {
-        document.getElementById('sec-' + x).classList.add('hidden');
-        document.getElementById('chev-' + x).style.transform = '';
+        const sec = document.getElementById('sec-' + x);
+        const chev = document.getElementById('chev-' + x);
+        const btn = document.querySelector(`[data-action="toggle-section"][data-section="${x}"]`);
+        if (sec) sec.classList.add('hidden');
+        if (chev) chev.style.transform = '';
+        if (btn) btn.setAttribute('aria-expanded', 'false');
     });
     if (!willOpen) return;
     body.classList.remove('hidden');
-    document.getElementById('chev-' + id).style.transform = 'rotate(180deg)';
+    const openChev = document.getElementById('chev-' + id);
+    if (openChev) openChev.style.transform = 'rotate(180deg)';
+    const openBtn = document.querySelector(`[data-action="toggle-section"][data-section="${id}"]`);
+    if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
+
     if (id === 'guide') renderGuide();
     if (id === 'notify') {
         renderNotifyStatus();
@@ -181,8 +390,9 @@ function toggleSection(id, force) {
     if (id === 'stats') renderStats();
     if (id === 'motion') updateMotionButtons();
     if (id === 'hijri') updateHijriModal();
-    if (id === 'theme') updateThemeButtons();
+    if (id === 'theme') { updateThemeButtons(); applyHighContrast(); }
     if (id === 'font') updateFontButtons();
+    if (id === 'lang') updateLangButtons();
     if (id === 'name') document.getElementById('user-name-input').value = getUserName();
 }
 
@@ -197,18 +407,32 @@ function updateNav(v) {
     const active = map[v] || v;
     ids.forEach(id => {
         const el = document.getElementById('nav-' + id);
-        if (el) el.className = 'relative z-10 flex-1 py-1.5 transition-colors duration-300 ' + (id === active ? 'text-white' : 'text-slate-400');
+        if (!el) return;
+        const isCurrent = id === active;
+        el.className = 'relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors duration-300 ' + (isCurrent ? 'text-white' : 'text-slate-300');
+        if (isCurrent) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
     });
     const i = Math.max(0, ids.indexOf(active));
-    document.getElementById('nav-indicator').style.right = `calc(6px + ${i} * (100% - 12px) / 5)`;
+    const indicator = document.getElementById('nav-indicator');
+    if (indicator) {
+        indicator.style.right = '';
+        indicator.style.insetInlineStart = `calc(6px + ${i} * (100% - 12px) / 5)`;
+    }
+    const fab = document.getElementById('fab-add-med');
+    if (fab) fab.classList.toggle('hidden', !['daily', 'meds'].includes(v));
 }
 
 function fillTabs(v) {
     const g = TAB_GROUPS[v];
     const slot = g && document.querySelector('#view-' + v + ' .tabs-slot');
     if (!slot) return;
-    slot.innerHTML = '<div class="flex gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/60 dark:border-slate-800">' +
-        TABS[g].map(([id, label]) => `<button type="button" data-action="switch-view" data-view="${id}" class="flex-1 py-2 rounded-xl text-xs font-bold ${id === v ? 'bg-blue-600 text-white' : 'text-slate-500 dark:text-slate-300'}">${label}</button>`).join('') + '</div>';
+    const tabsByGroup = {
+        cal: [['monthly', t('tabMonthly')], ['weekly', t('tabWeekly')]],
+        care: [['appointments', t('tabAppointments')], ['notes', t('tabNotes')]]
+    };
+    slot.innerHTML = '<div class="flex gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">' +
+        tabsByGroup[g].map(([id, label]) => `<button type="button" data-action="switch-view" data-view="${id}" class="flex-1 min-h-[48px] rounded-xl text-xs font-bold ${id === v ? 'bg-[var(--color-primary)] text-white' : 'text-slate-600 dark:text-slate-300'}">${esc(label)}</button>`).join('') + '</div>';
 }
 
 export function switchView(viewName) {
@@ -246,12 +470,21 @@ function goToToday() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function greetingForNow() {
+function greetingForNow(name) {
     const h = new Date().getHours();
-    if (h >= 5 && h < 12) return 'صباح الخير ☀️';
-    if (h >= 12 && h < 17) return 'طاب نهارك 🌤️';
-    if (h >= 17 && h < 21) return 'مساء الخير 🌇';
-    return 'ليلة هادئة 🌙';
+    const lang = getLang();
+    if (lang === 'fr') {
+        const base = h >= 5 && h < 12 ? 'Bonjour' : h >= 12 && h < 18 ? 'Bon après-midi' : 'Bonsoir';
+        const ico = h >= 5 && h < 12 ? '☀️' : h >= 12 && h < 18 ? '🌤️' : '🌙';
+        return `${base}${name ? ' ' + name : ''} ${ico}`;
+    }
+    if (lang === 'en') {
+        const base = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 18 ? 'Good afternoon' : 'Good evening';
+        const ico = h >= 5 && h < 12 ? '☀️' : h >= 12 && h < 18 ? '🌤️' : '🌙';
+        return `${base}${name ? ', ' + name : ''} ${ico}`;
+    }
+    const base = h >= 5 && h < 12 ? 'صباح الخير ☀️' : h >= 12 && h < 17 ? 'طاب نهارك 🌤️' : h >= 17 && h < 21 ? 'مساء الخير 🌇' : 'ليلة هادئة 🌙';
+    return base.replace(/ (\S+)$/, name ? ' يا ' + name + ' $1' : ' $1');
 }
 
 function updateMissedBadge() {
@@ -259,6 +492,8 @@ function updateMissedBadge() {
     const now = new Date();
     const hour = now.getHours();
     const startDate = getStartDate();
+    const lang = getLang();
+    const dict = getDict(lang);
     const lines = [];
     let firstMissed = null;
 
@@ -283,8 +518,8 @@ function updateMissedBadge() {
         if (!firstMissed) firstMissed = new Date(d);
         const dd = String(d.getDate()).padStart(2, '0');
         const mm = String(d.getMonth() + 1).padStart(2, '0');
-        const label = i === 0 ? 'اليوم' : i === 1 ? 'أمس' : `${DAY_NAMES[d.getDay()]} ${dd}/${mm}`;
-        lines.push(`${label}: ${names.join('، ')}`);
+        const label = i === 0 ? t('todayLabel', {}, lang) : i === 1 ? t('yesterdayLabel', {}, lang) : `${dict.dayNames[d.getDay()]} ${dd}/${mm}`;
+        lines.push(`${label}: ${names.join(lang === 'ar' ? '، ' : ', ')}`);
     }
 
     if (!firstMissed) {
@@ -307,6 +542,7 @@ function goToMissedDay() {
 function launchConfetti(host) {
     try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch {}
     try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch {}
+    if (document.documentElement.classList.contains('calm')) return;
     const colors = ['#fde047', '#f472b6', '#60a5fa', '#ffffff', '#a7f3d0'];
     for (let i = 0; i < 26; i++) {
         const el = document.createElement('span');
@@ -328,13 +564,15 @@ function renderCelebration(isToday, total, done, streak, justCompleted) {
         box.innerHTML = '';
         return;
     }
-    const idx = Math.max(0, daysBetween(getStartDate(), new Date())) % CELEBRATION_MSGS.length;
+    const lang = getLang();
+    const msgs = CELEBRATION_EXTRA[lang] || CELEBRATION_MSGS;
+    const idx = Math.max(0, daysBetween(getStartDate(), new Date())) % msgs.length;
     const streakLine = streak >= 2
-        ? `<p class="text-[11px] opacity-90">🔥 ${daysWord(streak)} من الالتزام الكامل المتواصل</p>`
+        ? `<p class="text-xs opacity-95">${esc(t('streakBannerLine', { days: daysWord(streak, lang) }, lang))}</p>`
         : '';
     box.innerHTML = `
-        <div id="celebration-inner" class="relative overflow-hidden bg-gradient-to-r from-emerald-500 to-teal-500 rounded-3xl p-4 text-white shadow-md space-y-1 ${justCompleted ? 'pop-in' : ''}">
-            <div class="calli text-xl leading-relaxed">${CELEBRATION_MSGS[idx]}</div>
+        <div id="celebration-inner" class="relative overflow-hidden bg-emerald-700 dark:bg-emerald-800 rounded-3xl p-4 text-white shadow-md space-y-1 ${justCompleted ? 'pop-in' : ''}">
+            <div class="calli text-xl leading-relaxed">${esc(msgs[idx])}</div>
             ${streakLine}
         </div>`;
     if (justCompleted) launchConfetti(document.getElementById('celebration-inner'));
@@ -344,6 +582,8 @@ function renderWeeklySummary() {
     const box = document.getElementById('weekly-summary');
     const now = new Date();
     const startDate = getStartDate();
+    const lang = getLang();
+    const dict = getDict(lang);
     let total = 0;
     let done = 0;
     let missed = 0;
@@ -362,15 +602,16 @@ function renderWeeklySummary() {
     }
     if (total === 0) { box.innerHTML = ''; return; }
     const pct = Math.round((done / total) * 100);
-    const mood = pct >= 90 ? 'أداء ممتاز 🌟' : pct >= 70 ? 'التزام جيد 👍' : 'يمكنك التحسّن، ابدأ بخطوة اليوم 💪';
-    box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-        <div class="flex justify-between items-center"><h3 class="font-black text-xs text-slate-800 dark:text-slate-100">خلاصة الأسبوع <button type="button" data-action="open-settings" data-section="stats" class="text-[10px] text-violet-500 font-bold mr-2">تفاصيل ←</button></h3><span class="calli text-2xl bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">${pct}%</span></div>
-        <div class="flex items-end justify-between gap-1.5 h-14">${cols.map(c => {
+    const mood = pct >= 90 ? t('moodGreat', {}, lang) : pct >= 70 ? t('moodGood', {}, lang) : t('moodKeepGoing', {}, lang);
+    const missedPart = missed ? t('missedCountPart', { n: missed }, lang) : '';
+    box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="flex justify-between items-center gap-2"><h3 class="font-black text-xs text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))} <button type="button" data-action="open-settings" data-section="stats" class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-bold ms-2 min-h-[36px] px-1 underline">${esc(t('detailsLink', {}, lang))}</button></h3><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300">${pct}%</span></div>
+        <div class="flex items-end justify-between gap-1.5 h-16">${cols.map(c => {
             const p = c.st.total ? c.st.done / c.st.total : 0;
-            const color = !c.st.total ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-500' : c.i === 0 ? 'bg-amber-400' : 'bg-rose-400';
-            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="text-[9px] text-slate-400">${CHIP_LABELS[c.d.getDay()]}</span></div>`;
+            const color = !c.st.total ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-600' : c.i === 0 ? 'bg-amber-500' : 'bg-rose-500';
+            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="text-xs text-slate-500 dark:text-slate-300">${esc(dict.daysShort[c.d.getDay()])}</span></div>`;
         }).join('')}</div>
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">أكملت ${done} من ${total} جرعة${missed ? ' • فاتتك ' + missed : ''} — ${mood}</p></div>`;
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('weeklySummaryLine', { done, total, missed: missedPart, mood }, lang))}</p></div>`;
 }
 
 function renderUpcoming() {
@@ -378,9 +619,12 @@ function renderUpcoming() {
     if (!box) return;
     const now = new Date();
     const startDate = getStartDate();
+    const lang = getLang();
+    const dict = getDict(lang);
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const tMeds = getMedsForDate(tomorrow, { startDate });
-    const tomorrowText = tMeds.length ? tMeds.map(m => medIcon(m) + ' ' + esc(m.name)).join('، ') : 'لا توجد أدوية مجدولة';
+    const sep = lang === 'ar' ? '، ' : ', ';
+    const tomorrowText = tMeds.length ? tMeds.map(m => medIcon(m) + ' ' + esc(m.name)).join(sep) : esc(t('noMedsScheduled', {}, lang));
 
     const rows = [];
 
@@ -390,7 +634,11 @@ function renderUpcoming() {
         .sort((x, y) => x.dt - y.dt)[0];
     if (nextAppt) {
         const di = daysBetween(getDateKey(now), nextAppt.dt);
-        rows.push({ icon: '🩺', label: nextAppt.a.note || 'موعد طبي', right: `${relDays(di)} · ${dayLabel(nextAppt.dt)} ${nextAppt.a.time}` });
+        rows.push({
+            icon: '🩺',
+            label: nextAppt.a.note || t('defaultApptName', {}, lang),
+            right: `${relDays(di, lang)} · ${dayLabel(nextAppt.dt, dict.dayNames)} ${nextAppt.a.time}`
+        });
     }
 
     readArr('customMeds')
@@ -398,7 +646,7 @@ function renderUpcoming() {
         .slice(0, 4)
         .forEach(m => {
             const n = nextOccurrence(m.id, { now, startDate });
-            if (n) rows.push({ icon: medIcon(m), label: m.name, right: `${relDays(n.i)} · ${dayLabel(n.d)}` });
+            if (n) rows.push({ icon: medIcon(m), label: m.name, right: `${relDays(n.i, lang)} · ${dayLabel(n.d, dict.dayNames)}` });
         });
 
     readArr('customMeds').forEach(m => {
@@ -406,20 +654,24 @@ function renderUpcoming() {
         const idx = daysBetween(m.startDate, now);
         if (idx < 0 || idx >= m.durationDays) return;
         const left = m.durationDays - idx - 1;
-        rows.push({ icon: medIcon(m), label: m.name, right: left === 0 ? 'آخر يوم اليوم' : `باقٍ ${daysWord(left)}` });
+        rows.push({
+            icon: medIcon(m),
+            label: m.name,
+            right: left === 0 ? t('lastDayToday', {}, lang) : t('remainingDays', { days: daysWord(left, lang) }, lang)
+        });
     });
 
     box.innerHTML = `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200/60 dark:border-slate-800 space-y-3">
-            <h3 class="font-black text-xs text-slate-800 dark:text-slate-100">قادم قريباً</h3>
-            <div class="bg-blue-50 dark:bg-blue-900/20 rounded-2xl p-3 text-[11px] leading-relaxed">
-                <span class="font-black text-blue-600 dark:text-blue-400">غداً (${DAY_NAMES[tomorrow.getDay()]}):</span>
-                <span class="text-slate-600 dark:text-slate-300">${tomorrowText}</span>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-black text-xs text-slate-800 dark:text-slate-100">${esc(t('upcomingTitle', {}, lang))}</h3>
+            <div class="bg-indigo-50 dark:bg-indigo-950/40 rounded-2xl p-3 text-xs leading-relaxed">
+                <span class="font-black text-[var(--color-primary)] dark:text-indigo-300">${esc(t('tomorrowPrefix', { day: dict.dayNames[tomorrow.getDay()] }, lang))}</span>
+                <span class="text-slate-700 dark:text-slate-200"> ${tomorrowText}</span>
             </div>
             ${rows.map(r => `
-                <div class="flex justify-between items-center gap-3 text-[11px]">
+                <div class="flex justify-between items-center gap-3 text-xs">
                     <span class="font-bold text-slate-700 dark:text-slate-200">${r.icon} ${esc(r.label)}</span>
-                    <span class="text-blue-600 dark:text-blue-400 font-medium text-left">${esc(r.right)}</span>
+                    <span class="text-[var(--color-primary)] dark:text-indigo-300 font-medium text-end">${esc(r.right)}</span>
                 </div>`).join('')}
         </div>`;
 }
@@ -428,6 +680,8 @@ function updateApptAlert() {
     const box = document.getElementById('appt-alert');
     if (!box) return;
     const now = new Date();
+    const lang = getLang();
+    const dict = getDict(lang);
     const todayKey = getDateKey(now);
     const tomorrowKey = getDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 
@@ -445,9 +699,9 @@ function updateApptAlert() {
         return;
     }
     box.innerHTML = items.map(({ a, dt, stage }) => `
-        <button type="button" data-action="switch-view" data-view="appointments" class="w-full text-right bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-300 dark:border-amber-700/60 rounded-3xl p-3.5 space-y-1 shadow-sm">
-            <div class="flex items-center gap-2 text-xs font-black text-amber-700 dark:text-amber-300"><span>🩺</span><span>${stage === 'today' ? 'موعدك الطبي اليوم' : 'تذكير: موعد طبي غداً'}</span></div>
-            <div class="text-[11px] text-amber-800 dark:text-amber-200 leading-relaxed">${esc(a.note || 'موعد طبي')} — ${stage === 'today' ? 'الساعة ' + esc(a.time) : dayLabel(dt) + ' الساعة ' + esc(a.time)}</div>
+        <button type="button" data-action="switch-view" data-view="appointments" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-400 dark:border-amber-700/60 rounded-3xl p-4 space-y-1 shadow-sm touch-target">
+            <div class="flex items-center gap-2 text-xs font-black text-amber-800 dark:text-amber-300"><span aria-hidden="true">🩺</span><span>${esc(t(stage === 'today' ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang))}</span></div>
+            <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(a.note || t('defaultApptName', {}, lang))} — ${stage === 'today' ? t('atTime', {}, lang) + ' ' + esc(a.time) : dayLabel(dt, dict.dayNames) + ' ' + t('atTime', {}, lang) + ' ' + esc(a.time)}</div>
         </button>`).join('');
     box.classList.remove('hidden');
 }
@@ -456,6 +710,7 @@ function updateBackupReminder() {
     const box = document.getElementById('backup-reminder');
     if (!box) return;
     const now = new Date();
+    const lang = getLang();
     if (localStorage.getItem('wellness_backup_snooze') === getDateKey(now)) {
         box.classList.add('hidden');
         return;
@@ -465,22 +720,22 @@ function updateBackupReminder() {
     let text;
     if (Number.isFinite(last)) {
         days = Math.floor((now.getTime() - last) / 86400000);
-        text = `لم تنسخ بياناتك احتياطياً منذ ${daysWord(days)}.`;
+        text = t('backupReminderSince', { days: daysWord(days, lang) }, lang);
     } else {
         days = daysBetween(getStartDate(), now);
-        text = 'لم تنسخ بياناتك احتياطياً بعد.';
+        text = t('backupReminderNever', {}, lang);
     }
     if (days < 7) {
         box.classList.add('hidden');
         return;
     }
     box.innerHTML = `
-        <div class="bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/50 rounded-3xl p-3.5 space-y-2">
-            <div class="flex items-center gap-2 text-xs font-black text-sky-700 dark:text-sky-300"><span>💾</span><span>تذكير بالنسخ الاحتياطي</span></div>
-            <p class="text-[11px] text-sky-800 dark:text-sky-200 leading-relaxed">${text} بياناتك محفوظة داخل التطبيق فقط وقد تضيع عند مسح بياناته.</p>
+        <div class="bg-sky-50 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800/60 rounded-3xl p-4 space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-black text-sky-800 dark:text-sky-300"><span aria-hidden="true">💾</span><span>${esc(t('backupReminderTitle', {}, lang))}</span></div>
+            <p class="text-xs text-sky-900 dark:text-sky-200 leading-relaxed">${esc(text)} ${esc(t('backupReminderLocalNote', {}, lang))}</p>
             <div class="flex gap-2">
-                <button type="button" data-action="open-settings" data-section="backup" class="flex-1 bg-sky-600 text-white font-bold py-2 rounded-xl text-xs">انسخ الآن</button>
-                <button type="button" data-action="snooze-backup" class="px-4 bg-white/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-xl text-xs">لاحقاً</button>
+                <button type="button" data-action="open-settings" data-section="backup" class="flex-1 btn-primary">${esc(t('backupNow', {}, lang))}</button>
+                <button type="button" data-action="snooze-backup" class="btn-secondary">${esc(t('later', {}, lang))}</button>
             </div>
         </div>`;
     box.classList.remove('hidden');
@@ -494,16 +749,17 @@ function snoozeBackup() {
 async function checkNotifyHealth() {
     const box = document.getElementById('health-alert');
     if (!box) return;
+    const lang = getLang();
     const status = await getNotifyHealthStatus();
     if (!status) {
         box.classList.add('hidden');
         box.innerHTML = '';
         return;
     }
-    box.innerHTML = `<div class="bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800/60 rounded-3xl p-3.5 space-y-2">
-        <div class="flex items-center gap-2 text-xs font-black text-rose-700 dark:text-rose-300"><span>🚨</span><span>تنبيهاتك معرّضة للتوقف</span></div>
-        <p class="text-[11px] text-rose-800 dark:text-rose-200 leading-relaxed">${esc(status.msg)}</p>
-        <div class="flex gap-2"><button type="button" data-action="${status.action}" class="flex-1 bg-rose-600 text-white font-bold py-2 rounded-xl text-xs">${esc(status.label)}</button><button type="button" data-action="snooze-health" class="px-3 bg-white/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold py-2 rounded-xl text-xs">تأجيل 6 ساعات</button></div></div>`;
+    box.innerHTML = `<div class="bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800/60 rounded-3xl p-4 space-y-2.5">
+        <div class="flex items-center gap-2 text-xs font-black text-rose-800 dark:text-rose-300"><span aria-hidden="true">🚨</span><span>${esc(t('healthAlertTitle', {}, lang))}</span></div>
+        <p class="text-xs text-rose-900 dark:text-rose-200 leading-relaxed">${esc(status.msg)}</p>
+        <div class="flex gap-2"><button type="button" data-action="${esc(status.action)}" class="flex-1 btn-danger btn-danger-solid">${esc(status.label)}</button><button type="button" data-action="snooze-health" class="btn-secondary">${esc(t('snooze6h', {}, lang))}</button></div></div>`;
     box.classList.remove('hidden');
 }
 
@@ -514,7 +770,9 @@ function snoozeHealth() {
 
 export function renderDailyView() {
     const startDate = getStartDate();
-    const dayName = DAY_NAMES[currentDate.getDay()];
+    const lang = getLang();
+    const dict = getDict(lang);
+    const dayName = dict.dayNames[currentDate.getDay()];
     document.getElementById('current-day-name').innerText = dayName;
     document.getElementById('header-day-tag').innerText = dayName;
 
@@ -522,15 +780,14 @@ export function renderDailyView() {
     const m = String(currentDate.getMonth() + 1).padStart(2, '0');
     const y = currentDate.getFullYear();
     document.getElementById('current-date-string').innerText = `${d}/${m}/${y}`;
-    document.getElementById('hijri-date').innerText = hijriText(currentDate);
+    document.getElementById('hijri-date').innerText = hijriText(currentDate, undefined, lang);
 
     const dateKey = getDateKey(currentDate);
     const beforeStart = dateKey < startDate;
 
     const greetEl = document.getElementById('greeting-text');
     if (dateKey === getDateKey(new Date())) {
-        const uname = getUserName();
-        greetEl.innerText = greetingForNow().replace(/ (\S+)$/, uname ? ' يا ' + uname + ' $1' : ' $1');
+        greetEl.innerText = greetingForNow(getUserName());
         greetEl.classList.remove('hidden');
     } else {
         greetEl.classList.add('hidden');
@@ -538,16 +795,16 @@ export function renderDailyView() {
 
     const todayInd = document.getElementById('today-indicator');
     if (dateKey === getDateKey(new Date())) {
-        todayInd.innerHTML = '<span class="text-[11px] font-black text-white bg-blue-600 px-3.5 py-0.5 rounded-full">اليوم</span>';
+        todayInd.innerHTML = `<span class="text-xs font-black text-white bg-[var(--color-primary)] px-3.5 py-1 rounded-full">${esc(t('todayLabel', {}, lang))}</span>`;
     } else {
-        todayInd.innerHTML = '<button type="button" data-action="go-today" class="text-[11px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/40 px-3 py-1 rounded-full">↩ العودة إلى اليوم</button>';
+        todayInd.innerHTML = `<button type="button" data-action="go-today" class="btn-secondary !min-h-[40px] !py-1.5 !px-3 text-xs">${esc(t('backToToday', {}, lang))}</button>`;
     }
 
     const insightTitle = document.getElementById('insight-title');
     const insightText = document.getElementById('insight-text');
     if (beforeStart) {
-        insightTitle.innerText = 'قبل بداية العلاج';
-        insightText.innerText = 'لا توجد جرعات قبل أول يوم لك في التطبيق.';
+        insightTitle.innerText = t('beforeStartTitle', {}, lang);
+        insightText.innerText = t('beforeStartText', {}, lang);
     }
 
     const container = document.getElementById('medications-container');
@@ -560,28 +817,33 @@ export function renderDailyView() {
     const todayKeyNow = getDateKey(new Date());
 
     if (!beforeStart) {
-        insightTitle.innerText = meds.length ? 'جدول اليوم' : 'ابدأ رحلتك';
+        insightTitle.innerText = meds.length ? t('todayScheduleTitle', {}, lang) : t('startJourneyTitle', {}, lang);
+        const doneNow = meds.filter(item => savedState[item.key || item.id]).length;
         insightText.innerText = meds.length
-            ? `عدد جرعات اليوم: ${meds.length} • المكتمل: ${meds.filter(item => savedState[item.key || item.id]).length}`
-            : 'أضف أدويتك من قائمة "الأدوية" ليبدأ التطبيق بتذكيرك.';
+            ? t('todayScheduleText', { total: meds.length, done: doneNow }, lang)
+            : t('startJourneyText', {}, lang);
     }
 
     if (beforeStart) {
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-400 border border-slate-200/60 dark:border-slate-800 leading-relaxed">العلاج لم يبدأ بعد في هذا اليوم.<br>تاريخ البداية: ${fmtKey(startDate)}</div>`;
+        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${t('beforeStartEmpty', { date: esc(fmtKey(startDate)) }, lang)}</div></div>`;
     } else if (meds.length === 0 && readArr('customMeds').length === 0) {
-        container.innerHTML = `<div class="bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-500 text-white rounded-3xl p-6 text-center space-y-3 shadow-md">
-            <div class="text-4xl">👋</div>
-            <h3 class="calli text-2xl">مرحباً بك في Wellness</h3>
-            <p class="text-[12px] opacity-90 leading-relaxed">لم تضف أي دواء بعد. ابدأ بإضافة أدويتك ليرتّب لك التطبيق جدولك ويذكّرك بجرعاتك.</p>
+        container.innerHTML = `<div class="bg-white dark:bg-slate-900 border-2 border-[var(--color-primary)] rounded-3xl p-6 text-center space-y-3 shadow-md">
+            <div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div>
+            <h3 class="calli text-2xl text-slate-900 dark:text-white">${esc(t('welcomeTitle', {}, lang))}</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('welcomeBody', {}, lang))}</p>
             <div class="flex gap-2 pt-1">
-                <button type="button" data-action="open-add-modal" class="flex-1 bg-white text-violet-700 font-black py-2.5 rounded-2xl text-xs">➕ أضف دواءك الأول</button>
-                <button type="button" data-action="open-settings" data-section="guide" class="flex-1 bg-white/20 text-white font-bold py-2.5 rounded-2xl text-xs">📖 كيف يعمل؟</button>
+                <button type="button" data-action="open-add-modal" class="flex-1 btn-primary">${esc(t('addFirstMed', {}, lang))}</button>
+                <button type="button" data-action="open-settings" data-section="guide" class="flex-1 btn-secondary">${esc(t('howItWorks', {}, lang))}</button>
             </div></div>`;
     } else if (meds.length === 0) {
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-400 border border-slate-200/60 dark:border-slate-800">لا توجد أدوية مجدولة لهذا اليوم.</div>`;
+        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${esc(t('noMedsToday', {}, lang))}</div></div>`;
     }
 
-    const groupMeta = { 1: ['🌅', 'صباحاً'], 2: ['☀️', 'منتصف النهار'], 3: ['🌙', 'قبل النوم'] };
+    const groupMeta = {
+        1: ['🌅', t('slotMorning', {}, lang)],
+        2: ['☀️', t('slotNoon', {}, lang)],
+        3: ['🌙', t('slotNight', {}, lang)]
+    };
     const groupStats = {};
     meds.forEach(item => {
         const g = groupStats[item.order] || (groupStats[item.order] = { total: 0, done: 0 });
@@ -589,6 +851,13 @@ export function renderDailyView() {
         if (savedState[item.key || item.id]) g.done++;
     });
     let lastOrder = null;
+
+    if (meds.length > 0 && !isFuture) {
+        const hint = document.createElement('p');
+        hint.className = 'text-xs text-slate-500 dark:text-slate-400 px-1';
+        hint.innerText = t('swipeHint', {}, lang);
+        container.appendChild(hint);
+    }
 
     meds.forEach(med => {
         const medKey = med.key || med.id;
@@ -600,57 +869,75 @@ export function renderDailyView() {
             const meta = groupMeta[med.order] || ['💊', med.timeStr];
             const gs = groupStats[med.order];
             const head = document.createElement('div');
-            head.className = 'flex items-center gap-2 px-1 pt-1 text-[11px] font-black text-slate-400';
-            head.innerHTML = `<span>${meta[0]}</span><span>${meta[1]}</span><span class="text-blue-500">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>`;
+            head.className = 'flex items-center gap-2 px-1 pt-1 text-xs font-black text-slate-600 dark:text-slate-300';
+            head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>`;
             container.appendChild(head);
         }
 
         let doseLine = `${med.dose} • ${med.timeStr}`;
         if (med.durationDays) {
             const idx = daysBetween(med.startDate, currentDate) + 1;
-            doseLine += ` • اليوم ${idx} من ${med.durationDays}`;
+            doseLine += lang === 'ar'
+                ? ` • اليوم ${idx} من ${med.durationDays}`
+                : ` • ${idx}/${med.durationDays}`;
         }
 
-        const card = document.createElement('div');
-        card.className = `p-4 rounded-3xl border transition-all cursor-pointer flex flex-col gap-2.5 ${isChecked ? 'bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/50' : 'bg-white dark:bg-slate-900 border-slate-200/60 dark:border-slate-800 shadow-sm'}`;
+        const isLockedPast = isChecked && dateKey < todayKeyNow;
+        const disabledAttr = (isFuture || isLockedPast) ? 'disabled' : '';
+        const disabledClasses = disabledAttr ? 'opacity-40 cursor-not-allowed' : '';
+        const swipeActionLabel = isChecked ? t('swipeUndo', {}, lang) : t('swipeMarkDone', {}, lang);
+        const justPopClass = lastCheckedKey === medKey ? 'dose-just-checked' : '';
+
+        const wrap = document.createElement('div');
+        wrap.className = 'dose-swipe-wrap';
+        wrap.dataset.medKey = medKey;
+        wrap.dataset.locked = disabledAttr ? '1' : '0';
 
         const warningHtml = med.warning
-            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
+            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
             : '';
 
-        const disabledAttr = (isFuture || (isChecked && dateKey < todayKeyNow)) ? 'disabled' : '';
-        const disabledClasses = disabledAttr ? 'opacity-40 cursor-not-allowed' : '';
-
-        card.innerHTML = `
-            <div class="flex items-center justify-between">
-                <div class="flex items-center gap-3.5 flex-1" data-action="open-detail" data-id="${esc(med.id)}">
-                    <div class="w-10 h-10 rounded-2xl ${isChecked ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400'} flex items-center justify-center text-sm font-bold shadow-inner">${medIcon(med)}</div>
-                    <div>
-                        <h4 class="font-bold text-xs sm:text-sm text-slate-800 dark:text-slate-100 ${isChecked ? 'line-through text-slate-400 dark:text-slate-500' : ''}">${esc(med.name)}</h4>
-                        <p class="text-[11px] text-blue-600 dark:text-blue-400 font-medium">${esc(doseLine)}</p>
+        wrap.innerHTML = `
+            <div class="dose-swipe-bg" aria-hidden="true">
+                <span>${esc(swipeActionLabel)}</span>
+                <span>${esc(swipeActionLabel)}</span>
+            </div>
+            <div class="dose-swipe-card ${justPopClass} p-4 rounded-3xl border flex flex-col gap-2.5 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}">
+                        <div class="w-11 h-11 rounded-2xl ${isChecked ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-indigo-50 dark:bg-slate-800 text-[var(--color-primary)] dark:text-indigo-300'} flex items-center justify-center text-base font-bold shrink-0">${medIcon(med)}</div>
+                        <div class="min-w-0">
+                            <h4 class="font-bold text-sm text-slate-900 dark:text-slate-100 truncate ${isChecked ? 'line-through text-slate-500 dark:text-slate-400' : ''}">${esc(med.name)}</h4>
+                            <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(doseLine)}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${isLockedPast ? `<span class="text-slate-500 dark:text-slate-400" aria-hidden="true">${ICONS.lock}</span>` : ''}
+                        <label class="touch-target flex items-center justify-center cursor-pointer">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="${esc(med.name)}" data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="w-6 h-6 accent-[var(--color-primary)] rounded-lg border-slate-300 cursor-pointer ${disabledClasses}">
+                        </label>
                     </div>
                 </div>
-                <div class="flex items-center gap-2">
-                    ${(isChecked && dateKey < todayKeyNow) ? '<span class="text-xs" title="مؤكدة ومقفلة">🔒</span>' : ''}
-                    <input type="checkbox" ${isChecked ? 'checked' : ''} data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="w-6 h-6 text-blue-600 rounded-lg border-slate-300 focus:ring-blue-500 cursor-pointer ${disabledClasses}">
-                </div>
+                ${warningHtml}
             </div>
-            ${warningHtml}
         `;
-        container.appendChild(card);
+        container.appendChild(wrap);
     });
+    lastCheckedKey = null;
 
     const percent = meds.length > 0 ? Math.round((completedCount / meds.length) * 100) : 0;
     const complete = meds.length > 0 && completedCount === meds.length;
     document.getElementById('progress-text-label').innerText = `(${completedCount}/${meds.length}) ${percent}%`;
     const bar = document.getElementById('progress-bar');
     bar.style.width = `${percent}%`;
-    bar.className = (complete ? 'bg-gradient-to-l from-emerald-400 to-teal-500' : 'bg-gradient-to-l from-blue-500 to-violet-500') + ' h-3 rounded-full transition-all duration-700';
+    bar.className = (complete ? 'bg-emerald-600' : 'bg-[var(--color-primary)]') + ' h-3 rounded-full transition-all duration-500';
+    const barWrap = document.getElementById('progress-bar-wrap');
+    if (barWrap) barWrap.setAttribute('aria-valuenow', String(percent));
 
     const streak = computeStreak({ startDate });
     const chip = document.getElementById('streak-chip');
     if (streak >= 1) {
-        chip.innerText = `🔥 ${daysWord(streak)} من الالتزام الكامل`;
+        chip.innerText = t('streakLine', { days: daysWord(streak, lang) }, lang);
         chip.classList.remove('hidden');
     } else {
         chip.classList.add('hidden');
@@ -671,16 +958,22 @@ function applyToggle(medId) {
     const dateKey = getDateKey(currentDate);
     const before = dayStats(currentDate);
     const savedState = readJSON(`meds_${dateKey}`, {});
-    savedState[medId] = !savedState[medId];
+    const nowChecked = !savedState[medId];
+    savedState[medId] = nowChecked;
     safeSet(`meds_${dateKey}`, JSON.stringify(savedState));
+    if (nowChecked) {
+        lastCheckedKey = medId;
+        try { navigator.vibrate && navigator.vibrate(18); } catch {}
+    }
     const after = dayStats(currentDate);
     celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
     renderDailyView();
 }
 
 function toggleMed(medId) {
+    const lang = getLang();
     if (isFutureDate(currentDate)) {
-        showToast('عذراً، لا يمكن تأشير أدوية لم يحن تاريخها بعد!', '⚠️');
+        showToast(t('toastFutureLocked', {}, lang), '⚠️');
         renderDailyView();
         return;
     }
@@ -688,19 +981,98 @@ function toggleMed(medId) {
     const willCheck = !state[medId];
 
     if (!willCheck && getDateKey(currentDate) < getDateKey(new Date())) {
-        showToast('لا يمكن إلغاء تأشير جرعة تناولتها في يوم سابق.', '🔒');
+        showToast(t('toastPastLocked', {}, lang), '🔒');
         renderDailyView();
         return;
     }
 
     const medObj = getMedsForDate(currentDate).find(m => (m.key || m.id) === medId);
     if (medObj && medObj.confirm && willCheck) {
-        showCustomConfirm('تأكيد الجرعة', `هل أخذت "${medObj.name}" الآن؟ تأكد أنك لم تأخذ هذه الجرعة من قبل.`, () => {
-            applyToggle(medId);
-        }, 'نعم، أخذتها', false);
+        showCustomConfirm(
+            t('confirmDoseTitle', {}, lang),
+            t('confirmDoseText', { name: medObj.name }, lang),
+            () => { applyToggle(medId); },
+            t('confirmDoseYes', {}, lang),
+            false
+        );
         return;
     }
     applyToggle(medId);
+}
+
+function setupSwipeCards() {
+    const container = document.getElementById('medications-container');
+    if (!container) return;
+
+    let activeWrap = null;
+    let cardEl = null;
+    let bgEl = null;
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let dragging = false;
+    let lockedHorizontal = false;
+
+    const resetVisual = () => {
+        if (cardEl) {
+            cardEl.classList.remove('is-dragging');
+            cardEl.style.transform = '';
+        }
+        if (bgEl) bgEl.style.opacity = '0';
+        activeWrap = null;
+        cardEl = null;
+        bgEl = null;
+        dx = 0;
+        dragging = false;
+        lockedHorizontal = false;
+    };
+
+    container.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('input, button, label')) return;
+        const wrap = e.target.closest('.dose-swipe-wrap');
+        if (!wrap || wrap.dataset.locked === '1') return;
+        activeWrap = wrap;
+        cardEl = wrap.querySelector('.dose-swipe-card');
+        bgEl = wrap.querySelector('.dose-swipe-bg');
+        startX = e.clientX;
+        startY = e.clientY;
+        dx = 0;
+        dragging = true;
+        lockedHorizontal = false;
+    });
+
+    container.addEventListener('pointermove', (e) => {
+        if (!dragging || !cardEl) return;
+        const deltaX = e.clientX - startX;
+        const deltaY = e.clientY - startY;
+        if (!lockedHorizontal) {
+            if (Math.abs(deltaY) > 14 && Math.abs(deltaY) > Math.abs(deltaX)) {
+                resetVisual();
+                return;
+            }
+            if (Math.abs(deltaX) > 12 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) {
+                lockedHorizontal = true;
+                cardEl.classList.add('is-dragging');
+            } else {
+                return;
+            }
+        }
+        dx = Math.max(-110, Math.min(110, deltaX));
+        cardEl.style.transform = `translateX(${dx}px)`;
+        if (bgEl) bgEl.style.opacity = String(Math.min(1, Math.abs(dx) / 72));
+    });
+
+    const endSwipe = () => {
+        if (!dragging || !activeWrap) return;
+        const medKey = activeWrap.dataset.medKey;
+        const triggered = lockedHorizontal && Math.abs(dx) >= 72;
+        if (lockedHorizontal) suppressCardClickUntil = Date.now() + 280;
+        resetVisual();
+        if (triggered && medKey) toggleMed(medKey);
+    };
+
+    container.addEventListener('pointerup', endSwipe);
+    container.addEventListener('pointercancel', resetVisual);
 }
 
 function changeMonth(amount) {
@@ -713,13 +1085,14 @@ function renderCalendar() {
     grid.innerHTML = '';
     const year = calendarDate.getFullYear();
     const month = calendarDate.getMonth();
+    const dict = getDict();
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const totalDays = new Date(year, month + 1, 0).getDate();
     const todayKey = getDateKey(new Date());
     const startDate = getStartDate();
 
-    document.getElementById('calendar-month-year').innerText = `${MONTH_NAMES[month]} ${year}`;
+    document.getElementById('calendar-month-year').innerText = `${dict.monthNames[month]} ${year}`;
 
     for (let i = 0; i < firstDayIndex; i++) {
         grid.appendChild(document.createElement('div'));
@@ -737,19 +1110,21 @@ function renderCalendar() {
             const state = readJSON(`meds_${key}`, {});
             const done = meds.filter(m => state[m.key || m.id]).length;
             const allDone = done === meds.length;
-            if (key < todayKey) dotClass = allDone ? 'bg-emerald-500' : 'bg-rose-500';
-            else if (key === todayKey) dotClass = allDone ? 'bg-emerald-500' : 'bg-amber-400';
+            if (key < todayKey) dotClass = allDone ? 'bg-emerald-600' : 'bg-rose-600';
+            else if (key === todayKey) dotClass = allDone ? 'bg-emerald-600' : 'bg-amber-500';
             else dotClass = 'bg-slate-400';
         }
-        const ring = isInjection ? ' ring-2 ring-purple-500 ring-offset-1 dark:ring-offset-slate-800' : '';
+        const ring = isInjection ? ' ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-800' : '';
 
-        const cell = document.createElement('div');
-        cell.className = `h-11 rounded-2xl flex flex-col items-center justify-center text-xs font-bold border transition cursor-pointer ${isToday ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-600' : 'border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-200 hover:border-blue-400'}`;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = `min-h-[48px] rounded-2xl flex flex-col items-center justify-center text-xs font-bold border transition cursor-pointer ${isToday ? 'border-[var(--color-primary)] bg-indigo-50 dark:bg-indigo-950/40 text-[var(--color-primary)] dark:text-indigo-300' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-800 dark:text-slate-100 hover:border-[var(--color-primary)]'}`;
         cell.dataset.action = 'select-calendar-day';
         cell.dataset.dateKey = key;
+        cell.setAttribute('aria-label', `${d} ${dict.monthNames[month]}`);
         cell.innerHTML = `
             <span>${d}</span>
-            <span class="w-2 h-2 rounded-full mt-1 ${dotClass}${ring}"></span>
+            <span class="w-2.5 h-2.5 rounded-full mt-1 ${dotClass}${ring}" aria-hidden="true"></span>
         `;
         grid.appendChild(cell);
     }
@@ -758,19 +1133,21 @@ function renderCalendar() {
 function renderWeeklyAccordion() {
     const container = document.getElementById('weekly-accordion');
     container.innerHTML = '';
+    const lang = getLang();
+    const dict = getDict(lang);
 
-    [6, 0, 1, 2, 3, 4, 5].forEach(dow => {
+    CHIP_ORDER.forEach(dow => {
         const meds = getMedsForWeekday(dow);
 
         const item = document.createElement('div');
-        item.className = 'bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/60 dark:border-slate-800 p-4 shadow-sm';
+        item.className = 'bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm';
         item.innerHTML = `
             <div class="flex justify-between items-center font-bold text-xs text-slate-800 dark:text-slate-100">
-                <span>📅 ${DAY_NAMES[dow]}</span>
-                <span class="text-blue-600 text-[11px] font-bold">${meds.length} أدوية</span>
+                <span>📅 ${esc(dict.dayNames[dow])}</span>
+                <span class="text-[var(--color-primary)] dark:text-indigo-300 text-xs font-bold">${esc(t('medsCountLabel', { n: meds.length }, lang))}</span>
             </div>
-            <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                ${meds.map(m => `<div class="text-[11px] flex justify-between text-slate-600 dark:text-slate-300"><span>${medIcon(m)} ${esc(m.name)}</span><span class="text-blue-500 font-medium">${esc(m.timeStr)} - ${esc(m.dose)}</span></div>`).join('')}
+            <div class="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                ${meds.map(m => `<div class="text-xs flex justify-between gap-2 text-slate-700 dark:text-slate-200"><span>${medIcon(m)} ${esc(m.name)}</span><span class="text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.timeStr)} - ${esc(m.dose)}</span></div>`).join('')}
             </div>
         `;
         container.appendChild(item);
@@ -778,7 +1155,7 @@ function renderWeeklyAccordion() {
 
     readArr('customMeds').filter(m => m.schedule && (m.schedule.type === 'monthly' || m.schedule.type === 'interval')).forEach(m => {
         const note = document.createElement('div');
-        note.className = 'bg-purple-50 dark:bg-purple-950/20 rounded-3xl border border-purple-200 dark:border-purple-800/40 p-4 text-[11px] font-bold text-purple-700 dark:text-purple-300';
+        note.className = 'bg-indigo-50 dark:bg-indigo-950/30 rounded-3xl border border-indigo-200 dark:border-indigo-800/50 p-4 text-xs font-bold text-indigo-800 dark:text-indigo-200';
         note.innerText = `${medIcon(m)} ${m.name}: ${m.desc}`;
         container.appendChild(note);
     });
@@ -786,45 +1163,45 @@ function renderWeeklyAccordion() {
 
 function renderMedsList() {
     const box = document.getElementById('meds-list');
+    const lang = getLang();
     const list = readArr('customMeds').sort((a, b) => a.order - b.order);
     if (list.length === 0) {
-        box.innerHTML = '<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-400 border border-slate-200/60 dark:border-slate-800 leading-relaxed">لا توجد أدوية بعد.<br>اضغط "إضافة دواء" لتبدأ.</div>';
+        box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div><div>${t('noMedsList', {}, lang)}</div></div>`;
         return;
     }
     box.innerHTML = list.map(m => {
         let badge = '';
         if (m.durationDays && m.startDate) {
             const idx = daysBetween(m.startDate, new Date());
-            if (idx >= m.durationDays) badge = '<span class="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-0.5 rounded-md">منتهي</span>';
-            else if (idx < 0) badge = '<span class="text-[10px] font-bold bg-amber-100 text-amber-700 px-2 py-0.5 rounded-md">لم يبدأ</span>';
+            if (idx >= m.durationDays) badge = `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
+            else if (idx < 0) badge = `<span class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${esc(t('medNotStarted', {}, lang))}</span>`;
         }
-        return `<div data-action="open-detail" data-id="${esc(m.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex items-center gap-3.5 cursor-pointer">
-            <div class="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-slate-800 flex items-center justify-center text-sm shrink-0">${medIcon(m)}</div>
+        return `<div role="button" tabindex="0" data-action="open-detail" data-id="${esc(m.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3.5 cursor-pointer min-h-[64px]">
+            <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-slate-800 flex items-center justify-center text-base shrink-0">${medIcon(m)}</div>
             <div class="flex-1 min-w-0 space-y-0.5">
-                <div class="flex items-center gap-2 flex-wrap"><h4 class="font-bold text-xs text-slate-800 dark:text-slate-100">${esc(m.name)}</h4>${badge}</div>
-                <p class="text-[11px] text-blue-600 dark:text-blue-400 font-medium">${esc(m.dose)} • ${esc((m.slots || [m.order]).map(x => SLOT_LABEL[x]).join(' + '))}</p>
-                <p class="text-[10px] text-slate-400 leading-relaxed">${esc(m.desc || '')}</p>
+                <div class="flex items-center gap-2 flex-wrap"><h4 class="font-bold text-sm text-slate-900 dark:text-slate-100">${esc(m.name)}</h4>${badge}</div>
+                <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.dose)} • ${esc((m.slots || [m.order]).map(x => slotLabel(x)).join(' + '))}</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(m.desc || '')}</p>
             </div></div>`;
     }).join('');
 }
 
 function renderGuide() {
     const container = document.getElementById('guide-container');
-    const steps = [
-        ['💊', 'from-blue-500 to-indigo-500', 'أضف أدويتك', 'من قائمة "الأدوية" اضغط ➕، واختر نوع الدواء والجرعة ووقته. ثم حدّد تكراره: يومياً، أو أياماً بعينها، أو شهرياً (مثل حقنة شهرية)، أو كل عدة أيام، مع مدة العلاج إن وُجدت.'],
-        ['✅', 'from-emerald-500 to-teal-500', 'سجّل جرعاتك', 'أشّر كل دواء بعد تناوله. الجرعة المؤشرة في يوم سابق تُقفل حفاظاً على صحة السجل. وإن نسيت التسجيل فيمكنك تأشير الأيام الماضية في أي وقت.'],
-        ['🔔', 'from-amber-500 to-orange-500', 'التنبيهات', 'حدّد ساعة كل جرعة عند إضافة الدواء، ثم فعّل التنبيهات من الإعدادات ليصلك إشعار في هاتفك في ساعتها، وكذلك لمواعيدك الطبية. وإن كانت نسختك لا تدعم إشعارات النظام فسيذكّرك التطبيق داخله عند فتحه.'],
-        ['🔥', 'from-rose-500 to-pink-500', 'تابع التزامك', 'شريط الإنجاز يبيّن تقدّم يومك، والأيام المتواصلة تعدّ التزامك الكامل. وفي التقويم: نقطة خضراء لليوم المكتمل، وحمراء لما فاتك، وصفراء لليوم الجاري.'],
-        ['🩺', 'from-violet-500 to-purple-500', 'المواعيد والملاحظات', 'سجّل مواعيدك الطبية فيظهر لك تنبيه بارز قبلها بيوم وفي صباحها. ودوّن أعراضك وملاحظاتك لتعود إليها عند مراجعة طبيبك.'],
-        ['💾', 'from-sky-500 to-cyan-500', 'احفظ بياناتك', 'بياناتك محفوظة على جهازك فقط. ولّد كود النسخ الاحتياطي من "الإعدادات" كل أسبوع واحفظه في مكان آمن، لتستعيد كل شيء عند تغيير الهاتف أو مسح بيانات التطبيق.']
-    ];
+    const lang = getLang();
+    const steps = GUIDE_STEPS[lang] || GUIDE_STEPS.ar;
+    const disclaimer = lang === 'fr'
+        ? '⚕️ Application d’organisation et de rappel uniquement ; ne remplace pas un avis médical.'
+        : lang === 'en'
+            ? '⚕️ For personal tracking and reminders only; does not replace medical advice.'
+            : '⚕️ هذا التطبيق للتذكير والتنظيم فقط، ولا يغني عن استشارة الطبيب أو الصيدلي.';
     container.innerHTML = steps.map((st, i) => `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200/60 dark:border-slate-800 shadow-sm flex gap-3.5">
-            <div class="w-11 h-11 rounded-2xl bg-gradient-to-br ${st[1]} flex items-center justify-center text-lg shrink-0 shadow-md">${st[0]}</div>
-            <div class="space-y-1"><h4 class="calli text-lg text-slate-800 dark:text-slate-100">${i + 1}. ${st[2]}</h4><p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${st[3]}</p></div>
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-[var(--color-primary)] text-white flex items-center justify-center text-lg shrink-0 shadow-sm" aria-hidden="true">${st[0]}</div>
+            <div class="space-y-1"><h4 class="calli text-lg text-slate-900 dark:text-slate-100">${i + 1}. ${esc(st[1])}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(st[2])}</p></div>
         </div>`).join('') + `
-        <button type="button" data-action="open-add-modal" class="w-full bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-500 text-white font-black py-3 rounded-2xl text-xs shadow-md">ابدأ بإضافة دوائك الأول ➕</button>
-        <p class="text-[10px] text-slate-400 text-center leading-relaxed px-4">⚕️ هذا التطبيق للتذكير والتنظيم فقط، ولا يغني عن استشارة الطبيب أو الصيدلي.</p>`;
+        <button type="button" data-action="open-add-modal" class="w-full btn-primary">${esc(t('addFirstMed', {}, lang))}</button>
+        <p class="text-xs text-slate-600 dark:text-slate-300 text-center leading-relaxed px-4">${esc(disclaimer)}</p>`;
 }
 
 function initNotesView() {
@@ -834,11 +1211,12 @@ function initNotesView() {
 }
 
 function saveStructuredNote() {
+    const lang = getLang();
     const dateVal = document.getElementById('note-date-input').value;
     const textVal = document.getElementById('note-text-input').value.trim();
 
     if (!dateVal || !textVal) {
-        showToast('الرجاء إدخال التاريخ ونص الملاحظة!', '⚠️');
+        showToast(t('toastEnterNote', {}, lang), '⚠️');
         return;
     }
 
@@ -846,10 +1224,10 @@ function saveStructuredNote() {
 
     if (editingNoteId) {
         notesList = notesList.map(n => n.id === editingNoteId ? { ...n, date: dateVal, text: textVal, updatedAt: Date.now() } : n);
-        showToast('تم تحديث الملاحظة بنجاح!', '✏️');
+        showToast(t('toastNoteUpdated', {}, lang), '✏️');
     } else {
         notesList.push({ id: 'note_' + Date.now(), date: dateVal, text: textVal, createdAt: Date.now() });
-        showToast('تم حفظ الملاحظة الجديدة!', '✅');
+        showToast(t('toastNoteSaved', {}, lang), '✅');
     }
 
     safeSet('wellness_structured_notes', JSON.stringify(notesList));
@@ -864,16 +1242,16 @@ function editNote(id) {
     editingNoteId = id;
     document.getElementById('note-date-input').value = note.date;
     document.getElementById('note-text-input').value = note.text;
-    document.getElementById('note-form-title').innerText = 'تعديل الملاحظة';
-    document.getElementById('btn-save-note').innerText = 'حفظ التعديلات';
+    document.getElementById('note-form-title').innerText = t('editNoteTitle');
+    document.getElementById('btn-save-note').innerText = t('saveChanges');
     document.getElementById('btn-cancel-edit').classList.remove('hidden');
 }
 
 function deleteNote(id) {
-    showCustomConfirm('حذف الملاحظة', 'هل أنت متأكد من رغبتك في حذف هذه الملاحظة نهائياً؟', () => {
+    showCustomConfirm(t('deleteNoteTitle'), t('deleteNoteText'), () => {
         const notesList = readArr('wellness_structured_notes').filter(n => n.id !== id);
         safeSet('wellness_structured_notes', JSON.stringify(notesList));
-        showToast('تم حذف الملاحظة.', '🗑️');
+        showToast(t('toastNoteDeleted'), '🗑️');
         resetNoteForm();
         renderNotesList();
     });
@@ -882,34 +1260,35 @@ function deleteNote(id) {
 function resetNoteForm() {
     editingNoteId = null;
     document.getElementById('note-text-input').value = '';
-    document.getElementById('note-form-title').innerText = 'إضافة ملاحظة جديدة';
-    document.getElementById('btn-save-note').innerText = 'حفظ الملاحظة';
+    document.getElementById('note-form-title').innerText = t('addNoteTitle');
+    document.getElementById('btn-save-note').innerText = t('saveNote');
     document.getElementById('btn-cancel-edit').classList.add('hidden');
 }
 
 function renderNotesList() {
     const container = document.getElementById('notes-list-container');
     container.innerHTML = '';
+    const lang = getLang();
     const notesList = readArr('wellness_structured_notes').sort((a, b) => new Date(b.date) - new Date(a.date));
 
     if (notesList.length === 0) {
-        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">لا توجد ملاحظات سابقة محفوظة.</div>`;
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyNotes}</div><div>${esc(t('noNotes', {}, lang))}</div></div>`;
         return;
     }
 
     notesList.forEach(n => {
         const item = document.createElement('div');
-        item.className = 'bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-100 dark:border-slate-700/60 flex justify-between items-start gap-3 transition hover:border-blue-400';
+        item.className = 'bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex justify-between items-start gap-3 transition hover:border-[var(--color-primary)]';
         item.innerHTML = `
-            <div class="flex-1 cursor-pointer" data-action="edit-note" data-id="${esc(n.id)}">
+            <div class="flex-1 cursor-pointer" role="button" tabindex="0" data-action="edit-note" data-id="${esc(n.id)}">
                 <div class="flex items-center gap-2 mb-1">
-                    <span class="text-[10px] font-bold bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 px-2 py-0.5 rounded-md">${esc(n.date)}</span>
-                    <span class="text-[10px] text-slate-400">(انقر للتعديل)</span>
+                    <span class="text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc(n.date)}</span>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">${esc(t('tapToEdit', {}, lang))}</span>
                 </div>
-                <p class="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-wrap leading-relaxed">${esc(n.text)}</p>
+                <p class="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-wrap leading-relaxed">${esc(n.text)}</p>
             </div>
-            <button type="button" data-action="delete-note" data-id="${esc(n.id)}" class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition" title="حذف">
-                <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            <button type="button" data-action="delete-note" data-id="${esc(n.id)}" aria-label="${esc(t('deleteNoteTitle', {}, lang))}" class="touch-target flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                ${ICONS.trash}
             </button>
         `;
         container.appendChild(item);
@@ -926,26 +1305,27 @@ function resetApptForm() {
     document.getElementById('appt-date-input').value = getDateKey(new Date());
     document.getElementById('appt-time-input').value = '09:00';
     document.getElementById('appt-note-input').value = '';
-    document.getElementById('appt-form-title').innerText = 'إضافة موعد طبي';
-    document.getElementById('btn-save-appt').innerText = 'حفظ الموعد';
+    document.getElementById('appt-form-title').innerText = t('addApptTitle');
+    document.getElementById('btn-save-appt').innerText = t('saveAppt');
     document.getElementById('btn-cancel-appt').classList.add('hidden');
 }
 
 function saveAppointment() {
+    const lang = getLang();
     const date = document.getElementById('appt-date-input').value;
     const time = document.getElementById('appt-time-input').value;
     const note = document.getElementById('appt-note-input').value.trim();
     if (!date || !time) {
-        showToast('الرجاء إدخال تاريخ الموعد وساعته!', '⚠️');
+        showToast(t('toastEnterAppt', {}, lang), '⚠️');
         return;
     }
     let list = getAppointments();
     if (editingApptId) {
         list = list.map(a => a.id === editingApptId ? { ...a, date, time, note } : a);
-        showToast('تم تحديث الموعد!', '✏️');
+        showToast(t('toastApptUpdated', {}, lang), '✏️');
     } else {
         list.push({ id: 'appt_' + Date.now(), date, time, note });
-        showToast('تم حفظ الموعد!', '🩺');
+        showToast(t('toastApptSaved', {}, lang), '🩺');
     }
     safeSet('wellness_appointments', JSON.stringify(list));
     resetApptForm();
@@ -961,17 +1341,17 @@ function editAppointment(id) {
     document.getElementById('appt-date-input').value = a.date;
     document.getElementById('appt-time-input').value = a.time;
     document.getElementById('appt-note-input').value = a.note || '';
-    document.getElementById('appt-form-title').innerText = 'تعديل الموعد';
-    document.getElementById('btn-save-appt').innerText = 'حفظ التعديلات';
+    document.getElementById('appt-form-title').innerText = t('editApptTitle');
+    document.getElementById('btn-save-appt').innerText = t('saveChanges');
     document.getElementById('btn-cancel-appt').classList.remove('hidden');
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function deleteAppointment(id) {
-    showCustomConfirm('حذف الموعد', 'هل تريد حذف هذا الموعد نهائياً؟', () => {
+    showCustomConfirm(t('deleteApptTitle'), t('deleteApptText'), () => {
         const list = getAppointments().filter(a => a.id !== id);
         safeSet('wellness_appointments', JSON.stringify(list));
-        showToast('تم حذف الموعد.', '🗑️');
+        showToast(t('toastApptDeleted'), '🗑️');
         resetApptForm();
         renderApptList();
         updateApptAlert();
@@ -983,47 +1363,50 @@ function renderApptList() {
     const container = document.getElementById('appt-list-container');
     const now = new Date();
     const todayKey = getDateKey(now);
+    const lang = getLang();
+    const dict = getDict(lang);
     const all = getAppointments().map(a => ({ a, dt: apptDateTime(a) }));
     const upcoming = all.filter(x => x.dt >= now).sort((x, y) => x.dt - y.dt);
     const past = all.filter(x => x.dt < now).sort((x, y) => y.dt - x.dt);
 
     const item = (x, isPast) => {
-        const rel = isPast ? '' : `<span class="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-md">${relDays(daysBetween(todayKey, x.dt))}</span>`;
+        const rel = isPast ? '' : `<span class="text-xs font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-md">${esc(relDays(daysBetween(todayKey, x.dt), lang))}</span>`;
         return `
-            <div class="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-100 dark:border-slate-700/60 flex justify-between items-start gap-3 ${isPast ? 'opacity-60' : ''}">
-                <div class="flex-1 cursor-pointer space-y-1" data-action="edit-appt" data-id="${esc(x.a.id)}">
+            <div class="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex justify-between items-start gap-3 ${isPast ? 'opacity-65' : ''}">
+                <div class="flex-1 cursor-pointer space-y-1" role="button" tabindex="0" data-action="edit-appt" data-id="${esc(x.a.id)}">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="text-[10px] font-bold bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300 px-2 py-0.5 rounded-md">${dayLabel(x.dt)}/${x.dt.getFullYear()} • ${esc(x.a.time)}</span>
+                        <span class="text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc(dayLabel(x.dt, dict.dayNames))}/${x.dt.getFullYear()} • ${esc(x.a.time)}</span>
                         ${rel}
                     </div>
-                    <p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(x.a.note || 'موعد طبي')}</p>
-                    <span class="text-[10px] text-slate-400">(انقر للتعديل)</span>
+                    <p class="text-xs text-slate-800 dark:text-slate-100 leading-relaxed">${esc(x.a.note || t('defaultApptName', {}, lang))}</p>
+                    <span class="text-xs text-slate-500 dark:text-slate-400">${esc(t('tapToEdit', {}, lang))}</span>
                 </div>
-                <button type="button" data-action="delete-appt" data-id="${esc(x.a.id)}" class="p-2 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition" title="حذف">
-                    <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                <button type="button" data-action="delete-appt" data-id="${esc(x.a.id)}" aria-label="${esc(t('deleteApptTitle', {}, lang))}" class="touch-target flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                    ${ICONS.trash}
                 </button>
             </div>`;
     };
 
     if (all.length === 0) {
-        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">لا توجد مواعيد مسجلة.</div>`;
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyAppts}</div><div>${esc(t('noAppts', {}, lang))}</div></div>`;
         return;
     }
     let html = '';
-    if (upcoming.length) html += `<h4 class="font-black text-xs text-slate-400 uppercase tracking-wider">المواعيد القادمة</h4>` + upcoming.map(x => item(x, false)).join('');
-    if (past.length) html += `<h4 class="font-black text-xs text-slate-400 uppercase tracking-wider pt-2">مواعيد سابقة</h4>` + past.map(x => item(x, true)).join('');
+    if (upcoming.length) html += `<h4 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider">${esc(t('upcomingAppts', {}, lang))}</h4>` + upcoming.map(x => item(x, false)).join('');
+    if (past.length) html += `<h4 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider pt-2">${esc(t('pastAppts', {}, lang))}</h4>` + past.map(x => item(x, true)).join('');
     container.innerHTML = html;
 }
 
 function openDetailModal(medId) {
     const med = readArr('customMeds').find(m => m.id === medId);
     if (!med) return;
+    const lang = getLang();
 
     document.getElementById('modal-title').innerText = medIcon(med) + ' ' + med.name;
-    document.getElementById('modal-sub').innerText = med.sub || 'دواء مخصص';
+    document.getElementById('modal-sub').innerText = med.sub || t('customMedSub', {}, lang);
     document.getElementById('modal-dose').innerText = med.dose;
     document.getElementById('modal-time').innerText = med.timeStr;
-    document.getElementById('modal-instructions').innerText = med.desc || 'اتبع تعليمات الطبيب بدقة.';
+    document.getElementById('modal-instructions').innerText = med.desc || t('defaultInstructions', {}, lang);
 
     const warnBox = document.getElementById('modal-warning');
     if (med.warning) {
@@ -1056,8 +1439,8 @@ function closeDetailModal() {
 function openAddModal() {
     initAddForm();
     editingMedId = null;
-    document.getElementById('add-modal-title').innerText = 'إضافة دواء جديد';
-    document.getElementById('btn-save-med').innerText = 'حفظ وإضافة';
+    document.getElementById('add-modal-title').innerText = t('addMedModalTitle');
+    document.getElementById('btn-save-med').innerText = t('saveAndAdd');
     document.getElementById('add-modal').classList.remove('hidden');
 }
 
@@ -1078,10 +1461,10 @@ function openEditMed(id) {
     addSlots = [...(m.slots && m.slots.length ? m.slots : [m.order || 2])];
     addTimes = { ...(m.times || {}) };
     renderAddSlots();
-    const t = m.schedule ? m.schedule.type : 'weekdays';
-    if (t === 'daily') setAddMode('daily');
-    else if (t === 'weekdays') { addDays = [...(m.days || [])]; setAddMode('days'); }
-    else if (t === 'monthly') { setAddMode('monthly'); g('custom-month-day').value = m.schedule.dayOfMonth; }
+    const schedType = m.schedule ? m.schedule.type : 'weekdays';
+    if (schedType === 'daily') setAddMode('daily');
+    else if (schedType === 'weekdays') { addDays = [...(m.days || [])]; setAddMode('days'); }
+    else if (schedType === 'monthly') { setAddMode('monthly'); g('custom-month-day').value = m.schedule.dayOfMonth; }
     else { setAddMode('interval'); g('custom-every').value = m.schedule.every; }
 
     const dv = m.durationDays ? String(m.durationDays) : '0';
@@ -1090,14 +1473,15 @@ function openEditMed(id) {
     onDurationChange();
     if (m.startDate) g('custom-start').value = m.startDate;
     g('custom-confirm').checked = !!m.confirm;
-    g('add-modal-title').innerText = 'تعديل الدواء';
-    g('btn-save-med').innerText = 'حفظ التعديلات';
+    g('add-modal-title').innerText = t('editMedModalTitle');
+    g('btn-save-med').innerText = t('saveChanges');
     g('add-modal').classList.remove('hidden');
 }
 
 function initAddForm() {
+    const dict = getDict();
     const typeSel = document.getElementById('custom-type');
-    typeSel.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => `<option value="${k}">${v[0]} ${v[1]}</option>`).join('');
+    typeSel.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => `<option value="${k}">${v[0]} ${esc((dict.medTypes && dict.medTypes[k]) || v[1])}</option>`).join('');
     typeSel.value = 'pill';
     document.getElementById('custom-name').value = '';
     document.getElementById('custom-dose').value = '';
@@ -1122,10 +1506,10 @@ function initAddForm() {
 
 function setAddMode(mode) {
     addMode = mode;
-    const on = 'bg-blue-600 text-white';
-    const off = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
     ['daily', 'days', 'monthly', 'interval'].forEach(m => {
-        document.getElementById('add-mode-' + m).className = 'flex-1 py-2 px-1 rounded-2xl text-[11px] font-bold ' + (m === mode ? on : off);
+        const btn = document.getElementById('add-mode-' + m);
+        btn.className = 'w-full ' + (m === mode ? 'btn-primary' : 'btn-secondary');
+        btn.setAttribute('aria-pressed', String(m === mode));
     });
     document.getElementById('add-days-box').classList.toggle('hidden', mode !== 'days');
     document.getElementById('add-month-box').classList.toggle('hidden', mode !== 'monthly');
@@ -1135,15 +1519,15 @@ function setAddMode(mode) {
 
 function renderAddDays() {
     const box = document.getElementById('add-days-box');
+    const dict = getDict();
     box.innerHTML = '';
     CHIP_ORDER.forEach(dow => {
         const active = addDays.includes(dow);
         const b = document.createElement('button');
         b.type = 'button';
-        b.innerText = CHIP_LABELS[dow];
-        b.className = 'px-3 py-1.5 rounded-xl text-xs font-bold ' + (active
-            ? 'bg-blue-600 text-white'
-            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
+        b.innerText = dict.daysShort[dow];
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !px-3 !py-2';
+        b.setAttribute('aria-pressed', String(active));
         b.addEventListener('click', () => {
             addDays = addDays.includes(dow) ? addDays.filter(x => x !== dow) : [...addDays, dow];
             renderAddDays();
@@ -1156,12 +1540,12 @@ function renderAddSlots() {
     const box = document.getElementById('add-slots-box');
     box.innerHTML = '';
     [1, 2, 3].forEach(sl => {
+        const active = addSlots.includes(sl);
         const b = document.createElement('button');
         b.type = 'button';
-        b.innerText = ({ 1: '🌅 ', 2: '☀️ ', 3: '🌙 ' })[sl] + SLOT_LABEL[sl];
-        b.className = 'px-3 py-1.5 rounded-xl text-xs font-bold ' + (addSlots.includes(sl)
-            ? 'bg-blue-600 text-white'
-            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
+        b.innerText = ({ 1: '🌅 ', 2: '☀️ ', 3: '🌙 ' })[sl] + slotLabel(sl);
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !px-3 !py-2';
+        b.setAttribute('aria-pressed', String(active));
         b.addEventListener('click', () => {
             addSlots = addSlots.includes(sl) ? addSlots.filter(x => x !== sl) : [...addSlots, sl];
             renderAddSlots();
@@ -1173,13 +1557,13 @@ function renderAddSlots() {
     tb.innerHTML = '';
     [...addSlots].sort((a, b) => a - b).forEach(sl => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400';
+        row.className = 'flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300';
         const lab = document.createElement('span');
-        lab.innerText = '⏰ ساعة جرعة ' + SLOT_LABEL[sl];
+        lab.innerText = t('slotTimePrefix') + slotLabel(sl);
         const inp = document.createElement('input');
         inp.type = 'time';
         inp.value = addTimes[sl] || DEFAULT_TIMES[sl];
-        inp.className = 'p-2 border dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800';
+        inp.className = 'min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800';
         inp.addEventListener('input', () => { addTimes[sl] = inp.value; });
         row.appendChild(lab);
         row.appendChild(inp);
@@ -1193,10 +1577,12 @@ function onDurationChange() {
 }
 
 function saveCustomMed() {
+    const lang = getLang();
+    const dict = getDict(lang);
     const name = document.getElementById('custom-name').value.trim();
     const dose = document.getElementById('custom-dose').value.trim();
-    if (!name) { showToast('الرجاء إدخال اسم الدواء!', '⚠️'); return; }
-    if (addSlots.length === 0) { showToast('اختر وقتاً واحداً على الأقل!', '⚠️'); return; }
+    if (!name) { showToast(t('toastEnterMedName', {}, lang), '⚠️'); return; }
+    if (addSlots.length === 0) { showToast(t('toastPickSlot', {}, lang), '⚠️'); return; }
     const slots = [...addSlots].sort((a, b) => a - b);
 
     let schedule;
@@ -1204,29 +1590,34 @@ function saveCustomMed() {
     let whenText;
     if (addMode === 'daily') {
         schedule = { type: 'daily' };
-        whenText = 'يؤخذ يومياً';
+        whenText = lang === 'fr' ? 'Quotidien' : lang === 'en' ? 'Daily' : 'يؤخذ يومياً';
     } else if (addMode === 'days') {
-        if (addDays.length === 0) { showToast('اختر يوماً واحداً على الأقل!', '⚠️'); return; }
+        if (addDays.length === 0) { showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
         days = [...addDays].sort((a, b) => a - b);
         schedule = { type: 'weekdays' };
-        whenText = 'يؤخذ أيام: ' + CHIP_ORDER.filter(x => days.includes(x)).map(x => DAY_NAMES[x]).join('، ');
+        const dayLabels = CHIP_ORDER.filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
+        whenText = lang === 'ar' ? 'يؤخذ أيام: ' + dayLabels : dayLabels;
     } else if (addMode === 'monthly') {
         const n = parseInt(document.getElementById('custom-month-day').value, 10);
-        if (!n || n < 1 || n > 31) { showToast('أدخل يوماً صحيحاً من الشهر (1 إلى 31)!', '⚠️'); return; }
+        if (!n || n < 1 || n > 31) { showToast(t('toastBadMonthDay', {}, lang), '⚠️'); return; }
         schedule = { type: 'monthly', dayOfMonth: n };
-        whenText = `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
+        whenText = lang === 'fr'
+            ? `Chaque ${n} du mois`
+            : lang === 'en'
+                ? `Day ${n} of each month`
+                : `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
     } else {
         const n = parseInt(document.getElementById('custom-every').value, 10);
-        if (!n || n < 2 || n > 365) { showToast('أدخل عدداً صحيحاً من الأيام (2 إلى 365)!', '⚠️'); return; }
+        if (!n || n < 2 || n > 365) { showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
         schedule = { type: 'interval', every: n };
-        whenText = `يؤخذ كل ${n} أيام`;
+        whenText = lang === 'fr' ? `Tous les ${n} jours` : lang === 'en' ? `Every ${n} days` : `يؤخذ كل ${n} أيام`;
     }
 
     let durationDays = null;
     const dv = document.getElementById('custom-duration').value;
     if (dv === 'custom') {
         const n = parseInt(document.getElementById('custom-duration-days').value, 10);
-        if (!n || n < 1 || n > 365) { showToast('أدخل عدد أيام صحيحاً بين 1 و365!', '⚠️'); return; }
+        if (!n || n < 1 || n > 365) { showToast(t('toastBadDuration', {}, lang), '⚠️'); return; }
         durationDays = n;
     } else if (dv !== '0') {
         durationDays = parseInt(dv, 10);
@@ -1240,14 +1631,23 @@ function saveCustomMed() {
     if (startDate < getStartDate()) setStartDate(startDate);
 
     const order = slots[0];
-    const timeStr = slots.map(x => SLOT_LABEL[x]).join(' + ');
+    const timeStr = slots.map(x => slotLabel(x)).join(' + ');
 
     let durText;
     if (durationDays) {
         const [sy, sm, sd] = startDate.split('-').map(Number);
-        durText = `لمدة ${durationDays} يوماً (من ${fmtKey(startDate)} إلى ${fmtKey(getDateKey(new Date(sy, sm - 1, sd + durationDays - 1)))}).`;
+        const endFormatted = fmtKey(getDateKey(new Date(sy, sm - 1, sd + durationDays - 1)));
+        durText = lang === 'fr'
+            ? `${durationDays} j (${fmtKey(startDate)} → ${endFormatted})`
+            : lang === 'en'
+                ? `${durationDays} days (${fmtKey(startDate)} → ${endFormatted})`
+                : `لمدة ${durationDays} يوماً (من ${fmtKey(startDate)} إلى ${endFormatted}).`;
     } else {
-        durText = `بدون مدة محددة (ابتداءً من ${fmtKey(startDate)}).`;
+        durText = lang === 'fr'
+            ? `à partir du ${fmtKey(startDate)}`
+            : lang === 'en'
+                ? `starting ${fmtKey(startDate)}`
+                : `بدون مدة محددة (ابتداءً من ${fmtKey(startDate)}).`;
     }
 
     const sensitive = document.getElementById('custom-confirm').checked;
@@ -1258,7 +1658,7 @@ function saveCustomMed() {
         slots,
         name,
         times: Object.fromEntries(slots.map(sl => [sl, /^\d{2}:\d{2}$/.test(addTimes[sl]) ? addTimes[sl] : DEFAULT_TIMES[sl]])),
-        sub: 'دواء مخصص',
+        sub: t('customMedSub', {}, lang),
         type: document.getElementById('custom-type').value,
         dose: dose || '-',
         timeStr,
@@ -1268,7 +1668,7 @@ function saveCustomMed() {
         startDate,
         durationDays,
         confirm: sensitive,
-        warning: sensitive ? '⚠️ جرعة حساسة: لا تكرّرها إلا بتوجيه طبيبك' : '',
+        warning: sensitive ? t('sensitiveWarning', {}, lang) : '',
         desc: `${whenText}، ${durText}`
     };
 
@@ -1282,17 +1682,17 @@ function saveCustomMed() {
     editingMedId = null;
     safeSet('customMeds', JSON.stringify(list));
     closeAddModal();
-    showToast(wasEdit ? 'تم تحديث الدواء!' : 'تمت إضافة الدواء الجديد!', '💊');
+    showToast(t(wasEdit ? 'toastMedUpdated' : 'toastMedAdded', {}, lang), '💊');
     renderDailyView();
     if (!document.getElementById('view-meds').classList.contains('hidden')) renderMedsList();
 }
 
 function deleteCustomMed(id, name) {
     closeDetailModal();
-    showCustomConfirm('حذف الدواء', `هل تريد حذف "${name}" نهائياً؟`, () => {
+    showCustomConfirm(t('deleteMedTitle'), t('deleteMedText', { name }), () => {
         const list = readArr('customMeds').filter(m => m.id !== id);
         safeSet('customMeds', JSON.stringify(list));
-        showToast('تم حذف الدواء.', '🗑️');
+        showToast(t('toastMedDeleted'), '🗑️');
         renderDailyView();
         if (!document.getElementById('view-meds').classList.contains('hidden')) renderMedsList();
     });
@@ -1300,31 +1700,33 @@ function deleteCustomMed(id, name) {
 
 function renderStats() {
     const box = document.getElementById('stats-box');
+    const lang = getLang();
+    const dict = getDict(lang);
     const st = computeStats(parseInt(document.getElementById('stats-days').value, 10));
     if (!st.T) {
-        box.innerHTML = '<div class="p-4 text-center text-xs text-slate-400">لا توجد بيانات كافية بعد.</div>';
+        box.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400">${esc(t('noEnoughData', {}, lang))}</div>`;
         return;
     }
-    const col = x => !x.t ? 'bg-slate-200 dark:bg-slate-700' : x.d === x.t ? 'bg-emerald-500' : x.d / x.t >= 0.5 ? 'bg-amber-400' : 'bg-rose-400';
+    const col = x => !x.t ? 'bg-slate-200 dark:bg-slate-700' : x.d === x.t ? 'bg-emerald-600' : x.d / x.t >= 0.5 ? 'bg-amber-500' : 'bg-rose-500';
     const days = st.wd.map((w, i) => ({ i, p: w.t ? w.d / w.t : -1 })).filter(x => x.p >= 0);
     const bestD = days.reduce((a, b) => (b.p > a.p ? b : a), days[0]);
     const worstD = days.reduce((a, b) => (b.p < a.p ? b : a), days[0]);
     box.innerHTML = `
-        <div class="flex items-end justify-between"><span class="calli text-4xl bg-gradient-to-l from-violet-500 to-blue-500 bg-clip-text text-transparent">${pctOf(st.D, st.T)}%</span><span class="text-[11px] text-slate-500 dark:text-slate-400">${st.D} من ${st.T} جرعة${st.best >= 2 ? ' • أطول سلسلة: ' + daysWord(st.best) : ''}</span></div>
+        <div class="flex items-end justify-between"><span class="calli text-4xl text-[var(--color-primary)] dark:text-indigo-300">${pctOf(st.D, st.T)}%</span><span class="text-xs text-slate-600 dark:text-slate-300">${esc(t('dosesOfTotal', { d: st.D, t: st.T }, lang))}${st.best >= 2 ? ' • ' + esc(t('longestStreak', {}, lang)) + ' ' + esc(daysWord(st.best, lang)) : ''}</span></div>
         <div class="flex items-end gap-0.5 h-12">${st.per.map(x => `<div class="flex-1 rounded-sm ${col(x)}" style="height:${6 + Math.round(36 * (x.t ? x.d / x.t : 0))}px"></div>`).join('')}</div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${bestD ? `🌟 أكثر أيامك انتظاماً: <b>${DAY_NAMES[bestD.i]}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>💪 الأضعف: <b>${DAY_NAMES[worstD.i]}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
-        <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between text-[11px] text-slate-600 dark:text-slate-300"><span>${m.icon} ${esc(m.name)}</span><span>${pctOf(m.d, m.t)}%</span></div><div class="h-2 rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden"><div class="h-2 rounded-full bg-gradient-to-l from-blue-500 to-violet-500" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
+        <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${bestD ? `${esc(t('bestDayLabel', {}, lang))} <b>${esc(dict.dayNames[bestD.i])}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>${esc(t('worstDayLabel', {}, lang))} <b>${esc(dict.dayNames[worstD.i])}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
+        <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between text-xs text-slate-700 dark:text-slate-200"><span>${m.icon} ${esc(m.name)}</span><span>${pctOf(m.d, m.t)}%</span></div><div class="h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div class="h-2.5 rounded-full bg-[var(--color-primary)]" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
 }
 
 function makeReport() {
     const days = parseInt(document.getElementById('report-days').value, 10);
-    document.getElementById('report-box').value = buildDoctorReport({ days });
+    document.getElementById('report-box').value = buildDoctorReport({ days, lang: getLang() });
 }
 
 async function shareReport() {
     const box = document.getElementById('report-box');
     if (!box.value) makeReport();
-    if (!(await shareText(box.value, 'تقرير Wellness'))) copyReport();
+    if (!(await shareText(box.value, 'Wellness Report'))) copyReport();
 }
 
 async function copyReport() {
@@ -1335,22 +1737,38 @@ async function copyReport() {
     let ok = false;
     try { if (navigator.clipboard) { await navigator.clipboard.writeText(box.value); ok = true; } } catch {}
     if (!ok) { try { ok = document.execCommand('copy'); } catch {} }
-    showToast(ok ? 'تم نسخ التقرير!' : 'حدّد النص يدوياً وانسخه.', ok ? '📋' : '⚠️');
+    showToast(t(ok ? 'toastReportCopied' : 'toastManualCopy'), ok ? '📋' : '⚠️');
 }
 
 function renderNotifyStatus() {
     const env = notifyEnv();
     const on = notifyEnabled();
-    const msg = {
-        capacitor: '✅ تنبيهات النظام مدعومة: ستصلك على هاتفك حتى والتطبيق مغلق.',
-        appinventor: '✅ متصل بغلاف التطبيق: تصل التنبيهات إذا كان الغلاف مضبوطاً لاستقبالها.',
-        web: '⚠️ هذه البيئة تنبّه فقط أثناء فتح التطبيق، ولا ترسل تنبيهات والتطبيق مغلق.',
-        none: '⚠️ هذه البيئة لا تدعم الإشعارات. سيذكّرك التطبيق داخله عند فتحه.'
-    }[env];
-    document.getElementById('notify-status').innerText = msg + (on ? ' (التنبيهات مفعّلة)' : ' (التنبيهات متوقفة)');
+    const lang = getLang();
+    const msgs = {
+        ar: {
+            capacitor: '✅ تنبيهات النظام مدعومة: ستصلك على هاتفك حتى والتطبيق مغلق.',
+            appinventor: '✅ متصل بغلاف التطبيق: تصل التنبيهات إذا كان الغلاف مضبوطاً لاستقبالها.',
+            web: '⚠️ هذه البيئة تنبّه فقط أثناء فتح التطبيق، ولا ترسل تنبيهات والتطبيق مغلق.',
+            none: '⚠️ هذه البيئة لا تدعم الإشعارات. سيذكّرك التطبيق داخله عند فتحه.'
+        },
+        fr: {
+            capacitor: '✅ Notifications locales prises en charge même app fermée.',
+            appinventor: '✅ Connecté au conteneur natif.',
+            web: '⚠️ Le navigateur alerte uniquement quand la page est ouverte.',
+            none: '⚠️ Notifications non supportées ici.'
+        },
+        en: {
+            capacitor: '✅ Native local notifications supported even when the app is closed.',
+            appinventor: '✅ Connected to native wrapper.',
+            web: '⚠️ Browser alerts work only while the app is open.',
+            none: '⚠️ Notifications are not supported in this environment.'
+        }
+    };
+    const msg = (msgs[lang] || msgs.ar)[env];
+    document.getElementById('notify-status').innerText = msg + t(on ? 'notifyOnSuffix' : 'notifyOffSuffix', {}, lang);
     const b = document.getElementById('notify-toggle');
-    b.innerText = on ? '🔕 إيقاف التنبيهات' : '🔔 تفعيل التنبيهات';
-    b.className = 'w-full font-bold py-3 rounded-2xl text-xs shadow-md text-white ' + (on ? 'bg-slate-500' : 'bg-blue-600');
+    b.innerText = t(on ? 'notifyDisableBtn' : 'notifyEnableBtn', {}, lang);
+    b.className = 'w-full ' + (on ? 'btn-secondary' : 'btn-primary');
     b.onclick = async () => {
         if (notifyEnabled()) disableNotifications(showToast);
         else await enableNotifications(showToast);
@@ -1389,8 +1807,9 @@ function bumpActivity() {
 
 function updateMotionButtons() {
     ['auto', 'full', 'low'].forEach(k => {
-        document.getElementById('motion-' + k).className = 'flex-1 py-2.5 rounded-2xl text-xs font-bold ' +
-            (motionMode() === k ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300');
+        const btn = document.getElementById('motion-' + k);
+        btn.className = 'flex-1 ' + (motionMode() === k ? 'btn-primary' : 'btn-secondary');
+        btn.setAttribute('aria-pressed', String(motionMode() === k));
     });
 }
 
@@ -1398,7 +1817,7 @@ function setMotion(m) {
     safeSet('wellness_motion', m);
     updateCalm();
     updateMotionButtons();
-    showToast('تم ضبط الحركة.', '🎞️');
+    showToast(t('toastMotionSaved'), '🎞️');
 }
 
 function changeHijriOffset(delta) {
@@ -1408,10 +1827,11 @@ function changeHijriOffset(delta) {
 }
 
 function updateHijriModal() {
-    document.getElementById('hijri-preview').innerText = hijriText(new Date());
+    const lang = getLang();
+    document.getElementById('hijri-preview').innerText = hijriText(new Date(), undefined, lang);
     const o = getHijriOffset();
     document.getElementById('hijri-offset-label').innerText =
-        o === 0 ? 'بدون تعديل' : (o > 0 ? `تمت زيادة ${daysWord(o)}` : `تم إنقاص ${daysWord(-o)}`);
+        o === 0 ? t('hijriNoOffset', {}, lang) : (o > 0 ? t('hijriPlus', { days: daysWord(o, lang) }, lang) : t('hijriMinus', { days: daysWord(-o, lang) }, lang));
 }
 
 function generateBackupCode() {
@@ -1420,10 +1840,10 @@ function generateBackupCode() {
         const code = buildBackupCode();
         document.getElementById('export-code-box').value = code;
         updateBackupReminder();
-        document.getElementById('backup-info').innerText = `تم توليد الكود (${code.length} حرفاً)`;
-        showToast('تم توليد كود النسخ الاحتياطي بنجاح!', '🔑');
+        document.getElementById('backup-info').innerText = `${code.length} chars`;
+        showToast(t('toastBackupGenerated'), '🔑');
     } catch (e) {
-        showToast('خطأ في توليد الكود: ' + (e && e.message ? e.message : ''), '❌');
+        showToast(e && e.message ? e.message : t('toastBadImport'), '❌');
     }
 }
 
@@ -1447,46 +1867,45 @@ async function copyBackupCode() {
         try { ok = document.execCommand('copy'); } catch {}
     }
 
-    if (ok) showToast('تم نسخ الكود إلى الحافظة!', '📋');
-    else showToast('تعذّر النسخ تلقائياً. الكود محدد: اضغط عليه مطولاً واختر "نسخ".', '⚠️');
+    showToast(t(ok ? 'toastBackupCopied' : 'toastManualCopy'), ok ? '📋' : '⚠️');
 }
 
 async function shareBackupCode() {
     const box = document.getElementById('export-code-box');
     if (!box.value) generateBackupCode();
     if (!box.value) return;
-    if (!(await shareText(box.value, 'نسخة Wellness الاحتياطية'))) {
-        showToast('تعذّرت المشاركة، استخدم زر النسخ.', '⚠️');
+    if (!(await shareText(box.value, 'Wellness Backup'))) {
+        showToast(t('toastManualCopy'), '⚠️');
     }
 }
 
 function restoreFromCode() {
     const res = decodeBackupCode(document.getElementById('import-code-box').value);
     if (!res.ok) {
-        showToast(res.reason === 'empty' ? 'الرجاء لصق الكود في الحقل المخصص!' : 'الكود المدخل غير صالح أو تالف!', res.reason === 'empty' ? '⚠️' : '❌');
+        showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
         return;
     }
 
     showCustomConfirm(
-        'استرجاع البيانات',
-        'سيتم استبدال كل بياناتك الحالية بالبيانات الموجودة في الكود. هل تريد المتابعة؟',
+        t('confirmRestoreTitle'),
+        t('confirmRestoreText'),
         () => {
             if (applyBackupSnapshot(res.data)) {
                 clearBackupBoxes();
-                showToast('تم استرجاع البيانات بنجاح تام!', '🔄');
+                showToast(t('toastRestored'), '🔄');
                 setTimeout(() => { location.reload(); }, 1500);
             } else {
-                showToast('فشل الاسترجاع، تمت إعادة بياناتك كما كانت.', '❌');
+                showToast(t('toastRestoreFailed'), '❌');
             }
         },
-        'نعم، استرجع',
+        t('confirmRestoreYes'),
         false
     );
 }
 
 function setupImportGuard() {
     const box = document.getElementById('import-code-box');
-    const isTyping = t => /^insert/.test(t) && !/Paste|Drop|Yank/.test(t);
+    const isTyping = type => /^insert/.test(type) && !/Paste|Drop|Yank/.test(type);
 
     box.addEventListener('beforeinput', e => {
         if (isTyping(e.inputType || '')) e.preventDefault();
@@ -1496,9 +1915,9 @@ function setupImportGuard() {
     });
     box.addEventListener('drop', e => e.preventDefault());
     box.addEventListener('input', e => {
-        const t = e.inputType || '';
-        if (isTyping(t)) { box.value = importPrev; return; }
-        if (!t && box.value.length - importPrev.length === 1) { box.value = importPrev; return; }
+        const type = e.inputType || '';
+        if (isTyping(type)) { box.value = importPrev; return; }
+        if (!type && box.value.length - importPrev.length === 1) { box.value = importPrev; return; }
         importPrev = box.value;
     });
 }
@@ -1507,18 +1926,18 @@ async function pasteFromClipboard() {
     const box = document.getElementById('import-code-box');
     try {
         const text = await navigator.clipboard.readText();
-        if (!text) { showToast('الحافظة فارغة!', '⚠️'); return; }
+        if (!text) { showToast(t('toastClipboardEmpty'), '⚠️'); return; }
         box.value = text.replace(/\s+/g, '');
         importPrev = box.value;
-        showToast('تم لصق الكود.', '📋');
+        showToast(t('toastCodePasted'), '📋');
     } catch {
-        showToast('تعذّر اللصق تلقائياً: اضغط مطولاً داخل الخانة واختر "لصق".', '⚠️');
+        showToast(t('toastManualPaste'), '⚠️');
     }
 }
 
 function saveUserName() {
     safeSet('wellness_user_name', document.getElementById('user-name-input').value.trim().slice(0, 20));
-    showToast('تم حفظ الاسم!', '👋');
+    showToast(t('toastNameSaved'), '👋');
     renderDailyView();
 }
 
@@ -1534,13 +1953,33 @@ function closeSetup() {
 }
 
 function renderSetup(step) {
-    const dots = [0, 1, 2].map(i => `<span class="inline-block w-2 h-2 rounded-full mx-0.5 ${i === step ? 'bg-violet-500' : 'bg-slate-300 dark:bg-slate-700'}"></span>`).join('');
-    const body = [
-        ['👋', 'مرحباً بك في Wellness', 'سنضبط معك في دقيقة واحدة ما يضمن وصول تنبيهات أدويتك ومواعيدك في وقتها، حتى والتطبيق مغلق.', '<button type="button" data-action="setup-step" data-step="1" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-black py-3 rounded-2xl text-xs">ابدأ الإعداد</button><button type="button" data-action="close-setup" class="w-full text-slate-400 text-[11px] font-bold py-1">تخطّي الآن</button>'],
-        ['🔔', 'فعّل التنبيهات', 'اسمح للتطبيق بإرسال الإشعارات ليذكّرك بجرعاتك في ساعتها.', '<button type="button" data-action="setup-enable" class="w-full bg-blue-600 text-white font-black py-3 rounded-2xl text-xs">تفعيل التنبيهات</button><button type="button" data-action="setup-step" data-step="2" class="w-full text-slate-400 text-[11px] font-bold py-1">لاحقاً</button>'],
-        ['🔋', 'ليصلك كل تنبيه', 'من إعدادات هاتفك: اسمح بـ "المنبّهات والتذكيرات"، وفعّل للتطبيق التشغيل في الخلفية، واجعله "غير مقيّد" في البطارية. التفاصيل في الإعدادات ← 🔋 ضمان وصول التنبيهات.', '<button type="button" data-action="exact-alarm" class="w-full bg-amber-500 text-white font-black py-3 rounded-2xl text-xs">⏰ ضبط المنبّهات الدقيقة</button><button type="button" data-action="close-setup" class="w-full bg-emerald-600 text-white font-black py-3 rounded-2xl text-xs">أنهيت الإعداد ✓</button>']
-    ][step];
-    document.getElementById('setup-card').innerHTML = `<div class="text-4xl">${body[0]}</div><h3 class="calli text-2xl text-slate-800 dark:text-slate-100">${body[1]}</h3><p class="text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">${body[2]}</p><div class="space-y-2 pt-1">${body[3]}</div><div>${dots}</div>`;
+    const lang = getLang();
+    const copy = {
+        ar: [
+            ['👋', 'مرحباً بك في Wellness', 'رتّب مواعيد أدويتك وملاحظاتك الطبية محلياً على جهازك. للتذكير فقط ولا يغني عن استشارة الطبيب.', 'ابدأ الإعداد', 'تخطّي الآن'],
+            ['🔔', 'فعّل التنبيهات', 'اسمح للتطبيق بإرسال الإشعارات ليذكّرك بجرعاتك في ساعتها.', 'تفعيل التنبيهات', 'لاحقاً'],
+            ['🔋', 'ضمان وصول التنبيه', 'اسمح بـ "المنبّهات والتذكيرات" واجعل التطبيق غير مقيّد في إعدادات البطارية.', '⏰ ضبط المنبّهات الدقيقة', 'أنهيت الإعداد ✓']
+        ],
+        fr: [
+            ['👋', 'Bienvenue sur Wellness', 'Organisez vos médicaments et rendez-vous localement. Outil de rappel uniquement ; ne remplace pas un médecin.', 'Commencer', 'Plus tard'],
+            ['🔔', 'Activer les alertes', 'Autorisez les notifications locales pour être alerté à l’heure de chaque prise.', 'Activer', 'Passer'],
+            ['🔋', 'Fiabilité en arrière-plan', 'Autorisez les alarmes exactes et désactivez la restriction batterie.', '⏰ Alarmes exactes', 'Terminer ✓']
+        ],
+        en: [
+            ['👋', 'Welcome to Wellness', 'Organize your medications and medical visits privately on-device. A reminder tool only; does not replace medical advice.', 'Get Started', 'Skip for now'],
+            ['🔔', 'Enable Notifications', 'Allow local notifications so you never miss a scheduled dose.', 'Enable Notifications', 'Later'],
+            ['🔋', 'Keep Alerts Reliable', 'Allow Exact Alarms and set battery usage to Unrestricted.', '⏰ Exact Alarms', 'Finish ✓']
+        ]
+    };
+    const [ico, title, desc, primaryBtn, secondaryBtn] = (copy[lang] || copy.ar)[step];
+    const dots = [0, 1, 2].map(i => `<span class="inline-block w-2.5 h-2.5 rounded-full mx-0.5 ${i === step ? 'bg-[var(--color-primary)]' : 'bg-slate-300 dark:bg-slate-700'}"></span>`).join('');
+    const buttons = step === 0
+        ? `<button type="button" data-action="setup-step" data-step="1" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
+        : step === 1
+            ? `<button type="button" data-action="setup-enable" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="setup-step" data-step="2" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
+            : `<button type="button" data-action="exact-alarm" class="w-full btn-secondary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-primary">${esc(secondaryBtn)}</button>`;
+
+    document.getElementById('setup-card').innerHTML = `<div class="text-4xl" aria-hidden="true">${ico}</div><h3 class="calli text-2xl text-slate-900 dark:text-slate-100">${esc(title)}</h3><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(desc)}</p><div class="space-y-2 pt-1">${buttons}</div><div>${dots}</div>`;
 }
 
 async function setupEnable() {
@@ -1550,9 +1989,7 @@ async function setupEnable() {
 
 function startRotators() {
     const sub = document.getElementById('header-sub');
-    const tip = document.getElementById('footer-tip');
     let i = 0;
-    if (tip) tip.innerText = FOOTER_TIPS[0];
     const swap = (el, text) => {
         if (!el) return;
         el.style.opacity = '0';
@@ -1561,8 +1998,8 @@ function startRotators() {
     setInterval(() => {
         if (document.hidden || document.documentElement.classList.contains('calm')) return;
         i++;
-        swap(sub, SUB_ROTATE[i % SUB_ROTATE.length]);
-        swap(tip, FOOTER_TIPS[i % FOOTER_TIPS.length]);
+        const list = SUB_ROTATE_LOCAL[getLang()] || SUB_ROTATE_LOCAL.ar;
+        swap(sub, list[i % list.length]);
     }, 5000);
 }
 
@@ -1576,7 +2013,7 @@ function maintTick() {
     setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
 }
 
-export function handleHardwareBack() {
+function closeTopModal() {
     const confirmModal = document.getElementById('custom-confirm-modal');
     if (confirmModal && !confirmModal.classList.contains('hidden')) {
         cancelCustomConfirm();
@@ -1597,6 +2034,11 @@ export function handleHardwareBack() {
         closeSetup();
         return true;
     }
+    return false;
+}
+
+export function handleHardwareBack() {
+    if (closeTopModal()) return true;
     if (currentView !== 'daily') {
         switchView('daily');
         return true;
@@ -1609,6 +2051,7 @@ export function bindEvents() {
         const el = e.target.closest('[data-action]');
         if (!el) return;
         const action = el.dataset.action;
+        if (action === 'open-detail' && Date.now() < suppressCardClickUntil) return;
 
         switch (action) {
             case 'cancel-confirm': cancelCustomConfirm(); break;
@@ -1663,6 +2106,7 @@ export function bindEvents() {
             case 'restore-backup': restoreFromCode(); break;
             case 'set-theme': setTheme(el.dataset.dark === 'true'); break;
             case 'set-font': setFontScale(parseInt(el.dataset.level, 10)); break;
+            case 'set-lang': setAppLang(el.dataset.lang); break;
             case 'set-add-mode': setAddMode(el.dataset.mode); break;
             case 'save-med': saveCustomMed(); break;
             default: break;
@@ -1675,9 +2119,24 @@ export function bindEvents() {
         if (!action) return;
         if (action === 'toggle-med') toggleMed(el.dataset.medKey);
         else if (action === 'toggle-rem2') toggleRem2();
+        else if (action === 'toggle-contrast') toggleContrast();
         else if (action === 'stats-days') renderStats();
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (closeTopModal()) e.preventDefault();
+            return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+            const target = e.target;
+            if (target && target.matches('[data-action][tabindex="0"]') && !target.matches('button, input, textarea, select')) {
+                e.preventDefault();
+                target.click();
+            }
+        }
     });
 
     const exportBox = document.getElementById('export-code-box');
@@ -1704,8 +2163,13 @@ export function bindEvents() {
 }
 
 export function initApp() {
+    applyDocumentDirection(getLang());
+    injectStaticIcons();
+    applyTranslations();
     applyFontScale();
+    applyHighContrast();
     bindEvents();
+    setupSwipeCards();
     syncReminders(showToast);
     setInterval(() => checkDueWeb(showToast), 20000);
     startRotators();

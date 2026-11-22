@@ -30,8 +30,10 @@ export function validateBackup(raw) {
             if (!/^-?[0-3]$/.test(v)) return null;
         } else if (k === 'wellness_motion') {
             if (!['auto', 'full', 'low'].includes(v)) return null;
-        } else if (k === 'wellness_notify' || k === 'wellness_rem2') {
+        } else if (k === 'wellness_notify' || k === 'wellness_rem2' || k === 'wellness_high_contrast') {
             if (!/^[01]$/.test(v)) return null;
+        } else if (k === 'wellness_lang') {
+            if (!['ar', 'fr', 'en'].includes(v)) return null;
         } else if (k === 'wellness_font_scale') {
             if (!/^[1-3]$/.test(v)) return null;
         } else if (k === 'wellness_user_name') {
