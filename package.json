@@ -2,14 +2,24 @@
   "name": "wellness-app",
   "version": "1.0.0",
   "description": "Wellness - Medication & Care Companion",
+  "type": "module",
   "main": "server.js",
   "scripts": {
-    "dev": "node server.js",
+    "dev": "npm run build:css && node server.js",
     "start": "node server.js",
-    "build": "node --check server.js",
-    "lint": "node --check server.js"
+    "build:css": "npx @tailwindcss/cli -i ./src/styles/input.css -o ./dist/styles.css --minify",
+    "build": "npm run build:css && node --check server.js && node --check src/main.js",
+    "test": "node --test tests/*.test.js",
+    "lint": "node --check server.js && node --check src/main.js && node --check src/lib/constants.js && node --check src/lib/storage.js && node --check src/lib/schedule.js && node --check src/lib/backup.js && node --check src/lib/reports.js && node --check src/lib/notifications.js && node --check src/lib/native.js && node --check src/lib/ui.js"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@tailwindcss/cli": "^4.3.5",
+    "express": "^4.21.2",
+    "tailwindcss": "^4.3.5"
   }
 }

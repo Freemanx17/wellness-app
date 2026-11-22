@@ -1,0 +1,11 @@
+node_modules/
+*.keystore
+*.jks
+*.p12
+.env
+.env.*
+!.env.example
+android/
+www/
+public/assets/aistudio/
+.DS_Store

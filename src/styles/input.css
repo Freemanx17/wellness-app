@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@source "../../index.html";
+@source "../../src/**/*.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --color-brand-500: #0284c7;
+    --color-brand-600: #0369a1;
+    --color-brand-700: #075985;
+}
+
+body { font-family: 'Tajawal', sans-serif; }
+
+/* سلوك التطبيقات الأصلية: لا تحديد للنصوص ولا قائمة نسخ عند الضغط المطول */
+html, body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+}
+body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+/* حقول الكتابة تبقى قابلة للتحديد واللصق (ضرورية للنسخ الاحتياطي) */
+input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+img { -webkit-user-drag: none; }
+
+@keyframes shimmer { 0% { background-position: 0% 50%; } 100% { background-position: 200% 50%; } }
+@keyframes pulse-soft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.3); } 30% { transform: scale(1); } 45% { transform: scale(1.2); } }
+.title-shimmer {
+    background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #3b82f6); background-size: 200% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+    animation: shimmer 5s linear infinite;
+}
+.logo-pulse { animation: pulse-soft 2.6s ease-in-out infinite; }
+.bar-glow {
+    position: absolute; left: 0; right: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, #8b5cf6, #38bdf8, #ec4899, transparent);
+    background-size: 200% 100%; animation: shimmer 4s linear infinite;
+}
+.heartbeat { display: inline-block; animation: heartbeat 1.8s ease-in-out infinite; }
+.fade-swap { transition: opacity .4s; }
+@media (prefers-reduced-motion: reduce) { .title-shimmer, .logo-pulse, .bar-glow, .heartbeat { animation: none; } }
+
+@keyframes viewIn { 0% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: none; } }
+.view-enter { animation: viewIn .35s ease; }
+
+/* حجم الخط القابل للتعديل من الإعدادات */
+html body .text-xs { font-size: calc(0.75rem * var(--fs, 1)); line-height: calc(1rem * var(--fs, 1)); }
+html body .text-sm { font-size: calc(0.875rem * var(--fs, 1)); line-height: calc(1.25rem * var(--fs, 1)); }
+html body .text-base { font-size: calc(1rem * var(--fs, 1)); line-height: calc(1.5rem * var(--fs, 1)); }
+html body .text-lg { font-size: calc(1.125rem * var(--fs, 1)); line-height: calc(1.75rem * var(--fs, 1)); }
+html body .text-xl { font-size: calc(1.25rem * var(--fs, 1)); line-height: calc(1.75rem * var(--fs, 1)); }
+html body .text-2xl { font-size: calc(1.5rem * var(--fs, 1)); line-height: calc(2rem * var(--fs, 1)); }
+html body .text-3xl { font-size: calc(1.875rem * var(--fs, 1)); line-height: calc(2.25rem * var(--fs, 1)); }
+html body .text-4xl { font-size: calc(2.25rem * var(--fs, 1)); line-height: calc(2.5rem * var(--fs, 1)); }
+html body .text-\[9px\] { font-size: calc(9px * var(--fs, 1)); }
+html body .text-\[10px\] { font-size: calc(10px * var(--fs, 1)); }
+html body .text-\[11px\] { font-size: calc(11px * var(--fs, 1)); }
+html body .text-\[12px\] { font-size: calc(12px * var(--fs, 1)); }
+
+/* الوضع الهادئ: يوقف الحركات المستمرة والتمويه لتوفير المعالج الرسومي */
+html.calm .title-shimmer, html.calm .logo-pulse, html.calm .heartbeat, html.calm .bar-glow, html.calm .confetti-piece, html.calm .view-enter { animation: none !important; }
+html.calm * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.calm .title-shimmer { color: #8b5cf6; -webkit-text-fill-color: #8b5cf6; background: none; }
+
+.calli { font-family: 'Aref Ruqaa', 'Tajawal', serif; font-weight: 700; }
+
+/* أجواء داكنة زجاجية بألوان بنفسجية وزرقاء */
+html.dark body {
+    background:
+        radial-gradient(60% 40% at 12% 8%, rgba(124,58,237,.30), transparent 60%),
+        radial-gradient(50% 35% at 92% 88%, rgba(14,165,233,.16), transparent 60%),
+        #070921 !important;
+    background-attachment: fixed !important;
+}
+html:not(.dark) body {
+    background: linear-gradient(180deg, #eef1ff 0%, #f7f5ff 100%) !important;
+    background-attachment: fixed !important;
+}
+html.dark .dark\:bg-slate-900 {
+    background-color: rgba(20,22,52,.72) !important;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+html.dark .dark\:bg-slate-900\/90 { background-color: rgba(9,10,32,.82) !important; }
+html.dark .dark\:border-slate-800 { border-color: rgba(139,120,255,.20) !important; }
+
+@keyframes confetti-fall {
+    0%   { transform: translateY(-16px) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(150px) rotate(360deg); opacity: 0; }
+}
+.confetti-piece {
+    position: absolute; top: 0; width: 7px; height: 11px; border-radius: 2px;
+    animation: confetti-fall 1.8s ease-out forwards; pointer-events: none;
+}
+@keyframes pop-in {
+    0%   { transform: scale(.92); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+.pop-in { animation: pop-in .35s ease-out; }

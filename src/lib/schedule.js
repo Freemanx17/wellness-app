@@ -1,0 +1,146 @@
+import { DEFAULT_TIMES, SLOT_LABEL } from './constants.js';
+import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON } from './storage.js';
+
+export function expandSlots(m) {
+    const slots = (m.slots && m.slots.length) ? m.slots : [m.order || 2];
+    return slots.map((sl, i) => {
+        const t = (m.times && /^\d{2}:\d{2}$/.test(m.times[sl])) ? m.times[sl] : DEFAULT_TIMES[sl];
+        return {
+            ...m,
+            order: sl,
+            time: t,
+            timeStr: (SLOT_LABEL[sl] || m.timeStr) + ' ' + t,
+            key: i === 0 ? m.id : m.id + '_' + sl
+        };
+    });
+}
+
+export function medOccursOn(m, date) {
+    if (m.startDate && getDateKey(date) < m.startDate) return false;
+    if (m.durationDays && m.startDate && daysBetween(m.startDate, date) >= m.durationDays) return false;
+    const sc = m.schedule;
+    if (!sc || sc.type === 'daily' || sc.type === 'weekdays') return !m.days || m.days.includes(date.getDay());
+    if (sc.type === 'monthly') {
+        const dim = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+        return date.getDate() === Math.min(sc.dayOfMonth, dim);
+    }
+    if (sc.type === 'interval') return !!m.startDate && daysBetween(m.startDate, date) % sc.every === 0;
+    return false;
+}
+
+export function getMedsForDate(date, { store, startDate } = {}) {
+    const dateKey = getDateKey(date);
+    const sDate = startDate ?? getStartDate(store, date);
+    if (dateKey < sDate) return [];
+
+    const list = readArr('customMeds', store)
+        .filter(m => medOccursOn(m, date))
+        .flatMap(expandSlots);
+
+    return list.sort((a, b) => a.order - b.order);
+}
+
+export function getMedsForWeekday(dow, { store, now = new Date() } = {}) {
+    return readArr('customMeds', store).filter(m => {
+        const t = m.schedule ? m.schedule.type : 'weekdays';
+        if (t !== 'daily' && t !== 'weekdays') return false;
+        if (m.days && !m.days.includes(dow)) return false;
+        if (m.durationDays && m.startDate && daysBetween(m.startDate, now) >= m.durationDays) return false;
+        return true;
+    }).flatMap(expandSlots).sort((a, b) => a.order - b.order);
+}
+
+export function dayStats(date, opts = {}) {
+    const meds = getMedsForDate(date, opts);
+    const state = readJSON(`meds_${getDateKey(date)}`, {}, opts.store);
+    return {
+        total: meds.length,
+        done: meds.filter(m => state[m.key || m.id]).length
+    };
+}
+
+export function computeStreak({ now = new Date(), store, startDate } = {}) {
+    const sDate = startDate ?? getStartDate(store, now);
+    let streak = 0;
+    for (let i = 0; i <= 400; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        if (getDateKey(d) < sDate) break;
+        const st = dayStats(d, { store, startDate: sDate });
+        if (st.total === 0) continue;
+        if (st.done === st.total) streak++;
+        else if (i === 0) continue;
+        else break;
+    }
+    return streak;
+}
+
+export function nextOccurrence(medId, { now = new Date(), store, startDate } = {}) {
+    const sDate = startDate ?? getStartDate(store, now);
+    const state = readJSON(`meds_${getDateKey(now)}`, {}, store);
+    const todaySlots = getMedsForDate(now, { store, startDate: sDate }).filter(m => m.id === medId);
+    const allTakenToday = todaySlots.length > 0 && todaySlots.every(m => !!state[m.key || m.id]);
+    const startI = allTakenToday ? 1 : 0;
+
+    for (let i = startI; i <= 400; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+        if (getMedsForDate(d, { store, startDate: sDate }).some(m => m.id === medId)) {
+            return { i, d };
+        }
+    }
+    return null;
+}
+
+export function computeStats(days, { now = new Date(), store, startDate } = {}) {
+    const sDate = startDate ?? getStartDate(store, now);
+    const per = [];
+    const wd = Array.from({ length: 7 }, () => ({ t: 0, d: 0 }));
+    const meds = {};
+    let T = 0;
+    let D = 0;
+
+    for (let i = days; i >= 1; i--) {
+        const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = getDateKey(day);
+        if (key < sDate) continue;
+        const state = readJSON('meds_' + key, {}, store);
+        let t = 0;
+        let dn = 0;
+        getMedsForDate(day, { store, startDate: sDate }).forEach(m => {
+            const ok = !!state[m.key || m.id];
+            t++;
+            if (ok) dn++;
+            const e = meds[m.id] || (meds[m.id] = { name: m.name, icon: medIcon(m), t: 0, d: 0 });
+            e.t++;
+            if (ok) e.d++;
+        });
+        T += t;
+        D += dn;
+        wd[day.getDay()].t += t;
+        wd[day.getDay()].d += dn;
+        per.push({ day, t, d: dn });
+    }
+
+    let best = 0;
+    let run = 0;
+    per.forEach(x => {
+        if (x.t > 0 && x.d === x.t) {
+            run++;
+            best = Math.max(best, run);
+        } else if (x.t > 0) {
+            run = 0;
+        }
+    });
+
+    return { T, D, per, wd, meds: Object.values(meds), best };
+}
+
+export function getAppointments(customStore) {
+    const list = readJSON('wellness_appointments', [], customStore);
+    return Array.isArray(list) ? list.filter(a => a && typeof a.date === 'string') : [];
+}
+
+export function apptDateTime(a) {
+    const [y, m, d] = a.date.split('-').map(Number);
+    const [hh, mm] = String(a.time || '00:00').split(':').map(Number);
+    return new Date(y, m - 1, d, hh || 0, mm || 0);
+}

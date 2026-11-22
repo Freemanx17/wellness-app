@@ -1,0 +1,158 @@
+import { DAY_NAMES, FONT_SCALES, MED_TYPES } from './constants.js';
+
+let storageHooks = {
+    onSync: null,
+    onError: null
+};
+
+export function setStorageHooks(hooks) {
+    storageHooks = { ...storageHooks, ...hooks };
+}
+
+export function getStore(customStore) {
+    if (customStore) return customStore;
+    return typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined;
+}
+
+export function readJSON(key, fallback, customStore) {
+    try {
+        const s = getStore(customStore);
+        if (!s) return fallback;
+        const raw = s.getItem(key);
+        if (raw === null) return fallback;
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+export function readArr(key, customStore) {
+    const v = readJSON(key, [], customStore);
+    return Array.isArray(v) ? v : [];
+}
+
+export function safeSet(key, value, { store: customStore, silent = false } = {}) {
+    try {
+        const s = getStore(customStore);
+        if (!s) return false;
+        s.setItem(key, value);
+        if (!silent && /^(customMeds|wellness_appointments|wellness_notify|meds_)/.test(key) && typeof storageHooks.onSync === 'function') {
+            storageHooks.onSync();
+        }
+        return true;
+    } catch {
+        if (!silent && typeof storageHooks.onError === 'function') {
+            storageHooks.onError('تعذّر الحفظ: ذاكرة التخزين ممتلئة أو غير متاحة. ولّد نسخة احتياطية أولاً.');
+        }
+        return false;
+    }
+}
+
+export function getDateKey(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+export function daysBetween(startKey, date) {
+    const [y, m, d] = startKey.split('-').map(Number);
+    const a = Date.UTC(y, m - 1, d);
+    const b = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    return Math.round((b - a) / 86400000);
+}
+
+export function isFutureDate(date, now = new Date()) {
+    return getDateKey(date) > getDateKey(now);
+}
+
+export function fmtKey(key) {
+    const [y, m, d] = key.split('-');
+    return `${d}/${m}/${y}`;
+}
+
+export function dayLabel(d) {
+    return `${DAY_NAMES[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function esc(str) {
+    return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+export function relDays(i) {
+    if (i === 0) return 'اليوم';
+    if (i === 1) return 'غداً';
+    if (i === 2) return 'بعد يومين';
+    if (i <= 10) return `بعد ${i} أيام`;
+    return `بعد ${i} يوماً`;
+}
+
+export function daysWord(n) {
+    if (n === 1) return 'يوم واحد';
+    if (n === 2) return 'يومان';
+    if (n <= 10) return `${n} أيام`;
+    return `${n} يوماً`;
+}
+
+export function getStartDate(customStore, now = new Date()) {
+    try {
+        const s = getStore(customStore);
+        const v = s ? s.getItem('wellness_first_use') : null;
+        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    } catch {}
+    const k = getDateKey(now);
+    try {
+        const s = getStore(customStore);
+        if (s) s.setItem('wellness_first_use', k);
+    } catch {}
+    return k;
+}
+
+export function setStartDate(key, customStore) {
+    return safeSet('wellness_first_use', key, { store: customStore });
+}
+
+export function guessType(m) {
+    const t = ((m.name || '') + ' ' + (m.dose || '')).toLowerCase();
+    if (/كريم|مرهم|crème|creme|cream|pommade|\bgel\b|على الجلد/.test(t)) return 'ointment';
+    if (/شراب|سيروب|sirop|syrup|مشروب|ملعقة|\bml\b/.test(t)) return 'syrup';
+    if (/حقنة|\binj|ampoule|أمبول/.test(t)) return 'injection';
+    if (/قطر|gouttes|drops|collyre/.test(t)) return 'drops';
+    if (/بخاخ|spray/.test(t)) return 'spray';
+    return 'pill';
+}
+
+export function medIcon(m) {
+    return MED_TYPES[MED_TYPES[m.type] ? m.type : guessType(m)][0];
+}
+
+export function getUserName(customStore) {
+    const s = getStore(customStore);
+    return ((s && s.getItem('wellness_user_name')) || '').trim();
+}
+
+export function getFontLevel(customStore) {
+    const s = getStore(customStore);
+    const v = parseInt(s ? s.getItem('wellness_font_scale') : '', 10);
+    return FONT_SCALES[v] ? v : 1;
+}
+
+export function getHijriOffset(customStore) {
+    const s = getStore(customStore);
+    const v = parseInt(s ? s.getItem('wellness_hijri_offset') : '', 10);
+    return Number.isFinite(v) ? Math.max(-3, Math.min(3, v)) : 0;
+}
+
+export function hijriText(d0, customStore) {
+    try {
+        const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + getHijriOffset(customStore), 12);
+        const parts = new Intl.DateTimeFormat('ar-u-ca-islamic-umalqura-nu-latn', {
+            day: 'numeric', month: 'long', year: 'numeric'
+        }).formatToParts(d);
+        const g = t => (parts.find(p => p.type === t) || {}).value || '';
+        return `${g('day')} ${g('month')} ${g('year')} هـ`;
+    } catch {
+        return '';
+    }
+}
