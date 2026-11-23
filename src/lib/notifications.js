@@ -1,4 +1,5 @@
 import { getLang } from './i18n.js';
+import { getWaterConfig, isModuleEnabled } from './modules.js';
 import { apptDateTime, getAppointments, getMedsForDate } from './schedule.js';
 import { getDateKey, getStartDate, getStore, readJSON, safeSet } from './storage.js';
 
@@ -34,7 +35,9 @@ const NOTIFY_TEXT = {
         healthOff: 'تنبيهات الأدوية متوقفة من الإعدادات.',
         healthOffBtn: 'تفعيل',
         healthExact: 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.',
-        healthExactBtn: 'ضبط الآن'
+        healthExactBtn: 'ضبط الآن',
+        waterTitle: '💧 وقت شرب الماء',
+        waterBody: 'اشرب كوباً من الماء ({ml} مل) للحفاظ على ترطيب جسمك.'
     },
     fr: {
         medDue: '💊 Heure de votre médicament',
@@ -64,7 +67,9 @@ const NOTIFY_TEXT = {
         healthOff: 'Les rappels sont désactivés dans les paramètres.',
         healthOffBtn: 'Activer',
         healthExact: 'Alarmes exactes non autorisées : les rappels peuvent être retardés.',
-        healthExactBtn: 'Régler'
+        healthExactBtn: 'Régler',
+        waterTitle: '💧 Pensez à boire de l’eau',
+        waterBody: 'Prenez un verre d’eau ({ml} ml) pour rester hydraté.'
     },
     en: {
         medDue: '💊 Time for your medication',
@@ -94,7 +99,9 @@ const NOTIFY_TEXT = {
         healthOff: 'Medication reminders are turned off in settings.',
         healthOffBtn: 'Enable',
         healthExact: 'Exact alarms permission is off; alerts may be delayed.',
-        healthExactBtn: 'Fix Now'
+        healthExactBtn: 'Fix Now',
+        waterTitle: '💧 Time to drink water',
+        waterBody: 'Drink a glass of water ({ml} ml) to stay hydrated.'
     }
 };
 
@@ -161,9 +168,36 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
         });
     });
 
+    const water = [];
+    if (isModuleEnabled('water', store)) {
+        const wCfg = getWaterConfig(store);
+        if (wCfg.remind) {
+            const [sh, sm] = wCfg.startTime.split(':').map(Number);
+            const [eh, em] = wCfg.endTime.split(':').map(Number);
+            const startMin = (sh || 8) * 60 + (sm || 0);
+            const endMin = (eh || 21) * 60 + (em || 0);
+            const stepMin = Math.max(60, wCfg.everyHours * 60);
+            if (endMin >= startMin) {
+                for (let i = 0; i < 3; i++) {
+                    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+                    for (let mins = startMin; mins <= endMin; mins += stepMin) {
+                        const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
+                        if (at > now) {
+                            water.push({
+                                at: at.getTime(),
+                                title: L.waterTitle,
+                                body: L.waterBody.replace('{ml}', String(wCfg.cupMl))
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     const byTime = (a, b) => a.at - b.at;
     const tag = (list, cap, base) => list.sort(byTime).slice(0, cap).map((r, i) => ({ ...r, id: base + i }));
-    return [...tag(meds, 120, 1000), ...tag(again, 60, 3000), ...tag(appts, 40, 5000)];
+    return [...tag(meds, 120, 1000), ...tag(again, 60, 3000), ...tag(appts, 40, 5000), ...tag(water, 20, 7000)];
 }
 
 export function syncReminders(onToast) {

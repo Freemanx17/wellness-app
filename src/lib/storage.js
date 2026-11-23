@@ -37,7 +37,7 @@ export function safeSet(key, value, { store: customStore, silent = false } = {})
         const s = getStore(customStore);
         if (!s) return false;
         s.setItem(key, value);
-        if (!silent && /^(customMeds|wellness_appointments|wellness_notify|meds_)/.test(key) && typeof storageHooks.onSync === 'function') {
+        if (!silent && /^(customMeds|wellness_appointments|wellness_notify|meds_|wellness_modules|wellness_water_cfg)/.test(key) && typeof storageHooks.onSync === 'function') {
             storageHooks.onSync();
         }
         return true;

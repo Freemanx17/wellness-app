@@ -95,6 +95,10 @@
 
         <div id="medications-container" class="space-y-3"></div>
 
+        <!-- Optional Phase 3 Modules (rendered only when enabled) -->
+        <div id="water-card" class="hidden"></div>
+        <div id="metrics-card" class="hidden"></div>
+
         <!-- Upcoming & summary cards -->
         <div id="upcoming-card"></div>
         <div id="weekly-summary"></div>
@@ -179,6 +183,14 @@
 
     <!-- VIEW 6: SETTINGS (accordion) -->
     <section id="view-settings" class="hidden space-y-3" aria-label="Settings">
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="modules" aria-expanded="false" aria-controls="sec-modules" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secModules">🧩 الوحدات والميزات</span><span id="chev-modules" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-modules" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="modulesDesc">اختر الميزات التي تناسب احتياجك. تعطيل أي ميزة يخفي واجهتها وتنبيهاتها دون حذف بياناتها المحفوظة.</p>
+                <div id="modules-list" class="space-y-2"></div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
+            </div>
+        </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="notify" aria-expanded="false" aria-controls="sec-notify" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secNotify">🔔 التنبيهات</span><span id="chev-notify" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-notify" class="hidden px-4 pb-4 space-y-3">
@@ -323,6 +335,47 @@
 
         <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
             <div id="appt-list-container" class="space-y-2.5"></div>
+        </div>
+    </section>
+
+    <!-- VIEW 8: HEALTH METRICS (Optional Module) -->
+    <section id="view-metrics" class="hidden space-y-4" aria-label="Health metrics">
+        <div class="tabs-slot"></div>
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex justify-between items-center gap-3">
+                <h2 class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addMetricTitle">تسجيل قياس صحي</h2>
+                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label for="metric-type-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricTypeLabel">نوع القياس:</label>
+                    <select id="metric-type-input" data-action="metric-type-change" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"></select>
+                </div>
+                <div>
+                    <label for="metric-value-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricValueLabel">القيمة:</label>
+                    <input type="text" id="metric-value-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label for="metric-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricDateLabel">التاريخ:</label>
+                        <input type="date" id="metric-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                    </div>
+                    <div class="flex-1">
+                        <label for="metric-time-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricTimeLabel">الساعة:</label>
+                        <input type="time" id="metric-time-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                    </div>
+                </div>
+                <div>
+                    <label for="metric-note-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricNoteLabel">ملاحظة (اختيارية):</label>
+                    <input type="text" id="metric-note-input" data-i18n-placeholder="metricNotePlaceholder" placeholder="مثال: قبل الإفطار / بعد الراحة" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                </div>
+            </div>
+            <button type="button" data-action="save-metric" class="w-full btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        </div>
+
+        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
+            <div id="metrics-list-container" class="space-y-2.5"></div>
         </div>
     </section>
 

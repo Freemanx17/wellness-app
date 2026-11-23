@@ -51,6 +51,12 @@ export function validateBackup(raw) {
                 if (!Array.isArray(parsed) || !parsed.every(n => n && typeof n.id === 'string' && typeof n.date === 'string' && typeof n.text === 'string')) return null;
             } else if (k === 'wellness_appointments') {
                 if (!Array.isArray(parsed) || !parsed.every(a => a && typeof a.id === 'string' && typeof a.date === 'string')) return null;
+            } else if (k === 'wellness_health_metrics') {
+                if (!Array.isArray(parsed) || !parsed.every(m => m && typeof m.id === 'string' && typeof m.type === 'string' && typeof m.value === 'string' && typeof m.date === 'string')) return null;
+            } else if (k === 'wellness_modules') {
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
+            } else if (k === 'wellness_water_logs') {
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.entries(parsed).every(([dk, val]) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && typeof val === 'number' && Number.isFinite(val) && val >= 0)) return null;
             } else {
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
             }

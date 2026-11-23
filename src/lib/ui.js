@@ -10,6 +10,20 @@ import {
 import { applyBackupSnapshot, buildBackupCode, decodeBackupCode } from './backup.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
+import {
+    addHealthMetric,
+    addWater,
+    deleteHealthMetric,
+    getHealthMetrics,
+    getModules,
+    getWaterConfig,
+    getWaterForDate,
+    isModuleEnabled,
+    METRIC_TYPES,
+    METRIC_UNITS,
+    saveWaterConfig,
+    setModuleEnabled
+} from './modules.js';
 import { canShare, shareText } from './native.js';
 import {
     checkDueWeb,
@@ -78,6 +92,7 @@ let addSlots = [1];
 let addTimes = {};
 let editingMedId = null;
 let addDays = [];
+let waterConfigOpen = false;
 
 if (isDark) document.documentElement.classList.add('dark');
 if (isHighContrast) document.documentElement.classList.add('high-contrast');
@@ -326,6 +341,8 @@ function setAppLang(lang) {
     if (currentView === 'weekly') renderWeeklyAccordion();
     if (currentView === 'notes') renderNotesList();
     if (currentView === 'appointments') renderApptList();
+    if (currentView === 'metrics') initMetricsView();
+    if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
     if (!document.getElementById('sec-guide').classList.contains('hidden')) renderGuide();
     if (!document.getElementById('sec-notify').classList.contains('hidden')) renderNotifyStatus();
     if (!document.getElementById('sec-stats').classList.contains('hidden')) renderStats();
@@ -382,6 +399,7 @@ function toggleSection(id, force) {
     const openBtn = document.querySelector(`[data-action="toggle-section"][data-section="${id}"]`);
     if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
 
+    if (id === 'modules') renderModulesSettings();
     if (id === 'guide') renderGuide();
     if (id === 'notify') {
         renderNotifyStatus();
@@ -403,7 +421,7 @@ function openSettings(section) {
 
 function updateNav(v) {
     const ids = ['daily', 'meds', 'monthly', 'appointments', 'settings'];
-    const map = { weekly: 'monthly', notes: 'appointments' };
+    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments' };
     const active = map[v] || v;
     ids.forEach(id => {
         const el = document.getElementById('nav-' + id);
@@ -427,9 +445,11 @@ function fillTabs(v) {
     const g = TAB_GROUPS[v];
     const slot = g && document.querySelector('#view-' + v + ' .tabs-slot');
     if (!slot) return;
+    const careTabs = [['appointments', t('tabAppointments')], ['notes', t('tabNotes')]];
+    if (isModuleEnabled('metrics')) careTabs.push(['metrics', t('tabMetrics')]);
     const tabsByGroup = {
         cal: [['monthly', t('tabMonthly')], ['weekly', t('tabWeekly')]],
-        care: [['appointments', t('tabAppointments')], ['notes', t('tabNotes')]]
+        care: careTabs
     };
     slot.innerHTML = '<div class="flex gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">' +
         tabsByGroup[g].map(([id, label]) => `<button type="button" data-action="switch-view" data-view="${id}" class="flex-1 min-h-[48px] rounded-xl text-xs font-bold ${id === v ? 'bg-[var(--color-primary)] text-white' : 'text-slate-600 dark:text-slate-300'}">${esc(label)}</button>`).join('') + '</div>';
@@ -438,8 +458,9 @@ function fillTabs(v) {
 export function switchView(viewName) {
     currentView = viewName;
     clearBackupBoxes();
-    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds'].forEach(v => {
-        document.getElementById(`view-${v}`).classList.add('hidden');
+    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.add('hidden');
     });
     const shown = document.getElementById(`view-${viewName}`);
     shown.classList.remove('hidden');
@@ -454,6 +475,7 @@ export function switchView(viewName) {
     }
     if (viewName === 'notes') initNotesView();
     if (viewName === 'meds') renderMedsList();
+    if (viewName === 'metrics') initMetricsView();
     fillTabs(viewName);
     updateNav(viewName);
     if (viewName === 'appointments') initApptView();
@@ -560,7 +582,7 @@ function launchConfetti(host) {
 function renderCelebration(isToday, total, done, streak, justCompleted) {
     const box = document.getElementById('celebration-card');
     if (!box) return;
-    if (!isToday || total === 0 || done < total) {
+    if (!isModuleEnabled('streak') || !isToday || total === 0 || done < total) {
         box.innerHTML = '';
         return;
     }
@@ -580,6 +602,11 @@ function renderCelebration(isToday, total, done, streak, justCompleted) {
 
 function renderWeeklySummary() {
     const box = document.getElementById('weekly-summary');
+    if (!box) return;
+    if (!isModuleEnabled('weeklySummary')) {
+        box.innerHTML = '';
+        return;
+    }
     const now = new Date();
     const startDate = getStartDate();
     const lang = getLang();
@@ -617,6 +644,10 @@ function renderWeeklySummary() {
 function renderUpcoming() {
     const box = document.getElementById('upcoming-card');
     if (!box) return;
+    if (!isModuleEnabled('upcoming')) {
+        box.innerHTML = '';
+        return;
+    }
     const now = new Date();
     const startDate = getStartDate();
     const lang = getLang();
@@ -936,7 +967,7 @@ export function renderDailyView() {
 
     const streak = computeStreak({ startDate });
     const chip = document.getElementById('streak-chip');
-    if (streak >= 1) {
+    if (isModuleEnabled('streak') && streak >= 1) {
         chip.innerText = t('streakLine', { days: daysWord(streak, lang) }, lang);
         chip.classList.remove('hidden');
     } else {
@@ -948,10 +979,250 @@ export function renderDailyView() {
     renderCelebration(isTodayView, meds.length, completedCount, streak, justCompleted);
 
     updateMissedBadge();
+    renderWaterCard();
+    renderMetricsCard();
     renderUpcoming();
     updateApptAlert();
     updateBackupReminder();
     renderWeeklySummary();
+}
+
+function renderModulesSettings() {
+    const box = document.getElementById('modules-list');
+    if (!box) return;
+    const lang = getLang();
+    const mods = getModules();
+    const defs = [
+        ['water', 'modWaterTitle', 'modWaterDesc'],
+        ['metrics', 'modMetricsTitle', 'modMetricsDesc'],
+        ['streak', 'modStreakTitle', 'modStreakDesc'],
+        ['weeklySummary', 'modWeeklyTitle', 'modWeeklyDesc'],
+        ['upcoming', 'modUpcomingTitle', 'modUpcomingDesc']
+    ];
+    box.innerHTML = defs.map(([key, titleKey, descKey]) => `
+        <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 cursor-pointer min-h-[56px]">
+            <input type="checkbox" ${mods[key] ? 'checked' : ''} data-action="toggle-module" data-module-key="${key}" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
+            <div class="space-y-0.5">
+                <div class="text-xs font-black text-slate-800 dark:text-slate-100">${esc(t(titleKey, {}, lang))}</div>
+                <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t(descKey, {}, lang))}</div>
+            </div>
+        </label>
+    `).join('');
+}
+
+function toggleModule(key, enabled) {
+    setModuleEnabled(key, enabled);
+    renderModulesSettings();
+    fillTabs(currentView);
+    renderDailyView();
+    showToast(t('toastModuleUpdated'), '🧩');
+}
+
+function renderWaterCard() {
+    const box = document.getElementById('water-card');
+    if (!box) return;
+    if (!isModuleEnabled('water')) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    const lang = getLang();
+    const cfg = getWaterConfig();
+    const dateKey = getDateKey(currentDate);
+    const ml = getWaterForDate(dateKey);
+    const pct = Math.min(100, Math.round((ml / cfg.goalMl) * 100));
+    const reached = ml >= cfg.goalMl;
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-100">
+                    <span class="text-sky-600 dark:text-sky-400" aria-hidden="true">${ICONS.droplet}</span>
+                    <span>${esc(t('waterCardTitle', {}, lang))}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-black text-sky-700 dark:text-sky-300">${ml} / ${cfg.goalMl} ml (${pct}%)</span>
+                    <button type="button" data-action="toggle-water-cfg" class="btn-secondary !min-h-[40px] !py-1.5 !px-3 text-xs">${esc(t('waterSettingsBtn', {}, lang))}</button>
+                </div>
+            </div>
+            <div class="w-full bg-slate-200 dark:bg-white/10 h-3 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                <div class="h-3 rounded-full transition-all duration-300 ${reached ? 'bg-emerald-600' : 'bg-sky-600'}" style="width:${pct}%"></div>
+            </div>
+            ${reached ? `<p class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${esc(t('waterGoalReached', {}, lang))}</p>` : ''}
+            <div class="flex gap-2">
+                <button type="button" data-action="add-water" data-delta="${cfg.cupMl}" class="flex-1 btn-primary">${esc(t('waterAddCup', { ml: cfg.cupMl }, lang))}</button>
+                <button type="button" data-action="add-water" data-delta="500" class="flex-1 btn-secondary">${esc(t('waterAddHalf', {}, lang))}</button>
+                <button type="button" data-action="add-water" data-delta="-${cfg.cupMl}" ${ml <= 0 ? 'disabled' : ''} class="btn-secondary ${ml <= 0 ? 'opacity-40 cursor-not-allowed' : ''}">${esc(t('waterUndoCup', { ml: cfg.cupMl }, lang))}</button>
+            </div>
+            ${waterConfigOpen ? `
+                <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div class="flex gap-2">
+                        <div class="flex-1">
+                            <label for="water-goal-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">${esc(t('waterGoalLabel', {}, lang))}</label>
+                            <input type="number" id="water-goal-input" min="500" max="6000" step="100" value="${cfg.goalMl}" class="w-full min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800">
+                        </div>
+                        <div class="flex-1">
+                            <label for="water-cup-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">${esc(t('waterCupSizeLabel', {}, lang))}</label>
+                            <input type="number" id="water-cup-input" min="50" max="1000" step="50" value="${cfg.cupMl}" class="w-full min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800">
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 min-h-[48px]">
+                        <input type="checkbox" id="water-remind-input" ${cfg.remind ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)]">
+                        <span>${esc(t('waterRemindToggle', {}, lang))}</span>
+                    </label>
+                    <div class="flex gap-2">
+                        <div class="w-28">
+                            <label for="water-every-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">${esc(t('waterEveryHours', {}, lang))}</label>
+                            <input type="number" id="water-every-input" min="1" max="6" value="${cfg.everyHours}" class="w-full min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800">
+                        </div>
+                        <div class="flex-1">
+                            <span class="text-xs font-bold text-slate-600 dark:text-slate-300 block mb-1">${esc(t('waterStartEnd', {}, lang))}</span>
+                            <div class="flex gap-1.5">
+                                <input type="time" id="water-start-input" value="${esc(cfg.startTime)}" class="flex-1 min-h-[48px] p-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800">
+                                <input type="time" id="water-end-input" value="${esc(cfg.endTime)}" class="flex-1 min-h-[48px] p-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800">
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" data-action="save-water-cfg" class="w-full btn-primary">${esc(t('waterSaveCfg', {}, lang))}</button>
+                </div>
+            ` : ''}
+        </div>
+    `;
+}
+
+function adjustWater(delta) {
+    addWater(getDateKey(currentDate), delta);
+    renderWaterCard();
+}
+
+function toggleWaterConfig() {
+    waterConfigOpen = !waterConfigOpen;
+    renderWaterCard();
+}
+
+function saveWaterSettings() {
+    const goalMl = document.getElementById('water-goal-input')?.value;
+    const cupMl = document.getElementById('water-cup-input')?.value;
+    const remind = !!document.getElementById('water-remind-input')?.checked;
+    const everyHours = document.getElementById('water-every-input')?.value;
+    const startTime = document.getElementById('water-start-input')?.value;
+    const endTime = document.getElementById('water-end-input')?.value;
+    saveWaterConfig({ goalMl, cupMl, remind, everyHours, startTime, endTime });
+    waterConfigOpen = false;
+    renderWaterCard();
+    showToast(t('waterSavedToast'), '💧');
+}
+
+function renderMetricsCard() {
+    const box = document.getElementById('metrics-card');
+    if (!box) return;
+    if (!isModuleEnabled('metrics')) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    const lang = getLang();
+    const dict = getDict(lang);
+    const list = getHealthMetrics().slice(0, 2);
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-100">
+                    <span class="text-[var(--color-primary)] dark:text-indigo-300" aria-hidden="true">${ICONS.heartPulse}</span>
+                    <span>${esc(t('metricsCardTitle', {}, lang))}</span>
+                </div>
+                <button type="button" data-action="switch-view" data-view="metrics" class="text-xs font-bold text-[var(--color-primary)] dark:text-indigo-300 underline min-h-[36px] px-1">${esc(t('openMetricsBtn', {}, lang))}</button>
+            </div>
+            ${list.length ? list.map(m => `
+                <div class="flex justify-between items-center text-xs bg-slate-50 dark:bg-slate-800/70 rounded-2xl px-3 py-2">
+                    <span class="font-bold text-slate-700 dark:text-slate-200">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
+                    <span class="font-black text-[var(--color-primary)] dark:text-indigo-300">${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')} · ${esc(fmtKey(m.date))}</span>
+                </div>
+            `).join('') : `<p class="text-xs text-slate-600 dark:text-slate-300">${esc(t('noMetricsLatest', {}, lang))}</p>`}
+        </div>
+    `;
+}
+
+function initMetricsView() {
+    const lang = getLang();
+    const dict = getDict(lang);
+    const sel = document.getElementById('metric-type-input');
+    if (sel) {
+        sel.innerHTML = METRIC_TYPES.map(k => `<option value="${k}">${esc((dict.metricTypes && dict.metricTypes[k]) || k)} (${esc(METRIC_UNITS[k])})</option>`).join('');
+    }
+    const now = new Date();
+    const dateInp = document.getElementById('metric-date-input');
+    const timeInp = document.getElementById('metric-time-input');
+    const valInp = document.getElementById('metric-value-input');
+    const noteInp = document.getElementById('metric-note-input');
+    if (dateInp) dateInp.value = getDateKey(currentDate);
+    if (timeInp) timeInp.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    if (valInp) valInp.value = '';
+    if (noteInp) noteInp.value = '';
+    updateMetricPlaceholder();
+    renderMetricsList();
+}
+
+function updateMetricPlaceholder() {
+    const sel = document.getElementById('metric-type-input');
+    const valInp = document.getElementById('metric-value-input');
+    if (!sel || !valInp) return;
+    const dict = getDict();
+    valInp.placeholder = (dict.metricPlaceholders && dict.metricPlaceholders[sel.value]) || '';
+}
+
+function saveMetric() {
+    const lang = getLang();
+    const type = document.getElementById('metric-type-input')?.value || 'bp';
+    const value = document.getElementById('metric-value-input')?.value.trim() || '';
+    const date = document.getElementById('metric-date-input')?.value || getDateKey(new Date());
+    const time = document.getElementById('metric-time-input')?.value || '09:00';
+    const note = document.getElementById('metric-note-input')?.value.trim() || '';
+    if (!value) {
+        showToast(t('toastEnterMetric', {}, lang), '⚠️');
+        return;
+    }
+    addHealthMetric({ type, value, date, time, note });
+    document.getElementById('metric-value-input').value = '';
+    document.getElementById('metric-note-input').value = '';
+    showToast(t('toastMetricSaved', {}, lang), '📊');
+    renderMetricsList();
+}
+
+function deleteMetric(id) {
+    showCustomConfirm(t('deleteMetricTitle'), t('deleteMetricText'), () => {
+        deleteHealthMetric(id);
+        showToast(t('toastMetricDeleted'), '🗑️');
+        renderMetricsList();
+    });
+}
+
+function renderMetricsList() {
+    const container = document.getElementById('metrics-list-container');
+    if (!container) return;
+    const lang = getLang();
+    const dict = getDict(lang);
+    const list = getHealthMetrics();
+    if (!list.length) {
+        container.innerHTML = `<div class="p-6 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.heartPulse}</div><div>${esc(t('noMetrics', {}, lang))}</div></div>`;
+        return;
+    }
+    container.innerHTML = list.map(m => `
+        <div class="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex justify-between items-start gap-3">
+            <div class="space-y-1 flex-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
+                    <span class="text-xs font-black text-slate-900 dark:text-white">${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')}</span>
+                </div>
+                <p class="text-xs text-slate-600 dark:text-slate-300">${esc(fmtKey(m.date))} • ${esc(m.time || '')}${m.note ? ' — ' + esc(m.note) : ''}</p>
+            </div>
+            <button type="button" data-action="delete-metric" data-id="${esc(m.id)}" aria-label="${esc(t('deleteMetricTitle', {}, lang))}" class="touch-target flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                ${ICONS.trash}
+            </button>
+        </div>
+    `).join('');
 }
 
 function applyToggle(medId) {
@@ -2109,6 +2380,11 @@ export function bindEvents() {
             case 'set-lang': setAppLang(el.dataset.lang); break;
             case 'set-add-mode': setAddMode(el.dataset.mode); break;
             case 'save-med': saveCustomMed(); break;
+            case 'add-water': adjustWater(parseInt(el.dataset.delta, 10)); break;
+            case 'toggle-water-cfg': toggleWaterConfig(); break;
+            case 'save-water-cfg': saveWaterSettings(); break;
+            case 'save-metric': saveMetric(); break;
+            case 'delete-metric': deleteMetric(el.dataset.id); break;
             default: break;
         }
     });
@@ -2120,6 +2396,8 @@ export function bindEvents() {
         if (action === 'toggle-med') toggleMed(el.dataset.medKey);
         else if (action === 'toggle-rem2') toggleRem2();
         else if (action === 'toggle-contrast') toggleContrast();
+        else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
+        else if (action === 'metric-type-change') updateMetricPlaceholder();
         else if (action === 'stats-days') renderStats();
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
