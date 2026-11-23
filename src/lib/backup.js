@@ -1,4 +1,5 @@
 import { KEY_RE } from './constants.js';
+import { BLOOD_TYPES } from './profile.js';
 import { getStore } from './storage.js';
 
 export function buildBackupCode(customStore) {
@@ -133,6 +134,10 @@ export function validateBackup(raw) {
                 if (!ok) return null;
             } else if (k === 'wellness_inbox') {
                 if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))))) return null;
+            } else if (k === 'wellness_med_profile') {
+                if (!isPlainObj(parsed)) return null;
+                if (parsed.bloodType !== undefined && !BLOOD_TYPES.includes(parsed.bloodType)) return null;
+                if (['allergies', 'conditions', 'emergencyName', 'emergencyPhone'].some(f => parsed[f] !== undefined && (typeof parsed[f] !== 'string' || parsed[f].length > 300))) return null;
             } else if (k.startsWith('meds_')) {
                 if (!isValidYMD(k.slice(5)) || !isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else {

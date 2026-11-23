@@ -122,3 +122,19 @@ export function getInventoryStatus(med, now = new Date()) {
         hasAlert: isOut || isLow || isExpired || isExpiringSoon
     };
 }
+
+export function refillMedStock(medId, addQty, customStore) {
+    const qty = Math.round(Number(addQty));
+    if (!medId || !Number.isFinite(qty) || qty < 1 || qty > 10000) return null;
+    const meds = readArr('customMeds', customStore);
+    let updated = null;
+    const next = meds.map(m => {
+        if (m.id !== medId) return m;
+        const base = typeof m.stock === 'number' && Number.isFinite(m.stock) ? Math.max(0, m.stock) : 0;
+        updated = Math.min(100000, Math.round(base + qty));
+        return { ...m, stock: updated };
+    });
+    if (updated === null) return null;
+    safeSet('customMeds', JSON.stringify(next), { store: customStore });
+    return updated;
+}

@@ -24,7 +24,7 @@ export const CHIP_LABELS = { 6: 'سبت', 0: 'أحد', 1: 'إثنين', 2: 'ثل
 
 export const FONT_SCALES = { 1: 1, 2: 1.15, 3: 1.3 };
 
-export const SECTIONS = ['modules', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name'];
+export const SECTIONS = ['modules', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name'];
 
 export const TAB_GROUPS = { monthly: 'cal', weekly: 'cal', appointments: 'care', notes: 'care', metrics: 'care' };
 export const TABS = {
@@ -51,4 +51,4 @@ export const FOOTER_TIPS = [
     '🌙 نم مبكراً لتتعافى أسرع'
 ];
 
-export const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify|wellness_rem2|wellness_motion|wellness_lang|wellness_high_contrast|wellness_modules|wellness_water_cfg|wellness_water_logs|wellness_health_metrics|wellness_dose_logs|wellness_inbox)$/;
+export const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify|wellness_rem2|wellness_motion|wellness_lang|wellness_high_contrast|wellness_modules|wellness_water_cfg|wellness_water_logs|wellness_health_metrics|wellness_dose_logs|wellness_inbox|wellness_med_profile)$/;

@@ -154,3 +154,44 @@ export function deleteHealthMetric(id, customStore) {
     safeSet('wellness_health_metrics', JSON.stringify(next), { store: customStore });
     return next;
 }
+
+export function getMetricsSummary(type, customStore) {
+    if (!METRIC_TYPES.includes(type)) return null;
+    const items = getHealthMetrics(customStore).filter(m => m.type === type);
+    if (!items.length) return null;
+    const latest = items[0];
+    if (type === 'bp') {
+        const pairs = items
+            .map(m => String(m.value).match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/))
+            .filter(Boolean)
+            .map(match => [Number(match[1]), Number(match[2])])
+            .filter(([s, d]) => Number.isFinite(s) && Number.isFinite(d));
+        if (!pairs.length) return { type, count: items.length, latest, unit: METRIC_UNITS.bp };
+        const avgSys = Math.round(pairs.reduce((acc, [s]) => acc + s, 0) / pairs.length);
+        const avgDia = Math.round(pairs.reduce((acc, [, d]) => acc + d, 0) / pairs.length);
+        return {
+            type,
+            count: items.length,
+            latest,
+            unit: METRIC_UNITS.bp,
+            avgText: `${avgSys}/${avgDia}`
+        };
+    }
+    const nums = items
+        .map(m => parseFloat(String(m.value).replace(',', '.')))
+        .filter(n => Number.isFinite(n));
+    if (!nums.length) return { type, count: items.length, latest, unit: METRIC_UNITS[type] };
+    const sum = nums.reduce((a, b) => a + b, 0);
+    const avg = Math.round((sum / nums.length) * 10) / 10;
+    const min = Math.min(...nums);
+    const max = Math.max(...nums);
+    return {
+        type,
+        count: items.length,
+        latest,
+        unit: METRIC_UNITS[type],
+        avgText: String(avg),
+        min,
+        max
+    };
+}

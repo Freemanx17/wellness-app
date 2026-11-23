@@ -21,6 +21,7 @@ import {
     getDoseMeta,
     getInventoryStatus,
     MEAL_MODES,
+    refillMedStock,
     SKIP_REASONS,
     updateDoseTakenTime
 } from './dose.js';
@@ -32,6 +33,7 @@ import {
     addWater,
     deleteHealthMetric,
     getHealthMetrics,
+    getMetricsSummary,
     getModules,
     getWaterConfig,
     getWaterForDate,
@@ -41,6 +43,7 @@ import {
     saveWaterConfig,
     setModuleEnabled
 } from './modules.js';
+import { BLOOD_TYPES, getMedProfile, hasMedProfileData, saveMedProfile } from './profile.js';
 import { canShare, shareJsonFile, shareText } from './native.js';
 import {
     addInboxItem,
@@ -125,6 +128,9 @@ let waterConfigOpen = false;
 let detailContext = null;
 let reportEditable = false;
 let backgroundAt = 0;
+let medsSearchQuery = '';
+let medsFilter = 'all';
+let metricsFilter = 'all';
 
 if (isDark) document.documentElement.classList.add('dark');
 if (isHighContrast) document.documentElement.classList.add('high-contrast');
@@ -352,6 +358,14 @@ export function applyTranslations() {
     const inboxModal = document.getElementById('inbox-modal');
     if (inboxModal && !inboxModal.classList.contains('hidden')) renderInboxList();
 
+    const emModal = document.getElementById('emergency-modal');
+    if (emModal && !emModal.classList.contains('hidden')) renderEmergencyCardBody();
+
+    const bloodSel = document.getElementById('profile-blood-input');
+    if (bloodSel && bloodSel.options.length && bloodSel.options[0].value === '') {
+        bloodSel.options[0].textContent = t('bloodTypeNone', {}, lang);
+    }
+
     const bat = document.getElementById('sec-battery');
     if (bat) {
         const bData = BATTERY_CONTENT[lang] || BATTERY_CONTENT.ar;
@@ -381,6 +395,7 @@ function setAppLang(lang) {
     if (currentView === 'appointments') renderApptList();
     if (currentView === 'metrics') initMetricsView();
     if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
+    if (!document.getElementById('sec-profile').classList.contains('hidden')) renderProfileSettings();
     if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
     if (!document.getElementById('sec-report').classList.contains('hidden')) updateReportEditUI();
     if (!document.getElementById('sec-guide').classList.contains('hidden')) renderGuide();
@@ -442,6 +457,7 @@ function toggleSection(id, force) {
     if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
 
     if (id === 'modules') renderModulesSettings();
+    if (id === 'profile') renderProfileSettings();
     if (id === 'security') renderSecuritySettings();
     if (id === 'report') updateReportEditUI();
     if (id === 'guide') renderGuide();
@@ -1009,9 +1025,19 @@ export function renderDailyView() {
             lastOrder = med.order;
             const meta = groupMeta[med.order] || ['💊', med.timeStr];
             const gs = groupStats[med.order];
+            const slotEligible = !isFuture
+                ? meds.filter(item => {
+                    const mk = item.key || item.id;
+                    const dm = getDoseMeta(dateKey, mk);
+                    return item.order === med.order && !savedState[mk] && !item.confirm && !(dm && dm.status === 'skipped');
+                })
+                : [];
+            const batchBtnHtml = slotEligible.length >= 2
+                ? `<button type="button" data-action="complete-slot" data-slot="${med.order}" class="text-xs font-bold text-[var(--color-primary)] dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 px-2.5 py-1 rounded-full min-h-[32px] shrink-0">${esc(t('slotCompleteAllBtn', {}, lang))}</button>`
+                : '';
             const head = document.createElement('div');
             head.className = 'flex items-center gap-2 px-1 pt-1 text-xs font-black text-slate-600 dark:text-slate-300';
-            head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>`;
+            head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>${batchBtnHtml}`;
             container.appendChild(head);
         }
 
@@ -1280,6 +1306,13 @@ function initMetricsView() {
     if (sel) {
         sel.innerHTML = METRIC_TYPES.map(k => `<option value="${k}">${esc((dict.metricTypes && dict.metricTypes[k]) || k)} (${esc(METRIC_UNITS[k])})</option>`).join('');
     }
+    const filterSel = document.getElementById('metrics-filter-type');
+    if (filterSel) {
+        filterSel.innerHTML = `<option value="all">${esc(t('metricFilterAll', {}, lang))}</option>` +
+            METRIC_TYPES.map(k => `<option value="${k}">${esc((dict.metricTypes && dict.metricTypes[k]) || k)}</option>`).join('');
+        filterSel.value = METRIC_TYPES.includes(metricsFilter) ? metricsFilter : 'all';
+        metricsFilter = filterSel.value;
+    }
     const now = new Date();
     const dateInp = document.getElementById('metric-date-input');
     const timeInp = document.getElementById('metric-time-input');
@@ -1327,12 +1360,55 @@ function deleteMetric(id) {
     });
 }
 
+function renderMetricsSummary(lang, dict) {
+    const box = document.getElementById('metrics-summary-box');
+    if (!box) return;
+    const tile = (txt) => `<div class="bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50 rounded-2xl px-3 py-2 font-bold text-slate-800 dark:text-slate-100">${esc(txt)}</div>`;
+
+    if (metricsFilter === 'all') {
+        const rows = METRIC_TYPES.map(k => ({ k, sum: getMetricsSummary(k) })).filter(x => x.sum);
+        if (!rows.length) {
+            box.classList.add('hidden');
+            box.innerHTML = '';
+            return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = rows.map(({ k, sum }) => {
+            const label = (dict.metricTypes && dict.metricTypes[k]) || k;
+            const val = `${sum.latest.value} ${sum.unit || ''}`.trim();
+            return `<div class="bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50 rounded-2xl px-3 py-2 space-y-0.5"><div class="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate">${esc(label)} (${sum.count})</div><div class="font-black text-[var(--color-primary)] dark:text-indigo-300 truncate">${esc(val)}</div></div>`;
+        }).join('');
+        return;
+    }
+
+    const sum = getMetricsSummary(metricsFilter);
+    if (!sum) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.classList.remove('hidden');
+    const tiles = [
+        tile(t('metricSummaryCount', { n: sum.count }, lang)),
+        tile(t('metricSummaryLatest', { val: `${sum.latest.value} ${sum.unit || ''}`.trim() }, lang))
+    ];
+    if (sum.avgText) {
+        tiles.push(tile(t('metricSummaryAvg', { val: `${sum.avgText} ${sum.unit || ''}`.trim() }, lang)));
+    }
+    if (typeof sum.min === 'number' && typeof sum.max === 'number') {
+        tiles.push(tile(t('metricSummaryRange', { min: sum.min, max: sum.max }, lang)));
+    }
+    box.innerHTML = tiles.join('');
+}
+
 function renderMetricsList() {
     const container = document.getElementById('metrics-list-container');
     if (!container) return;
     const lang = getLang();
     const dict = getDict(lang);
-    const list = getHealthMetrics();
+    renderMetricsSummary(lang, dict);
+    const all = getHealthMetrics();
+    const list = metricsFilter === 'all' ? all : all.filter(m => m.type === metricsFilter);
     if (!list.length) {
         container.innerHTML = `<div class="p-6 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.heartPulse}</div><div>${esc(t('noMetrics', {}, lang))}</div></div>`;
         return;
@@ -1396,6 +1472,47 @@ function toggleMed(medId) {
         return;
     }
     applyToggle(medId);
+}
+
+function completeSlotDoses(slotOrder) {
+    const lang = getLang();
+    if (isFutureDate(currentDate)) {
+        showToast(t('toastFutureLocked', {}, lang), '⚠️');
+        return;
+    }
+    const dateKey = getDateKey(currentDate);
+    const before = dayStats(currentDate);
+    const savedState = readJSON(`meds_${dateKey}`, {});
+    const slotMeds = getMedsForDate(currentDate).filter(m => m.order === slotOrder);
+    let completed = 0;
+    let hasSensitivePending = false;
+
+    slotMeds.forEach(med => {
+        const medKey = med.key || med.id;
+        if (savedState[medKey]) return;
+        const meta = getDoseMeta(dateKey, medKey);
+        if (meta && meta.status === 'skipped') return;
+        if (med.confirm) {
+            hasSensitivePending = true;
+            return;
+        }
+        applyDoseTaken(dateKey, med, true);
+        completed++;
+    });
+
+    if (!completed) {
+        if (hasSensitivePending) showToast(t('toastSlotSkippedSensitive', {}, lang), '⚠️');
+        return;
+    }
+
+    try { navigator.vibrate && navigator.vibrate(18); } catch {}
+    const after = dayStats(currentDate);
+    celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
+    renderDailyView();
+    const msg = hasSensitivePending
+        ? `${t('toastSlotCompleted', {}, lang)} ${t('toastSlotSkippedSensitive', {}, lang)}`
+        : t('toastSlotCompleted', {}, lang);
+    showToast(msg, '✅');
 }
 
 function setupSwipeCards() {
@@ -1559,34 +1676,85 @@ function renderWeeklyAccordion() {
     });
 }
 
+function isMedCourseEnded(med, now = new Date()) {
+    return Boolean(med.durationDays && med.startDate && daysBetween(med.startDate, now) >= med.durationDays);
+}
+
+function updateMedsFilterButtons() {
+    ['all', 'active', 'alerts'].forEach(mode => {
+        const btn = document.getElementById(`meds-filter-${mode}`);
+        if (!btn) return;
+        const active = medsFilter === mode;
+        btn.className = `${active ? 'btn-primary' : 'btn-secondary'} text-xs px-3 py-1.5 min-h-[38px]`;
+        btn.setAttribute('aria-pressed', String(active));
+    });
+}
+
+function renderMedListItem(m, lang, dict) {
+    let badges = '';
+    if (m.durationDays && m.startDate) {
+        const idx = daysBetween(m.startDate, new Date());
+        if (idx >= m.durationDays) badges += `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
+        else if (idx < 0) badges += `<span class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${esc(t('medNotStarted', {}, lang))}</span>`;
+    }
+    if (m.meal && m.meal !== 'any' && dict.mealModes && dict.mealModes[m.meal]) {
+        badges += `<span class="text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">🍽️ ${esc(dict.mealModes[m.meal])}</span>`;
+    }
+    badges += formatInvChips(getInventoryStatus(m), lang);
+    return `<div role="button" tabindex="0" data-action="open-detail" data-id="${esc(m.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3.5 cursor-pointer min-h-[64px]">
+        <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-slate-800 flex items-center justify-center text-base shrink-0">${medIcon(m)}</div>
+        <div class="flex-1 min-w-0 space-y-1">
+            <div class="flex items-center gap-1.5 flex-wrap"><h4 class="font-bold text-sm text-slate-900 dark:text-slate-100">${esc(m.name)}</h4>${badges}</div>
+            <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.dose)} • ${esc((m.slots || [m.order]).map(x => slotLabel(x)).join(' + '))}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(m.desc || '')}</p>
+        </div></div>`;
+}
+
 function renderMedsList() {
     const box = document.getElementById('meds-list');
     const lang = getLang();
     const dict = getDict(lang);
-    const list = readArr('customMeds').sort((a, b) => a.order - b.order);
-    if (list.length === 0) {
+    updateMedsFilterButtons();
+    const all = readArr('customMeds').sort((a, b) => a.order - b.order);
+    if (all.length === 0) {
         box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div><div>${t('noMedsList', {}, lang)}</div></div>`;
         return;
     }
-    box.innerHTML = list.map(m => {
-        let badges = '';
-        if (m.durationDays && m.startDate) {
-            const idx = daysBetween(m.startDate, new Date());
-            if (idx >= m.durationDays) badges += `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
-            else if (idx < 0) badges += `<span class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${esc(t('medNotStarted', {}, lang))}</span>`;
+
+    const q = medsSearchQuery.trim().toLowerCase();
+    const filtered = all.filter(m => {
+        if (q) {
+            const hay = `${m.name || ''} ${m.dose || ''} ${m.desc || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
         }
-        if (m.meal && m.meal !== 'any' && dict.mealModes && dict.mealModes[m.meal]) {
-            badges += `<span class="text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">🍽️ ${esc(dict.mealModes[m.meal])}</span>`;
-        }
-        badges += formatInvChips(getInventoryStatus(m), lang);
-        return `<div role="button" tabindex="0" data-action="open-detail" data-id="${esc(m.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3.5 cursor-pointer min-h-[64px]">
-            <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-slate-800 flex items-center justify-center text-base shrink-0">${medIcon(m)}</div>
-            <div class="flex-1 min-w-0 space-y-1">
-                <div class="flex items-center gap-1.5 flex-wrap"><h4 class="font-bold text-sm text-slate-900 dark:text-slate-100">${esc(m.name)}</h4>${badges}</div>
-                <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.dose)} • ${esc((m.slots || [m.order]).map(x => slotLabel(x)).join(' + '))}</p>
-                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(m.desc || '')}</p>
-            </div></div>`;
-    }).join('');
+        if (medsFilter === 'active') return !isMedCourseEnded(m);
+        if (medsFilter === 'alerts') return getInventoryStatus(m).hasAlert;
+        return true;
+    });
+
+    if (filtered.length === 0) {
+        box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800">${esc(t('noMatchingMeds', {}, lang))}</div>`;
+        return;
+    }
+
+    if (medsFilter === 'active') {
+        box.innerHTML = filtered.map(m => renderMedListItem(m, lang, dict)).join('');
+        return;
+    }
+
+    const activeList = filtered.filter(m => !isMedCourseEnded(m));
+    const endedList = filtered.filter(m => isMedCourseEnded(m));
+    let html = activeList.map(m => renderMedListItem(m, lang, dict)).join('');
+    if (endedList.length > 0) {
+        html += `<details class="bg-slate-100/80 dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800 p-3 space-y-2.5">
+            <summary class="cursor-pointer font-bold text-xs text-slate-700 dark:text-slate-200 min-h-[40px] flex items-center justify-between px-2">
+                <span>📦 ${esc(t('archivedMedsHeader', {}, lang))} (${endedList.length})</span>
+                <span aria-hidden="true">⌄</span>
+            </summary>
+            <div class="space-y-2.5 pt-1">${endedList.map(m => renderMedListItem(m, lang, dict)).join('')}</div>
+        </details>`;
+    }
+    box.innerHTML = html;
 }
 
 function renderGuide() {
@@ -1887,11 +2055,30 @@ function openDetailModal(medId, medKey = null) {
         delBtn.onclick = null;
     }
 
+    const refillInput = document.getElementById('detail-refill-qty');
+    if (refillInput) refillInput.value = '';
+
     const editBtn = document.getElementById('modal-edit-btn');
     editBtn.classList.remove('hidden');
     editBtn.onclick = () => openEditMed(med.id);
 
     document.getElementById('detail-modal').classList.remove('hidden');
+}
+
+function refillMedFromModal() {
+    if (!detailContext || !detailContext.medId) return;
+    const inp = document.getElementById('detail-refill-qty');
+    const nextStock = refillMedStock(detailContext.medId, inp ? inp.value : '');
+    if (nextStock === null) {
+        if (inp) inp.focus();
+        return;
+    }
+    if (inp) inp.value = '';
+    openDetailModal(detailContext.medId, detailContext.medKey);
+    updateInventoryAlert();
+    renderDailyView();
+    if (currentView === 'meds') renderMedsList();
+    showToast(t('toastRefilled', { n: nextStock }), '📦');
 }
 
 function closeDetailModal() {
@@ -3031,10 +3218,97 @@ function maintTick() {
     setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
 }
 
+function renderProfileSettings() {
+    const lang = getLang();
+    const prof = getMedProfile();
+    const bloodSel = document.getElementById('profile-blood-input');
+    if (bloodSel) {
+        bloodSel.innerHTML = BLOOD_TYPES.map(bt => `<option value="${esc(bt)}">${esc(bt || t('bloodTypeNone', {}, lang))}</option>`).join('');
+        bloodSel.value = prof.bloodType;
+    }
+    const alInp = document.getElementById('profile-allergies-input');
+    const condInp = document.getElementById('profile-conditions-input');
+    const nameInp = document.getElementById('profile-em-name-input');
+    const phoneInp = document.getElementById('profile-em-phone-input');
+    if (alInp) alInp.value = prof.allergies;
+    if (condInp) condInp.value = prof.conditions;
+    if (nameInp) nameInp.value = prof.emergencyName;
+    if (phoneInp) phoneInp.value = prof.emergencyPhone;
+}
+
+function saveProfileFromSettings() {
+    const saved = saveMedProfile({
+        bloodType: document.getElementById('profile-blood-input')?.value || '',
+        allergies: document.getElementById('profile-allergies-input')?.value || '',
+        conditions: document.getElementById('profile-conditions-input')?.value || '',
+        emergencyName: document.getElementById('profile-em-name-input')?.value || '',
+        emergencyPhone: document.getElementById('profile-em-phone-input')?.value || ''
+    });
+    renderProfileSettings();
+    showToast(t('toastProfileSaved'), saved.bloodType ? '🩸' : '🪪');
+}
+
+function renderEmergencyCardBody() {
+    const body = document.getElementById('emergency-card-body');
+    if (!body) return;
+    const lang = getLang();
+    const prof = getMedProfile();
+    const userName = getUserName();
+    const activeMeds = readArr('customMeds')
+        .filter(m => !isMedCourseEnded(m))
+        .sort((a, b) => a.order - b.order);
+
+    if (!hasMedProfileData(prof) && !activeMeds.length) {
+        body.innerHTML = `<div class="p-6 text-center text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-2xl leading-relaxed">${esc(t('emergencyCardEmpty', {}, lang))}</div>`;
+        return;
+    }
+
+    const blocks = [];
+    if (userName || prof.bloodType) {
+        blocks.push(`
+            <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 p-4 rounded-2xl flex items-center justify-between gap-3">
+                <div class="font-black text-sm text-slate-900 dark:text-white truncate">${esc(userName || 'Wellness')}</div>
+                ${prof.bloodType ? `<span class="px-3 py-1 rounded-xl bg-rose-600 text-white font-black text-sm shrink-0">${esc(prof.bloodType)}</span>` : ''}
+            </div>
+        `);
+    }
+    if (prof.allergies) {
+        blocks.push(`<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-amber-900 dark:text-amber-300">⚠️ ${esc(t('allergiesLabel', {}, lang))}</div><p class="text-slate-800 dark:text-slate-100 leading-relaxed font-semibold">${esc(prof.allergies)}</p></div>`);
+    }
+    if (prof.conditions) {
+        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('conditionsLabel', {}, lang))}</div><p class="text-slate-700 dark:text-slate-200 leading-relaxed">${esc(prof.conditions)}</p></div>`);
+    }
+    if (prof.emergencyName || prof.emergencyPhone) {
+        const telClean = prof.emergencyPhone.replace(/[^\d+]/g, '');
+        const phoneHtml = telClean
+            ? `<a href="tel:${esc(telClean)}" class="inline-flex items-center gap-1 font-black text-[var(--color-primary)] dark:text-indigo-300 underline" dir="ltr">📞 ${esc(prof.emergencyPhone)}</a>`
+            : '';
+        blocks.push(`<div class="bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('emergencyNameLabel', {}, lang))}</div><div class="flex items-center justify-between gap-2 flex-wrap"><span class="font-bold text-slate-900 dark:text-white">${esc(prof.emergencyName)}</span>${phoneHtml}</div></div>`);
+    }
+    if (activeMeds.length) {
+        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-2"><div class="font-black text-slate-800 dark:text-slate-100">💊 ${esc(t('emergencyActiveMeds', {}, lang))}</div><div class="space-y-1.5">${activeMeds.map(m => `<div class="flex justify-between gap-2 border-b last:border-b-0 border-slate-200/70 dark:border-slate-700/70 pb-1 last:pb-0"><span class="font-bold text-slate-900 dark:text-slate-100 truncate">${medIcon(m)} ${esc(m.name)}</span><span class="text-slate-600 dark:text-slate-300 shrink-0">${esc(m.dose)}</span></div>`).join('')}</div></div>`);
+    }
+    body.innerHTML = blocks.join('');
+}
+
+function openEmergencyCard() {
+    renderEmergencyCardBody();
+    document.getElementById('emergency-modal')?.classList.remove('hidden');
+}
+
+function closeEmergencyCard() {
+    document.getElementById('emergency-modal')?.classList.add('hidden');
+}
+
 function closeTopModal() {
     const confirmModal = document.getElementById('custom-confirm-modal');
     if (confirmModal && !confirmModal.classList.contains('hidden')) {
         cancelCustomConfirm();
+        return true;
+    }
+    const emergencyModal = document.getElementById('emergency-modal');
+    if (emergencyModal && !emergencyModal.classList.contains('hidden')) {
+        closeEmergencyCard();
         return true;
     }
     const inboxModal = document.getElementById('inbox-modal');
@@ -3087,11 +3361,17 @@ export function bindEvents() {
             case 'close-add-modal': closeAddModal(); break;
             case 'open-detail': openDetailModal(el.dataset.id, el.dataset.medKey || null); break;
             case 'close-detail-modal': closeDetailModal(); break;
+            case 'refill-med': refillMedFromModal(); break;
             case 'save-taken-time': saveDoseTakenTimeFromModal(); break;
             case 'skip-dose': skipDoseFromModal(); break;
+            case 'complete-slot': completeSlotDoses(parseInt(el.dataset.slot, 10)); break;
+            case 'set-meds-filter': medsFilter = el.dataset.filter || 'all'; renderMedsList(); break;
             case 'set-start-date-val': applyCustomStartDate(el.dataset.date); break;
             case 'apply-before-start-date': applyCustomStartDate(document.getElementById('before-start-picker')?.value); break;
             case 'save-start-date': applyCustomStartDate(document.getElementById('settings-start-date')?.value); break;
+            case 'save-profile': saveProfileFromSettings(); break;
+            case 'open-emergency-card': openEmergencyCard(); break;
+            case 'close-emergency-card': closeEmergencyCard(); break;
             case 'save-pin': savePinSetup(); break;
             case 'disable-pin': disablePinLock(); break;
             case 'unlock-pin': unlockWithPin(); break;
@@ -3167,11 +3447,20 @@ export function bindEvents() {
         else if (action === 'toggle-contrast') toggleContrast();
         else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
         else if (action === 'metric-type-change') updateMetricPlaceholder();
+        else if (action === 'metrics-filter') { metricsFilter = el.value || 'all'; renderMetricsList(); }
         else if (action === 'stats-days') renderStats();
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
         else if (action === 'import-json-file') handleImportJsonFile(el);
     });
+
+    const medsSearchInput = document.getElementById('meds-search-input');
+    if (medsSearchInput) {
+        medsSearchInput.addEventListener('input', (e) => {
+            medsSearchQuery = e.target.value || '';
+            renderMedsList();
+        });
+    }
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {

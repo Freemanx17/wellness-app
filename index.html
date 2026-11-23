@@ -118,6 +118,14 @@
             <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="myMedsTitle">أدويتي</h2>
             <button type="button" data-action="open-add-modal" class="btn-primary" data-i18n="addMedBtn">➕ إضافة دواء</button>
         </div>
+        <div class="bg-white dark:bg-slate-900 p-3.5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="🔍 ابحث عن دواء بالاسم أو الجرعة..." class="w-full min-h-[48px] px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter medications">
+                <button type="button" id="meds-filter-all" data-action="set-meds-filter" data-filter="all" aria-pressed="true" class="btn-primary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterAll">الكل</button>
+                <button type="button" id="meds-filter-active" data-action="set-meds-filter" data-filter="active" aria-pressed="false" class="btn-secondary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterActive">النشطة</button>
+                <button type="button" id="meds-filter-alerts" data-action="set-meds-filter" data-filter="alerts" aria-pressed="false" class="btn-secondary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterAlerts">تنبيه مخزون/صلاحية</button>
+            </div>
+        </div>
         <div id="meds-list" class="space-y-3"></div>
     </section>
 
@@ -197,6 +205,38 @@
                 <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="modulesDesc">اختر الميزات التي تناسب احتياجك. تعطيل أي ميزة يخفي واجهتها وتنبيهاتها دون حذف بياناتها المحفوظة.</p>
                 <div id="modules-list" class="space-y-2"></div>
                 <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
+            </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="profile" aria-expanded="false" aria-controls="sec-profile" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secProfile">🪪 البطاقة الطبية والطوارئ</span><span id="chev-profile" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-profile" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="profileDesc">سجّل معلوماتك الطبية المهمة للرجوع السريع في الطوارئ أو أثناء زيارة الطبيب.</p>
+                <div>
+                    <label for="profile-blood-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="bloodTypeLabel">فصيلة الدم:</label>
+                    <select id="profile-blood-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"></select>
+                </div>
+                <div>
+                    <label for="profile-allergies-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="allergiesLabel">الحساسية (أدوية / أطعمة):</label>
+                    <input type="text" id="profile-allergies-input" maxlength="300" data-i18n-placeholder="allergiesPlaceholder" placeholder="مثال: البنسلين، الفول السوداني..." class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                </div>
+                <div>
+                    <label for="profile-conditions-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="conditionsLabel">الحالات المزمنة:</label>
+                    <input type="text" id="profile-conditions-input" maxlength="300" data-i18n-placeholder="conditionsPlaceholder" placeholder="مثال: ضغط الدم، السكري..." class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                </div>
+                <div class="flex gap-2">
+                    <div class="flex-1">
+                        <label for="profile-em-name-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="emergencyNameLabel">اسم شخص للطوارئ أو الطبيب:</label>
+                        <input type="text" id="profile-em-name-input" maxlength="60" data-i18n-placeholder="emergencyNamePlaceholder" placeholder="الاسم الكامل" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                    </div>
+                    <div class="flex-1">
+                        <label for="profile-em-phone-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="emergencyPhoneLabel">رقم الهاتف:</label>
+                        <input type="tel" id="profile-em-phone-input" maxlength="30" data-i18n-placeholder="emergencyPhonePlaceholder" placeholder="مثال: 0550123456" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" data-action="save-profile" class="flex-1 btn-primary" data-i18n="saveProfileBtn">💾 حفظ البطاقة الطبية</button>
+                    <button type="button" data-action="open-emergency-card" class="flex-1 btn-secondary" data-i18n="showEmergencyCardBtn">🪪 عرض بطاقة الطوارئ</button>
+                </div>
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
@@ -428,7 +468,11 @@
         </div>
 
         <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
+            <div class="flex justify-between items-center gap-2 flex-wrap">
+                <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
+                <select id="metrics-filter-type" data-action="metrics-filter" aria-label="Filter metrics" class="min-h-[40px] px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"></select>
+            </div>
+            <div id="metrics-summary-box" class="hidden grid grid-cols-2 gap-2 text-xs"></div>
             <div id="metrics-list-container" class="space-y-2.5"></div>
         </div>
     </section>
@@ -547,6 +591,14 @@
             </div>
         </div>
 
+        <div id="detail-refill-box" class="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 p-3.5 rounded-2xl space-y-2">
+            <label for="detail-refill-qty" class="text-xs font-bold text-indigo-900 dark:text-indigo-200 block" data-i18n="refillLabel">📦 إعادة تعبئة سريعة للمخزون:</label>
+            <div class="flex gap-2">
+                <input type="number" id="detail-refill-qty" min="1" max="10000" data-i18n-placeholder="refillPlaceholder" placeholder="الكمية المضافة (مثل 30)" class="flex-1 min-h-[48px] p-2.5 border border-indigo-300 dark:border-indigo-700 rounded-xl text-xs bg-white dark:bg-slate-800">
+                <button type="button" data-action="refill-med" class="btn-primary" data-i18n="refillBtn">+ إضافة للمخزون</button>
+            </div>
+        </div>
+
         <button id="modal-edit-btn" type="button" class="hidden w-full btn-secondary" data-i18n="editThisMed">✏️ تعديل هذا الدواء</button>
         <button id="modal-delete-btn" type="button" class="hidden w-full btn-danger" data-i18n="deleteThisMed">🗑️ حذف هذا الدواء</button>
     </div>
@@ -585,6 +637,20 @@
         </div>
         <div id="inbox-list" class="flex-1 overflow-y-auto space-y-2.5 pe-0.5"></div>
         <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed" data-i18n="inboxCapNote">يحتفظ الصندوق بآخر 50 إشعاراً ويُحذف الأقدم تلقائياً عند الامتلاء.</p>
+    </div>
+</div>
+
+<!-- Modal: Medical & Emergency Card -->
+<div id="emergency-modal" role="dialog" aria-modal="true" aria-labelledby="emergency-modal-title" class="fixed inset-0 bg-black/65 z-[55] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl border-2 border-rose-500/70 dark:border-rose-700 max-h-[85vh] flex flex-col">
+        <div class="flex justify-between items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <h3 id="emergency-modal-title" class="font-black text-rose-700 dark:text-rose-300 text-base flex items-center gap-2">
+                <span aria-hidden="true">🪪</span>
+                <span data-i18n="emergencyCardTitle">بطاقة الطوارئ الطبية</span>
+            </h3>
+            <button type="button" data-action="close-emergency-card" aria-label="إغلاق" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
+        </div>
+        <div id="emergency-card-body" class="flex-1 overflow-y-auto space-y-3 text-xs"></div>
     </div>
 </div>
 
