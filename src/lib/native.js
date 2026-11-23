@@ -13,6 +13,47 @@ export async function shareText(text, title) {
     return false;
 }
 
+export async function shareJsonFile(filename, content) {
+    try {
+        const plugins = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins;
+        const FS = plugins && plugins.Filesystem;
+        const SH = plugins && plugins.Share;
+        if (FS && typeof FS.writeFile === 'function' && SH && typeof SH.share === 'function') {
+            const res = await FS.writeFile({
+                path: filename,
+                data: String(content || ''),
+                directory: 'CACHE',
+                encoding: 'utf8'
+            });
+            if (res && res.uri) {
+                try {
+                    await SH.share({
+                        title: filename,
+                        files: [res.uri],
+                        dialogTitle: filename
+                    });
+                    return { ok: true, mode: 'file' };
+                } catch (e) {
+                    const msg = String(e && e.message ? e.message : e || '').toLowerCase();
+                    if (msg.includes('cancel')) return { ok: false, cancelled: true };
+                }
+            }
+        }
+        if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && typeof File !== 'undefined') {
+            const file = new File([String(content || '')], filename, { type: 'application/json' });
+            if (navigator.canShare({ files: [file] })) {
+                try {
+                    await navigator.share({ title: filename, files: [file] });
+                    return { ok: true, mode: 'web-file' };
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return { ok: false, cancelled: true };
+                }
+            }
+        }
+    } catch {}
+    return { ok: false, cancelled: false };
+}
+
 export function canShare() {
     if (typeof window === 'undefined') return false;
     return !!(

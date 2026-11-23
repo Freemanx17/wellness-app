@@ -106,7 +106,7 @@ jobs:
             const plugins = JSON.parse(fs.readFileSync(p, "utf8"));
             const pkgs = plugins.map(x => x.pkg);
             console.log("Synced Capacitor plugins:", pkgs);
-            for (const req of ["@capacitor/app", "@capacitor/local-notifications", "@capacitor/share", "@capacitor/splash-screen"]) {
+            for (const req of ["@capacitor/app", "@capacitor/filesystem", "@capacitor/local-notifications", "@capacitor/share", "@capacitor/splash-screen"]) {
               if (!pkgs.includes(req)) {
                 console.error("Missing Capacitor plugin in capacitor.plugins.json:", req);
                 process.exit(1);

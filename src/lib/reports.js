@@ -96,7 +96,9 @@ export function buildDoctorReport({ days = 30, now = new Date(), store, startDat
     const name = getUserName(store);
     const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    const startAnchor = start < new Date(sDate) ? new Date(sDate) : start;
+    const [sy, sm, sd] = sDate.split('-').map(Number);
+    const sDateLocal = new Date(sy, sm - 1, sd);
+    const startAnchor = start < sDateLocal ? sDateLocal : start;
 
     const lines = [
         L.title(name),

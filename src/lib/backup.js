@@ -33,8 +33,53 @@ export function buildBackupJSON(customStore) {
     }, null, 2);
 }
 
+function isValidYMD(str) {
+    if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+    const [y, m, d] = str.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function isValidHHMM(str) {
+    if (typeof str !== 'string' || !/^\d{2}:\d{2}$/.test(str)) return false;
+    const [h, m] = str.split(':').map(Number);
+    return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
+function isPlainObj(x) {
+    return !!x && typeof x === 'object' && !Array.isArray(x);
+}
+
+function isValidMed(m) {
+    if (!isPlainObj(m)) return false;
+    if (typeof m.id !== 'string' || !m.id.trim() || m.id.length > 100) return false;
+    if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 120) return false;
+    if (m.slots !== undefined) {
+        if (!Array.isArray(m.slots) || m.slots.length === 0 || !m.slots.every(sl => Number.isInteger(sl) && sl >= 1 && sl <= 3)) return false;
+    }
+    if (m.order !== undefined && (!Number.isInteger(m.order) || m.order < 1 || m.order > 3)) return false;
+    if (m.times !== undefined) {
+        if (!isPlainObj(m.times) || !Object.values(m.times).every(isValidHHMM)) return false;
+    }
+    if (m.days !== undefined) {
+        if (!Array.isArray(m.days) || !m.days.every(d => Number.isInteger(d) && d >= 0 && d <= 6)) return false;
+    }
+    if (m.schedule !== undefined) {
+        if (!isPlainObj(m.schedule)) return false;
+        if (!['daily', 'weekdays', 'monthly', 'interval'].includes(m.schedule.type)) return false;
+        if (m.schedule.type === 'monthly' && (!Number.isInteger(m.schedule.dayOfMonth) || m.schedule.dayOfMonth < 1 || m.schedule.dayOfMonth > 31)) return false;
+        if (m.schedule.type === 'interval' && (!Number.isInteger(m.schedule.every) || m.schedule.every < 1 || m.schedule.every > 365)) return false;
+    }
+    if (m.startDate !== undefined && m.startDate !== '' && !isValidYMD(m.startDate)) return false;
+    if (m.durationDays !== undefined && m.durationDays !== null && (!Number.isInteger(m.durationDays) || m.durationDays < 1 || m.durationDays > 3650)) return false;
+    if (m.stock !== undefined && m.stock !== null && (typeof m.stock !== 'number' || !Number.isFinite(m.stock) || m.stock < 0 || m.stock > 100000)) return false;
+    if (m.lowStockAt !== undefined && m.lowStockAt !== null && (typeof m.lowStockAt !== 'number' || !Number.isFinite(m.lowStockAt) || m.lowStockAt < 0 || m.lowStockAt > 10000)) return false;
+    if (m.expiryDate !== undefined && m.expiryDate !== '' && !isValidYMD(m.expiryDate)) return false;
+    return true;
+}
+
 export function validateBackup(raw) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (!isPlainObj(raw)) return null;
     const clean = {};
     for (const k of Object.keys(raw)) {
         if (!KEY_RE.test(k)) continue;
@@ -56,39 +101,42 @@ export function validateBackup(raw) {
         } else if (k === 'wellness_user_name') {
             if (v.length > 30) return null;
         } else if (k === 'wellness_first_use') {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+            if (!isValidYMD(v)) return null;
         } else if (k === 'wellness_last_backup') {
             if (!/^\d{10,15}$/.test(v)) return null;
         } else {
             let parsed;
             try { parsed = JSON.parse(v); } catch { return null; }
             if (k === 'customMeds') {
-                if (!Array.isArray(parsed) || !parsed.every(m => m && typeof m.id === 'string' && typeof m.name === 'string')) return null;
+                if (!Array.isArray(parsed) || !parsed.every(isValidMed)) return null;
             } else if (k === 'wellness_structured_notes') {
-                if (!Array.isArray(parsed) || !parsed.every(n => n && typeof n.id === 'string' && typeof n.date === 'string' && typeof n.text === 'string')) return null;
+                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && isValidYMD(n.date) && typeof n.text === 'string' && n.text.length <= 5000)) return null;
             } else if (k === 'wellness_appointments') {
-                if (!Array.isArray(parsed) || !parsed.every(a => a && typeof a.id === 'string' && typeof a.date === 'string')) return null;
+                if (!Array.isArray(parsed) || !parsed.every(a => isPlainObj(a) && typeof a.id === 'string' && isValidYMD(a.date) && (a.time === undefined || a.time === '' || isValidHHMM(a.time)))) return null;
             } else if (k === 'wellness_health_metrics') {
-                if (!Array.isArray(parsed) || !parsed.every(m => m && typeof m.id === 'string' && typeof m.type === 'string' && typeof m.value === 'string' && typeof m.date === 'string')) return null;
+                if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && typeof m.type === 'string' && m.type.trim().length > 0 && typeof m.value === 'string' && m.value.trim().length > 0 && m.value.length <= 60 && isValidYMD(m.date) && (m.time === undefined || m.time === '' || isValidHHMM(m.time)))) return null;
             } else if (k === 'wellness_modules') {
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
+                if (!isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else if (k === 'wellness_water_logs') {
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Object.entries(parsed).every(([dk, val]) => /^\d{4}-\d{2}-\d{2}$/.test(dk) && typeof val === 'number' && Number.isFinite(val) && val >= 0)) return null;
+                if (!isPlainObj(parsed) || !Object.entries(parsed).every(([dk, val]) => isValidYMD(dk) && typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 50000)) return null;
             } else if (k === 'wellness_dose_logs') {
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+                if (!isPlainObj(parsed)) return null;
                 const ok = Object.entries(parsed).every(([dk, dayMap]) =>
-                    /^\d{4}-\d{2}-\d{2}$/.test(dk) &&
-                    dayMap && typeof dayMap === 'object' && !Array.isArray(dayMap) &&
+                    isValidYMD(dk) &&
+                    isPlainObj(dayMap) &&
                     Object.values(dayMap).every(entry =>
-                        entry && typeof entry === 'object' && !Array.isArray(entry) &&
-                        ['taken', 'skipped'].includes(entry.status)
+                        isPlainObj(entry) &&
+                        ['taken', 'skipped'].includes(entry.status) &&
+                        (entry.takenAt === undefined || isValidHHMM(entry.takenAt))
                     )
                 );
                 if (!ok) return null;
             } else if (k === 'wellness_inbox') {
-                if (!Array.isArray(parsed) || !parsed.every(n => n && typeof n.id === 'string')) return null;
+                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))))) return null;
+            } else if (k.startsWith('meds_')) {
+                if (!isValidYMD(k.slice(5)) || !isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else {
-                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+                if (!isPlainObj(parsed)) return null;
             }
         }
         clean[k] = v;
@@ -120,9 +168,16 @@ export function parseBackupJSON(rawText) {
     if (txt.length > 3000000) return { ok: false, reason: 'invalid' };
     try {
         const parsed = JSON.parse(txt);
-        const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.data && typeof parsed.data === 'object'
-            ? parsed.data
-            : parsed;
+        if (!isPlainObj(parsed)) return { ok: false, reason: 'invalid' };
+        if (parsed.app !== undefined && parsed.app !== 'Wellness') return { ok: false, reason: 'invalid' };
+        if (parsed.version !== undefined && (typeof parsed.version !== 'number' || !Number.isFinite(parsed.version) || parsed.version < 1 || parsed.version > 20)) {
+            return { ok: false, reason: 'invalid' };
+        }
+        let raw = parsed;
+        if ('data' in parsed) {
+            if (!isPlainObj(parsed.data)) return { ok: false, reason: 'invalid' };
+            raw = parsed.data;
+        }
         const data = validateBackup(raw);
         if (!data) return { ok: false, reason: 'invalid' };
         return { ok: true, data };

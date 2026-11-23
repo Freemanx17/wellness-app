@@ -2,29 +2,37 @@ import { DEFAULT_TIMES, SLOT_LABEL } from './constants.js';
 import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON } from './storage.js';
 
 export function expandSlots(m) {
-    const slots = (m.slots && m.slots.length) ? m.slots : [m.order || 2];
+    const validOrder = [1, 2, 3].includes(m.order) ? m.order : 2;
+    const rawSlots = Array.isArray(m.slots) ? m.slots.filter(sl => [1, 2, 3].includes(sl)) : [];
+    const slots = rawSlots.length ? rawSlots : [validOrder];
     return slots.map((sl, i) => {
         const t = (m.times && /^\d{2}:\d{2}$/.test(m.times[sl])) ? m.times[sl] : DEFAULT_TIMES[sl];
         return {
             ...m,
             order: sl,
             time: t,
-            timeStr: (SLOT_LABEL[sl] || m.timeStr) + ' ' + t,
+            timeStr: (SLOT_LABEL[sl] || m.timeStr || '') + ' ' + t,
             key: i === 0 ? m.id : m.id + '_' + sl
         };
     });
 }
 
 export function medOccursOn(m, date) {
+    if (!m || typeof m !== 'object') return false;
     if (m.startDate && getDateKey(date) < m.startDate) return false;
     if (m.durationDays && m.startDate && daysBetween(m.startDate, date) >= m.durationDays) return false;
     const sc = m.schedule;
-    if (!sc || sc.type === 'daily' || sc.type === 'weekdays') return !m.days || m.days.includes(date.getDay());
+    if (!sc || sc.type === 'daily' || sc.type === 'weekdays') return !Array.isArray(m.days) || m.days.includes(date.getDay());
     if (sc.type === 'monthly') {
+        const dom = Number(sc.dayOfMonth);
+        if (!Number.isFinite(dom) || dom < 1) return false;
         const dim = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-        return date.getDate() === Math.min(sc.dayOfMonth, dim);
+        return date.getDate() === Math.min(Math.round(dom), dim);
     }
-    if (sc.type === 'interval') return !!m.startDate && daysBetween(m.startDate, date) % sc.every === 0;
+    if (sc.type === 'interval') {
+        const ev = Number(sc.every);
+        return !!m.startDate && Number.isFinite(ev) && ev >= 1 && daysBetween(m.startDate, date) % Math.round(ev) === 0;
+    }
     return false;
 }
 
@@ -42,9 +50,10 @@ export function getMedsForDate(date, { store, startDate } = {}) {
 
 export function getMedsForWeekday(dow, { store, now = new Date() } = {}) {
     return readArr('customMeds', store).filter(m => {
+        if (!m || typeof m !== 'object') return false;
         const t = m.schedule ? m.schedule.type : 'weekdays';
         if (t !== 'daily' && t !== 'weekdays') return false;
-        if (m.days && !m.days.includes(dow)) return false;
+        if (Array.isArray(m.days) && !m.days.includes(dow)) return false;
         if (m.durationDays && m.startDate && daysBetween(m.startDate, now) >= m.durationDays) return false;
         return true;
     }).flatMap(expandSlots).sort((a, b) => a.order - b.order);

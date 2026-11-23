@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
     applyBackupSnapshot,
     buildBackupJSON,
+    decodeBackupCode,
     parseBackupJSON,
     validateBackup
 } from '../src/lib/backup.js';
@@ -26,6 +27,7 @@ import {
 } from '../src/lib/inbox.js';
 import { buildReminders } from '../src/lib/notifications.js';
 import { buildDoctorReport, buildPrintableReportHtml } from '../src/lib/reports.js';
+import { expandSlots, medOccursOn } from '../src/lib/schedule.js';
 import { createMemoryStore } from './helpers.js';
 
 test('applyDoseTaken decrements & restores stock and records actual intake time', () => {
@@ -232,4 +234,38 @@ test('Backup validates and restores wellness_inbox notifications', () => {
     assert.equal(getInbox(target).length, 1);
     assert.equal(getInbox(target)[0].id, 'inb_1');
 });
+
+test('parseBackupJSON and validateBackup reject wrong-app, invalid numbers, bad dates, and corrupted inputs without crashing', () => {
+    assert.equal(parseBackupJSON('not json at all %PDF-1.4').ok, false);
+    assert.equal(parseBackupJSON(JSON.stringify({ app: 'OtherApp', data: { wellness_user_name: 'Ali' } })).ok, false);
+    assert.equal(parseBackupJSON(JSON.stringify({ unknownKey: '123' })).ok, false);
+    assert.equal(parseBackupJSON(JSON.stringify({ wellness_first_use: '2026-02-31' })).ok, false);
+
+    // Invalid slot, negative stock, zero interval, out-of-range monthly day, non-boolean med state
+    assert.equal(validateBackup({
+        customMeds: JSON.stringify([{ id: 'c1', name: 'Med', slots: [99] }])
+    }), null);
+    assert.equal(validateBackup({
+        customMeds: JSON.stringify([{ id: 'c1', name: 'Med', stock: -5 }])
+    }), null);
+    assert.equal(validateBackup({
+        customMeds: JSON.stringify([{ id: 'c1', name: 'Med', schedule: { type: 'interval', every: 0 } }])
+    }), null);
+    assert.equal(validateBackup({
+        customMeds: JSON.stringify([{ id: 'c1', name: 'Med', schedule: { type: 'monthly', dayOfMonth: 45 } }])
+    }), null);
+    assert.equal(validateBackup({
+        'meds_2026-11-22': JSON.stringify({ c1: 'yes' })
+    }), null);
+
+    // Runtime schedule guards stay crash-free even on corrupted storage objects
+    assert.equal(expandSlots({ id: 'x', name: 'X', slots: 'bad', order: 99 }).length, 1);
+    assert.equal(medOccursOn({ id: 'x', schedule: { type: 'interval', every: 0 }, startDate: '2026-11-22' }, new Date(2026, 10, 22)), false);
+    assert.equal(medOccursOn({ id: 'x', schedule: { type: 'monthly', dayOfMonth: 'NaN' } }, new Date(2026, 10, 22)), false);
+
+    // Pasted Base64 backup code uses the exact same strict validation
+    const badB64 = Buffer.from(JSON.stringify({ customMeds: JSON.stringify([{ id: 'c1', name: 'Med', slots: [99] }]) })).toString('base64');
+    assert.equal(decodeBackupCode(badB64).ok, false);
+});
+
 

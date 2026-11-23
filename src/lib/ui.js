@@ -41,7 +41,7 @@ import {
     saveWaterConfig,
     setModuleEnabled
 } from './modules.js';
-import { canShare, shareText } from './native.js';
+import { canShare, shareJsonFile, shareText } from './native.js';
 import {
     addInboxItem,
     clearInbox,
@@ -1672,7 +1672,7 @@ function renderNotesList() {
     const container = document.getElementById('notes-list-container');
     container.innerHTML = '';
     const lang = getLang();
-    const notesList = readArr('wellness_structured_notes').sort((a, b) => new Date(b.date) - new Date(a.date));
+    const notesList = readArr('wellness_structured_notes').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
     if (notesList.length === 0) {
         container.innerHTML = `<div class="p-6 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyNotes}</div><div>${esc(t('noNotes', {}, lang))}</div></div>`;
@@ -2713,7 +2713,9 @@ function applyResolvedSnapshot(data) {
 }
 
 function restoreFromCode() {
-    const res = decodeBackupCode(document.getElementById('import-code-box').value);
+    const raw = String(document.getElementById('import-code-box').value || '');
+    const trimmed = raw.trim();
+    const res = trimmed.startsWith('{') ? parseBackupJSON(trimmed) : decodeBackupCode(raw);
     if (!res.ok) {
         showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
         return;
@@ -2726,6 +2728,12 @@ async function exportJsonBackup() {
     updateBackupReminder();
     const json = buildBackupJSON();
     const filename = `wellness-backup-${getDateKey(new Date())}.json`;
+    const fileRes = await shareJsonFile(filename, json);
+    if (fileRes.ok) {
+        showToast(t('toastJsonExported'), '📥');
+        return;
+    }
+    if (fileRes.cancelled) return;
     if (notifyEnv() === 'capacitor' && canShare()) {
         const shared = await shareText(json, filename);
         if (shared) { showToast(t('toastJsonExported'), '📥'); return; }
@@ -2752,6 +2760,10 @@ function triggerImportJson() {
 function handleImportJsonFile(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
+    if (typeof file.size === 'number' && file.size > 3000000) {
+        showToast(t('toastBadJson'), '❌');
+        return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
         const res = parseBackupJSON(String(reader.result || ''));
