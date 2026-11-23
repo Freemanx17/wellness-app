@@ -1,3 +1,4 @@
+import { getDoseMeta } from './dose.js';
 import { getLang } from './i18n.js';
 import { getWaterConfig, isModuleEnabled } from './modules.js';
 import { apptDateTime, getAppointments, getMedsForDate } from './schedule.js';
@@ -5,6 +6,8 @@ import { getDateKey, getStartDate, getStore, readJSON, safeSet } from './storage
 
 let syncTimer = null;
 const firedWeb = new Set();
+let actionHandlerRef = null;
+let actionsListenerAttached = false;
 
 const NOTIFY_TEXT = {
     ar: {
@@ -37,7 +40,10 @@ const NOTIFY_TEXT = {
         healthExact: 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.',
         healthExactBtn: 'ضبط الآن',
         waterTitle: '💧 وقت شرب الماء',
-        waterBody: 'اشرب كوباً من الماء ({ml} مل) للحفاظ على ترطيب جسمك.'
+        waterBody: 'اشرب كوباً من الماء ({ml} مل) للحفاظ على ترطيب جسمك.',
+        actionTaken: '✓ تم الأخذ',
+        actionSnooze10: '⏰ غفوة 10 د',
+        toastSnoozed10: 'تم تأجيل التذكير 10 دقائق.'
     },
     fr: {
         medDue: '💊 Heure de votre médicament',
@@ -69,7 +75,10 @@ const NOTIFY_TEXT = {
         healthExact: 'Alarmes exactes non autorisées : les rappels peuvent être retardés.',
         healthExactBtn: 'Régler',
         waterTitle: '💧 Pensez à boire de l’eau',
-        waterBody: 'Prenez un verre d’eau ({ml} ml) pour rester hydraté.'
+        waterBody: 'Prenez un verre d’eau ({ml} ml) pour rester hydraté.',
+        actionTaken: '✓ Pris',
+        actionSnooze10: '⏰ +10 min',
+        toastSnoozed10: 'Rappel reporté de 10 minutes.'
     },
     en: {
         medDue: '💊 Time for your medication',
@@ -101,7 +110,10 @@ const NOTIFY_TEXT = {
         healthExact: 'Exact alarms permission is off; alerts may be delayed.',
         healthExactBtn: 'Fix Now',
         waterTitle: '💧 Time to drink water',
-        waterBody: 'Drink a glass of water ({ml} ml) to stay hydrated.'
+        waterBody: 'Drink a glass of water ({ml} ml) to stay hydrated.',
+        actionTaken: '✓ Taken',
+        actionSnooze10: '⏰ Snooze 10m',
+        toastSnoozed10: 'Reminder snoozed for 10 minutes.'
     }
 };
 
@@ -139,16 +151,23 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
 
     for (let i = 0; i < 30; i++) {
         const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-        const state = readJSON('meds_' + getDateKey(day), {}, store);
+        const dateKey = getDateKey(day);
+        const state = readJSON('meds_' + dateKey, {}, store);
         getMedsForDate(day, { store, startDate: sDate }).forEach(m => {
-            if (!m.time || state[m.key || m.id]) return;
+            const medKey = m.key || m.id;
+            if (!m.time || state[medKey]) return;
+            const meta = getDoseMeta(dateKey, medKey, store);
+            if (meta && meta.status === 'skipped') return;
             const [h, mi] = m.time.split(':').map(Number);
             const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
             const body = `${m.name} — ${m.dose}` + (m.confirm ? L.sensitiveSuffix : '');
-            if (at > now) meds.push({ at: at.getTime(), title: L.medDue, body });
+            const extra = { medKey, dateKey, medId: m.id, medName: m.name, medDose: m.dose, confirm: !!m.confirm };
+            if (at > now) {
+                meds.push({ at: at.getTime(), title: L.medDue, body, actionTypeId: 'MED_DOSE', extra });
+            }
             const at2 = new Date(at.getTime() + 15 * 60000);
             if (secondReminder && i < 7 && at2 > now) {
-                again.push({ at: at2.getTime(), title: L.medAgain, body });
+                again.push({ at: at2.getTime(), title: L.medAgain, body, actionTypeId: 'MED_DOSE', extra });
             }
         });
     }
@@ -213,17 +232,35 @@ export async function doSync(onToast) {
     try {
         if (env === 'capacitor') {
             const LN = window.Capacitor.Plugins.LocalNotifications;
+            if (typeof LN.registerActionTypes === 'function') {
+                try {
+                    await LN.registerActionTypes({
+                        types: [{
+                            id: 'MED_DOSE',
+                            actions: [
+                                { id: 'taken', title: L.actionTaken },
+                                { id: 'snooze10', title: L.actionSnooze10 }
+                            ]
+                        }]
+                    });
+                } catch {}
+            }
             const pend = await LN.getPending();
             if (pend.notifications && pend.notifications.length) {
                 await LN.cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
             }
             const push = arr => LN.schedule({
-                notifications: arr.map(r => ({
-                    id: r.id,
-                    title: r.title,
-                    body: r.body,
-                    schedule: { at: new Date(r.at), allowWhileIdle: true }
-                }))
+                notifications: arr.map(r => {
+                    const item = {
+                        id: r.id,
+                        title: r.title,
+                        body: r.body,
+                        schedule: { at: new Date(r.at), allowWhileIdle: true }
+                    };
+                    if (r.actionTypeId) item.actionTypeId = r.actionTypeId;
+                    if (r.extra) item.extra = r.extra;
+                    return item;
+                })
             });
             if (list.length) {
                 try { await push(list); } catch { await push(list.slice(0, 60)); }
@@ -234,6 +271,61 @@ export async function doSync(onToast) {
     } catch {
         if (typeof onToast === 'function') onToast(L.syncFail, '⚠️');
     }
+}
+
+export async function registerNotificationActions(onAction, customStore) {
+    actionHandlerRef = onAction;
+    if (notifyEnv() !== 'capacitor') return;
+    const LN = window.Capacitor.Plugins.LocalNotifications;
+    const L = nt(customStore);
+    try {
+        if (typeof LN.registerActionTypes === 'function') {
+            await LN.registerActionTypes({
+                types: [{
+                    id: 'MED_DOSE',
+                    actions: [
+                        { id: 'taken', title: L.actionTaken },
+                        { id: 'snooze10', title: L.actionSnooze10 }
+                    ]
+                }]
+            });
+        }
+        if (!actionsListenerAttached && typeof LN.addListener === 'function') {
+            actionsListenerAttached = true;
+            LN.addListener('localNotificationActionPerformed', (ev) => {
+                if (typeof actionHandlerRef !== 'function') return;
+                const actionId = ev && ev.actionId ? ev.actionId : 'tap';
+                const extra = (ev && ev.notification && ev.notification.extra) || {};
+                actionHandlerRef(actionId, extra);
+            });
+        }
+    } catch {}
+}
+
+export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast) {
+    const L = nt();
+    const delayMs = Math.max(1, minutes) * 60000;
+    const body = extra.medName ? `${extra.medName} — ${extra.medDose || ''}`.trim() : L.medDue;
+    const env = notifyEnv();
+    try {
+        if (env === 'capacitor') {
+            const LN = window.Capacitor.Plugins.LocalNotifications;
+            const id = 8000 + Math.floor(Math.random() * 999);
+            await LN.schedule({
+                notifications: [{
+                    id,
+                    title: L.medDue,
+                    body,
+                    actionTypeId: 'MED_DOSE',
+                    extra,
+                    schedule: { at: new Date(Date.now() + delayMs), allowWhileIdle: true }
+                }]
+            });
+        } else if (env === 'web' && Notification.permission === 'granted') {
+            setTimeout(() => new Notification(L.medDue, { body }), delayMs);
+        }
+        onToast?.(L.toastSnoozed10, '⏰');
+    } catch {}
 }
 
 export function checkDueWeb(onToast) {

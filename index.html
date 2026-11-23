@@ -44,6 +44,7 @@
 
     <!-- Banners (visible in all views) -->
     <div id="appt-alert" class="hidden space-y-2" aria-live="polite"></div>
+    <div id="inventory-alert" class="hidden" aria-live="polite"></div>
     <div id="backup-reminder" class="hidden"></div>
     <div id="health-alert" class="hidden" aria-live="polite"></div>
 
@@ -192,6 +193,34 @@
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="security" aria-expanded="false" aria-controls="sec-security" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secSecurity">🔐 القفل وبداية العلاج والتخزين</span><span id="chev-security" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-security" class="hidden px-4 pb-4 space-y-4">
+                <div class="space-y-2">
+                    <label for="settings-start-date" class="text-xs font-black text-slate-800 dark:text-slate-100 block" data-i18n="treatmentStartLabel">📅 تاريخ بداية رحلة العلاج:</label>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="treatmentStartDesc">يتيح لك الرجوع لأيام سابقة كنت تتناول فيها أدويتك لتسجيل التزامك.</p>
+                    <div class="flex gap-2">
+                        <input type="date" id="settings-start-date" class="flex-1 min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                        <button type="button" data-action="save-start-date" class="btn-primary" data-i18n="applyStartDateBtn">تطبيق التاريخ</button>
+                    </div>
+                </div>
+                <hr class="border-slate-200 dark:border-slate-800">
+                <div class="space-y-2.5">
+                    <h4 class="text-xs font-black text-slate-800 dark:text-slate-100" data-i18n="pinSectionTitle">قفل التطبيق برمز PIN</h4>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="pinSectionDesc">احمِ بياناتك الصحية برمز سري (4 إلى 6 أرقام) يُطلب عند فتح التطبيق.</p>
+                    <p id="pin-status" class="text-xs font-bold text-slate-700 dark:text-slate-200"></p>
+                    <div class="flex gap-2">
+                        <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-new-input" data-i18n-placeholder="pinNewPlaceholder" placeholder="رمز PIN جديد (4–6 أرقام)" class="flex-1 min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                        <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-confirm-input" data-i18n-placeholder="pinConfirmPlaceholder" placeholder="تأكيد رمز PIN" class="flex-1 min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="button" data-action="save-pin" class="flex-1 btn-primary" data-i18n="pinSetBtn">🔒 تفعيل / تغيير رمز PIN</button>
+                        <button type="button" id="btn-disable-pin" data-action="disable-pin" class="hidden btn-danger" data-i18n="pinDisableBtn">🔓 إزالة القفل</button>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="idbStatusNote">💾 يتم حفظ نسخة متزامنة تلقائياً في IndexedDB بجانب الذاكرة المحلية لحماية بياناتك من الفقدان.</p>
+            </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="notify" aria-expanded="false" aria-controls="sec-notify" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secNotify">🔔 التنبيهات</span><span id="chev-notify" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-notify" class="hidden px-4 pb-4 space-y-3">
                 <p id="notify-status" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed"></p>
@@ -222,7 +251,19 @@
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="report" aria-expanded="false" aria-controls="sec-report" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secReport">📋 تقرير الطبيب</span><span id="chev-report" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
-            <div id="sec-report" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p><select id="report-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select><button type="button" data-action="make-report" class="w-full btn-primary" data-i18n="makeReportBtn">إنشاء التقرير</button><textarea id="report-box" rows="9" data-i18n-placeholder="reportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea><div class="flex gap-2"><button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button><button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button></div></div>
+            <div id="sec-report" class="hidden px-4 pb-4 space-y-3">
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p>
+                <select id="report-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select>
+                <button type="button" data-action="make-report" class="w-full btn-primary" data-i18n="makeReportBtn">إنشاء التقرير</button>
+                <textarea id="report-box" rows="9" readonly data-i18n-placeholder="reportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea>
+                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="reportEditHint">التقرير محمي من التعديل العرضي. اضغط زر التعديل إذا أردت إضافة ملاحظة قبل النسخ أو المشاركة.</p>
+                <button type="button" id="btn-toggle-report-edit" data-action="toggle-report-edit" class="w-full btn-secondary" data-i18n="reportEditBtn">✏️ تعديل / إضافة ملاحظة للتقرير</button>
+                <div class="flex gap-2">
+                    <button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button>
+                    <button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button>
+                </div>
+                <button type="button" data-action="print-report" class="w-full btn-secondary" data-i18n="printReportBtn">🖨️ حفظ / طباعة PDF</button>
+            </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="motion" aria-expanded="false" aria-controls="sec-motion" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secMotion">🎞️ الحركة والأداء</span><span id="chev-motion" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
@@ -252,7 +293,14 @@
             <label for="import-code-box" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="pasteLabel">لصق كود النسخة للاسترجاع:</label>
             <textarea id="import-code-box" rows="3" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="importPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 font-mono" placeholder="الصق الكود هنا (الكتابة اليدوية غير مسموحة)..."></textarea>
             <button type="button" data-action="paste-backup" class="w-full btn-secondary" data-i18n="pasteBtn">لصق من الحافظة</button>
-            <button type="button" data-action="restore-backup" class="w-full btn-primary" data-i18n="restoreBtn">استرجاع وتطبيق البيانات</button></div>
+            <button type="button" data-action="restore-backup" class="w-full btn-primary" data-i18n="restoreBtn">استرجاع وتطبيق البيانات</button>
+            <hr class="border-slate-200 dark:border-slate-800">
+            <h4 class="text-xs font-black text-slate-700 dark:text-slate-200" data-i18n="jsonBackupTitle">النسخ الاحتياطي عبر ملف JSON</h4>
+            <div class="flex gap-2">
+                <button type="button" data-action="export-json" class="flex-1 btn-secondary" data-i18n="exportJsonBtn">📥 تصدير ملف JSON</button>
+                <button type="button" data-action="import-json" class="flex-1 btn-secondary" data-i18n="importJsonBtn">📤 استيراد ملف JSON</button>
+            </div>
+            <input type="file" id="import-json-file" accept=".json,application/json" data-action="import-json-file" class="hidden"></div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="guide" aria-expanded="false" aria-controls="sec-guide" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secGuide">📖 دليل الاستخدام</span><span id="chev-guide" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
@@ -427,6 +475,27 @@
             <input type="date" id="custom-start" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
         </div>
 
+        <div class="space-y-2">
+            <label for="custom-meal" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="mealLabel">علاقة الجرعة بالطعام:</label>
+            <select id="custom-meal" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
+        </div>
+
+        <div class="flex gap-2">
+            <div class="flex-1 space-y-1.5">
+                <label for="custom-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="stockLabel">المخزون المتوفر (اختياري):</label>
+                <input type="number" id="custom-stock" min="0" max="9999" data-i18n-placeholder="stockPlaceholder" placeholder="مثال: 30" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+            </div>
+            <div class="w-28 space-y-1.5">
+                <label for="custom-low-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="lowStockLabel">تنبيه النفاد عند:</label>
+                <input type="number" id="custom-low-stock" min="0" max="999" value="5" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+            </div>
+        </div>
+
+        <div class="space-y-1.5">
+            <label for="custom-expiry" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="expiryLabel">تاريخ الانتهاء (اختياري):</label>
+            <input type="date" id="custom-expiry" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+        </div>
+
         <label class="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-h-[48px] py-1"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-5 h-5 shrink-0"><span data-i18n="sensitiveDoseCheck">جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
         <button id="btn-save-med" type="button" data-action="save-med" class="w-full btn-primary" data-i18n="saveAndAdd">حفظ وإضافة</button>
     </div>
@@ -434,7 +503,7 @@
 
 <!-- Modal Details Window -->
 <div id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
         <div class="flex justify-between items-center">
             <h3 id="modal-title" class="font-black text-base text-slate-800 dark:text-slate-100">اسم الدواء</h3>
             <button type="button" data-action="close-detail-modal" aria-label="إغلاق" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
@@ -446,10 +515,30 @@
         <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl space-y-2 text-xs">
             <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300" data-i18n="doseLabel">الجرعة:</span><span id="modal-dose" class="font-bold">01 قرص</span></div>
             <div class="flex justify-between"><span class="text-slate-600 dark:text-slate-300" data-i18n="timeLabel">التوقيت:</span><span id="modal-time" class="font-bold">منتصف النهار</span></div>
+            <div id="modal-meal-row" class="hidden flex justify-between"><span class="text-slate-600 dark:text-slate-300" data-i18n="mealLabel">علاقة الجرعة بالطعام:</span><span id="modal-meal" class="font-bold"></span></div>
+            <div id="modal-inventory-box" class="hidden pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap gap-1.5"></div>
         </div>
         <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-800/50 p-3.5 rounded-2xl">
             <h4 class="font-bold text-amber-900 dark:text-amber-300 text-xs mb-1" data-i18n="doctorInstructions">تعليمات الطبيب:</h4>
             <p id="modal-instructions" class="text-xs text-amber-800 dark:text-amber-200 leading-relaxed">تعليمات...</p>
+        </div>
+
+        <div id="modal-dose-controls" class="hidden space-y-3 pt-1">
+            <div id="detail-taken-box" class="hidden bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 p-3.5 rounded-2xl space-y-2">
+                <label for="detail-taken-at" class="text-xs font-bold text-emerald-800 dark:text-emerald-300 block" data-i18n="takenAtLabel">⏰ وقت التناول الفعلي:</label>
+                <div class="flex gap-2">
+                    <input type="time" id="detail-taken-at" class="flex-1 min-h-[48px] p-2.5 border border-emerald-300 dark:border-emerald-700 rounded-xl text-xs bg-white dark:bg-slate-800">
+                    <button type="button" data-action="save-taken-time" class="btn-primary" data-i18n="saveTakenTimeBtn">حفظ الوقت</button>
+                </div>
+            </div>
+            <div id="detail-skip-box" class="hidden bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-2">
+                <div class="text-xs font-black text-slate-700 dark:text-slate-200" data-i18n="skipDoseTitle">⏭️ تخطّي هذه الجرعة</div>
+                <label for="detail-skip-reason" class="text-xs text-slate-600 dark:text-slate-300 block" data-i18n="skipReasonLabel">سبب التخطي:</label>
+                <div class="flex gap-2">
+                    <select id="detail-skip-reason" class="flex-1 min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800"></select>
+                    <button type="button" data-action="skip-dose" class="btn-secondary" data-i18n="skipDoseBtn">تأكيد التخطي</button>
+                </div>
+            </div>
         </div>
 
         <button id="modal-edit-btn" type="button" class="hidden w-full btn-secondary" data-i18n="editThisMed">✏️ تعديل هذا الدواء</button>
@@ -460,6 +549,18 @@
 <!-- Modal: First-run Setup Wizard -->
 <div id="setup-modal" role="dialog" aria-modal="true" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
     <div id="setup-card" class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center"></div>
+</div>
+
+<!-- Modal: App PIN Lock -->
+<div id="pin-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="pin-lock-title" class="fixed inset-0 bg-slate-950/90 z-[70] hidden flex items-center justify-center p-4 backdrop-blur-md">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center">
+        <div class="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-[var(--color-primary)] dark:text-indigo-300 flex items-center justify-center mx-auto text-xl" aria-hidden="true">🔐</div>
+        <h3 id="pin-lock-title" class="font-black text-base text-slate-900 dark:text-slate-100" data-i18n="pinLockTitle">التطبيق مقفل</h3>
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="pinLockDesc">أدخل رمز PIN الخاص بك للمتابعة.</p>
+        <input type="password" inputmode="numeric" maxlength="6" autocomplete="off" id="pin-unlock-input" data-i18n-placeholder="pinInputPlaceholder" placeholder="أدخل الرمز" class="w-full min-h-[48px] p-3 text-center text-base font-black tracking-widest border border-slate-300 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-800">
+        <p id="pin-unlock-err" class="hidden text-xs font-bold text-rose-600 dark:text-rose-400" data-i18n="pinWrong">رمز PIN غير صحيح!</p>
+        <button type="button" data-action="unlock-pin" class="w-full btn-primary" data-i18n="pinUnlockBtn">فتح التطبيق</button>
+    </div>
 </div>
 
 <!-- Bottom Navigation (SVG icons, 48dp targets) -->

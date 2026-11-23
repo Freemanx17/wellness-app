@@ -52,3 +52,18 @@ export async function hideSplashSafe() {
         }
     } catch {}
 }
+
+export function registerAppStateListener({ onResume, onPause } = {}) {
+    if (typeof window === 'undefined') return;
+    const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (!App || typeof App.addListener !== 'function') return;
+    try {
+        App.addListener('appStateChange', (state) => {
+            if (state && state.isActive) {
+                if (typeof onResume === 'function') onResume();
+            } else if (typeof onPause === 'function') {
+                onPause();
+            }
+        });
+    } catch {}
+}

@@ -2,7 +2,8 @@ import { DAY_NAMES, FONT_SCALES, MED_TYPES } from './constants.js';
 
 let storageHooks = {
     onSync: null,
-    onError: null
+    onError: null,
+    onMirror: null
 };
 
 export function setStorageHooks(hooks) {
@@ -37,6 +38,9 @@ export function safeSet(key, value, { store: customStore, silent = false } = {})
         const s = getStore(customStore);
         if (!s) return false;
         s.setItem(key, value);
+        if (!customStore && typeof storageHooks.onMirror === 'function') {
+            storageHooks.onMirror(key, String(value));
+        }
         if (!silent && /^(customMeds|wellness_appointments|wellness_notify|meds_|wellness_modules|wellness_water_cfg)/.test(key) && typeof storageHooks.onSync === 'function') {
             storageHooks.onSync();
         }

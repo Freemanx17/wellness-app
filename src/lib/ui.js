@@ -7,9 +7,26 @@ import {
     SECTIONS,
     TAB_GROUPS
 } from './constants.js';
-import { applyBackupSnapshot, buildBackupCode, decodeBackupCode } from './backup.js';
+import {
+    applyBackupSnapshot,
+    buildBackupCode,
+    buildBackupJSON,
+    decodeBackupCode,
+    parseBackupJSON
+} from './backup.js';
+import {
+    applyDoseSkipped,
+    applyDoseTaken,
+    currentHHMM,
+    getDoseMeta,
+    getInventoryStatus,
+    MEAL_MODES,
+    SKIP_REASONS,
+    updateDoseTakenTime
+} from './dose.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
+import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, verifyPin } from './idb.js';
 import {
     addHealthMetric,
     addWater,
@@ -33,11 +50,13 @@ import {
     notifyEnabled,
     notifyEnv,
     openExactAlarmSettings,
+    registerNotificationActions,
     rem2On,
+    scheduleSnoozeReminder,
     syncReminders,
     testNotification
 } from './notifications.js';
-import { buildDoctorReport, pctOf } from './reports.js';
+import { buildDoctorReport, buildPrintableReportHtml, pctOf } from './reports.js';
 import {
     apptDateTime,
     computeStats,
@@ -93,6 +112,9 @@ let addTimes = {};
 let editingMedId = null;
 let addDays = [];
 let waterConfigOpen = false;
+let detailContext = null;
+let reportEditable = false;
+let backgroundAt = 0;
 
 if (isDark) document.documentElement.classList.add('dark');
 if (isHighContrast) document.documentElement.classList.add('high-contrast');
@@ -343,6 +365,8 @@ function setAppLang(lang) {
     if (currentView === 'appointments') renderApptList();
     if (currentView === 'metrics') initMetricsView();
     if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
+    if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
+    if (!document.getElementById('sec-report').classList.contains('hidden')) updateReportEditUI();
     if (!document.getElementById('sec-guide').classList.contains('hidden')) renderGuide();
     if (!document.getElementById('sec-notify').classList.contains('hidden')) renderNotifyStatus();
     if (!document.getElementById('sec-stats').classList.contains('hidden')) renderStats();
@@ -400,6 +424,8 @@ function toggleSection(id, force) {
     if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
 
     if (id === 'modules') renderModulesSettings();
+    if (id === 'security') renderSecuritySettings();
+    if (id === 'report') updateReportEditUI();
     if (id === 'guide') renderGuide();
     if (id === 'notify') {
         renderNotifyStatus();
@@ -528,7 +554,10 @@ function updateMissedBadge() {
         const state = readJSON(`meds_${key}`, {});
         const names = [];
         getMedsForDate(d, { startDate }).forEach(m => {
-            if (state[m.key || m.id]) return;
+            const mk = m.key || m.id;
+            if (state[mk]) return;
+            const meta = getDoseMeta(key, mk);
+            if (meta && meta.status === 'skipped') return;
             if (i === 0) {
                 const passed = m.order === 1 ? hour >= 12 : m.order === 2 ? hour >= 18 : false;
                 if (!passed) return;
@@ -799,6 +828,55 @@ function snoozeHealth() {
     checkNotifyHealth();
 }
 
+function formatInvChips(inv, lang) {
+    const chips = [];
+    if (inv.hasStock) {
+        if (inv.isOut) {
+            chips.push(`<span class="text-xs font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-md">${esc(t('stockOutBadge', {}, lang))}</span>`);
+        } else if (inv.isLow) {
+            chips.push(`<span class="text-xs font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-md">${esc(t('stockLowBadge', { n: inv.stock }, lang))}</span>`);
+        } else {
+            chips.push(`<span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('stockLeftBadge', { n: inv.stock }, lang))}</span>`);
+        }
+    }
+    if (inv.isExpired) {
+        chips.push(`<span class="text-xs font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 px-2 py-0.5 rounded-md">${esc(t('expiredBadge', {}, lang))}</span>`);
+    } else if (inv.isExpiringSoon) {
+        chips.push(`<span class="text-xs font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-md">${esc(t('expiringSoonBadge', { days: daysWord(inv.daysToExpiry, lang) }, lang))}</span>`);
+    }
+    return chips.join('');
+}
+
+function updateInventoryAlert() {
+    const box = document.getElementById('inventory-alert');
+    if (!box) return;
+    const lang = getLang();
+    const now = new Date();
+    const alerts = [];
+    readArr('customMeds').forEach(m => {
+        const inv = getInventoryStatus(m, now);
+        if (!inv.hasAlert) return;
+        const parts = [];
+        if (inv.isOut) parts.push(t('stockOutBadge', {}, lang));
+        else if (inv.isLow) parts.push(t('stockLowBadge', { n: inv.stock }, lang));
+        if (inv.isExpired) parts.push(t('expiredBadge', {}, lang));
+        else if (inv.isExpiringSoon) parts.push(t('expiringSoonBadge', { days: daysWord(inv.daysToExpiry, lang) }, lang));
+        alerts.push(`${m.name}: ${parts.join(' • ')}`);
+    });
+    if (!alerts.length) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+    box.innerHTML = `
+        <button type="button" data-action="switch-view" data-view="meds" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-3xl p-4 space-y-1 touch-target">
+            <div class="flex items-center gap-2 text-xs font-black text-amber-800 dark:text-amber-300"><span aria-hidden="true">📦</span><span>${esc(t('inventoryAlertTitle', {}, lang))}</span></div>
+            <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed whitespace-pre-line">${esc(alerts.slice(0, 4).join('\n'))}</div>
+            <div class="text-xs font-semibold text-amber-700 dark:text-amber-300">${esc(t('inventoryAlertHint', {}, lang))}</div>
+        </button>`;
+    box.classList.remove('hidden');
+}
+
 export function renderDailyView() {
     const startDate = getStartDate();
     const lang = getLang();
@@ -856,7 +934,18 @@ export function renderDailyView() {
     }
 
     if (beforeStart) {
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${t('beforeStartEmpty', { date: esc(fmtKey(startDate)) }, lang)}</div></div>`;
+        const customStartControls = !isFuture ? `
+            <div class="pt-2 space-y-2.5 text-start">
+                <button type="button" data-action="set-start-date-val" data-date="${esc(dateKey)}" class="w-full btn-primary">${esc(t('useDayAsStartBtn', {}, lang))}</button>
+                <div class="space-y-1.5">
+                    <label for="before-start-picker" class="text-xs font-bold text-slate-600 dark:text-slate-300 block">${esc(t('orPickStartDate', {}, lang))}</label>
+                    <div class="flex gap-2">
+                        <input type="date" id="before-start-picker" max="${esc(todayKeyNow)}" value="${esc(dateKey)}" class="flex-1 min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                        <button type="button" data-action="apply-before-start-date" class="btn-secondary">${esc(t('applyStartDateBtn', {}, lang))}</button>
+                    </div>
+                </div>
+            </div>` : '';
+        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${t('beforeStartEmpty', { date: esc(fmtKey(startDate)) }, lang)}</div>${customStartControls}</div>`;
     } else if (meds.length === 0 && readArr('customMeds').length === 0) {
         container.innerHTML = `<div class="bg-white dark:bg-slate-900 border-2 border-[var(--color-primary)] rounded-3xl p-6 text-center space-y-3 shadow-md">
             <div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div>
@@ -894,6 +983,9 @@ export function renderDailyView() {
         const medKey = med.key || med.id;
         const isChecked = savedState[medKey] || false;
         if (isChecked) completedCount++;
+        const doseMeta = getDoseMeta(dateKey, medKey);
+        const isSkipped = !isChecked && doseMeta && doseMeta.status === 'skipped';
+        const inv = getInventoryStatus(med);
 
         if (med.order !== lastOrder) {
             lastOrder = med.order;
@@ -913,6 +1005,19 @@ export function renderDailyView() {
                 : ` • ${idx}/${med.durationDays}`;
         }
 
+        const badges = [];
+        if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
+            badges.push(`<span class="text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">🍽️ ${esc(dict.mealModes[med.meal])}</span>`);
+        }
+        if (isChecked && doseMeta && doseMeta.takenAt) {
+            badges.push(`<span class="text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">✓ ${esc(t('takenAtBadge', { time: doseMeta.takenAt }, lang))}</span>`);
+        } else if (isSkipped) {
+            const reasonTxt = (dict.skipReasons && dict.skipReasons[doseMeta.reason]) || doseMeta.reason || '';
+            badges.push(`<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">⏭️ ${esc(t('skippedBadge', { reason: reasonTxt }, lang))}</span>`);
+        }
+        const invChips = formatInvChips(inv, lang);
+        if (invChips) badges.push(invChips);
+
         const isLockedPast = isChecked && dateKey < todayKeyNow;
         const disabledAttr = (isFuture || isLockedPast) ? 'disabled' : '';
         const disabledClasses = disabledAttr ? 'opacity-40 cursor-not-allowed' : '';
@@ -927,15 +1032,18 @@ export function renderDailyView() {
         const warningHtml = med.warning
             ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
             : '';
+        const badgesHtml = badges.length
+            ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${badges.join('')}</div>`
+            : '';
 
         wrap.innerHTML = `
             <div class="dose-swipe-bg" aria-hidden="true">
                 <span>${esc(swipeActionLabel)}</span>
                 <span>${esc(swipeActionLabel)}</span>
             </div>
-            <div class="dose-swipe-card ${justPopClass} p-4 rounded-3xl border flex flex-col gap-2.5 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}">
+            <div class="dose-swipe-card ${justPopClass} p-4 rounded-3xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}">
                 <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}">
+                    <div class="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
                         <div class="w-11 h-11 rounded-2xl ${isChecked ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-indigo-50 dark:bg-slate-800 text-[var(--color-primary)] dark:text-indigo-300'} flex items-center justify-center text-base font-bold shrink-0">${medIcon(med)}</div>
                         <div class="min-w-0">
                             <h4 class="font-bold text-sm text-slate-900 dark:text-slate-100 truncate ${isChecked ? 'line-through text-slate-500 dark:text-slate-400' : ''}">${esc(med.name)}</h4>
@@ -949,6 +1057,7 @@ export function renderDailyView() {
                         </label>
                     </div>
                 </div>
+                ${badgesHtml}
                 ${warningHtml}
             </div>
         `;
@@ -979,6 +1088,7 @@ export function renderDailyView() {
     renderCelebration(isTodayView, meds.length, completedCount, streak, justCompleted);
 
     updateMissedBadge();
+    updateInventoryAlert();
     renderWaterCard();
     renderMetricsCard();
     renderUpcoming();
@@ -1229,9 +1339,8 @@ function applyToggle(medId) {
     const dateKey = getDateKey(currentDate);
     const before = dayStats(currentDate);
     const savedState = readJSON(`meds_${dateKey}`, {});
-    const nowChecked = !savedState[medId];
-    savedState[medId] = nowChecked;
-    safeSet(`meds_${dateKey}`, JSON.stringify(savedState));
+    const medObj = getMedsForDate(currentDate).find(m => (m.key || m.id) === medId) || { id: medId.split('__')[0], key: medId };
+    const nowChecked = applyDoseTaken(dateKey, medObj, !savedState[medId]);
     if (nowChecked) {
         lastCheckedKey = medId;
         try { navigator.vibrate && navigator.vibrate(18); } catch {}
@@ -1435,22 +1544,27 @@ function renderWeeklyAccordion() {
 function renderMedsList() {
     const box = document.getElementById('meds-list');
     const lang = getLang();
+    const dict = getDict(lang);
     const list = readArr('customMeds').sort((a, b) => a.order - b.order);
     if (list.length === 0) {
         box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div><div>${t('noMedsList', {}, lang)}</div></div>`;
         return;
     }
     box.innerHTML = list.map(m => {
-        let badge = '';
+        let badges = '';
         if (m.durationDays && m.startDate) {
             const idx = daysBetween(m.startDate, new Date());
-            if (idx >= m.durationDays) badge = `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
-            else if (idx < 0) badge = `<span class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${esc(t('medNotStarted', {}, lang))}</span>`;
+            if (idx >= m.durationDays) badges += `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
+            else if (idx < 0) badges += `<span class="text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md">${esc(t('medNotStarted', {}, lang))}</span>`;
         }
+        if (m.meal && m.meal !== 'any' && dict.mealModes && dict.mealModes[m.meal]) {
+            badges += `<span class="text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">🍽️ ${esc(dict.mealModes[m.meal])}</span>`;
+        }
+        badges += formatInvChips(getInventoryStatus(m), lang);
         return `<div role="button" tabindex="0" data-action="open-detail" data-id="${esc(m.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3.5 cursor-pointer min-h-[64px]">
             <div class="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-slate-800 flex items-center justify-center text-base shrink-0">${medIcon(m)}</div>
-            <div class="flex-1 min-w-0 space-y-0.5">
-                <div class="flex items-center gap-2 flex-wrap"><h4 class="font-bold text-sm text-slate-900 dark:text-slate-100">${esc(m.name)}</h4>${badge}</div>
+            <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex items-center gap-1.5 flex-wrap"><h4 class="font-bold text-sm text-slate-900 dark:text-slate-100">${esc(m.name)}</h4>${badges}</div>
                 <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.dose)} • ${esc((m.slots || [m.order]).map(x => slotLabel(x)).join(' + '))}</p>
                 <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(m.desc || '')}</p>
             </div></div>`;
@@ -1668,16 +1782,75 @@ function renderApptList() {
     container.innerHTML = html;
 }
 
-function openDetailModal(medId) {
+function openDetailModal(medId, medKey = null) {
     const med = readArr('customMeds').find(m => m.id === medId);
     if (!med) return;
     const lang = getLang();
+    const dict = getDict(lang);
+    const dateKey = getDateKey(currentDate);
+    detailContext = { medId, medKey, dateKey };
 
     document.getElementById('modal-title').innerText = medIcon(med) + ' ' + med.name;
     document.getElementById('modal-sub').innerText = med.sub || t('customMedSub', {}, lang);
     document.getElementById('modal-dose').innerText = med.dose;
     document.getElementById('modal-time').innerText = med.timeStr;
     document.getElementById('modal-instructions').innerText = med.desc || t('defaultInstructions', {}, lang);
+
+    const mealRow = document.getElementById('modal-meal-row');
+    const mealEl = document.getElementById('modal-meal');
+    if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
+        mealEl.innerText = '🍽️ ' + dict.mealModes[med.meal];
+        mealRow.classList.remove('hidden');
+    } else {
+        mealRow.classList.add('hidden');
+    }
+
+    const invBox = document.getElementById('modal-inventory-box');
+    const invHtml = formatInvChips(getInventoryStatus(med), lang);
+    if (invHtml || med.expiryDate) {
+        const expBadge = med.expiryDate && !getInventoryStatus(med).isExpired && !getInventoryStatus(med).isExpiringSoon
+            ? `<span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(fmtKey(med.expiryDate))}</span>`
+            : '';
+        invBox.innerHTML = invHtml + expBadge;
+        invBox.classList.remove('hidden');
+    } else {
+        invBox.innerHTML = '';
+        invBox.classList.add('hidden');
+    }
+
+    const doseControls = document.getElementById('modal-dose-controls');
+    const takenBox = document.getElementById('detail-taken-box');
+    const skipBox = document.getElementById('detail-skip-box');
+    const isFuture = isFutureDate(currentDate);
+    const todayKeyNow = getDateKey(new Date());
+
+    if (medKey && !isFuture) {
+        const state = readJSON(`meds_${dateKey}`, {});
+        const isChecked = !!state[medKey];
+        const meta = getDoseMeta(dateKey, medKey);
+        const isLockedPast = isChecked && dateKey < todayKeyNow;
+
+        doseControls.classList.remove('hidden');
+        if (isChecked) {
+            document.getElementById('detail-taken-at').value = (meta && meta.takenAt) || currentHHMM();
+            takenBox.classList.remove('hidden');
+        } else {
+            takenBox.classList.add('hidden');
+        }
+
+        if (!isLockedPast) {
+            const skipSel = document.getElementById('detail-skip-reason');
+            skipSel.innerHTML = SKIP_REASONS.map(r => `<option value="${r}">${esc((dict.skipReasons && dict.skipReasons[r]) || r)}</option>`).join('');
+            skipSel.value = (meta && meta.status === 'skipped' && meta.reason) ? meta.reason : 'forgot';
+            skipBox.classList.remove('hidden');
+        } else {
+            skipBox.classList.add('hidden');
+        }
+    } else {
+        doseControls.classList.add('hidden');
+        takenBox.classList.add('hidden');
+        skipBox.classList.add('hidden');
+    }
 
     const warnBox = document.getElementById('modal-warning');
     if (med.warning) {
@@ -1704,7 +1877,26 @@ function openDetailModal(medId) {
 }
 
 function closeDetailModal() {
+    detailContext = null;
     document.getElementById('detail-modal').classList.add('hidden');
+}
+
+function saveDoseTakenTimeFromModal() {
+    if (!detailContext || !detailContext.medKey) return;
+    const val = document.getElementById('detail-taken-at').value;
+    if (!updateDoseTakenTime(detailContext.dateKey, detailContext.medKey, val)) return;
+    showToast(t('toastTakenTimeSaved'), '⏰');
+    renderDailyView();
+}
+
+function skipDoseFromModal() {
+    if (!detailContext || !detailContext.medKey) return;
+    const reason = document.getElementById('detail-skip-reason').value || 'other';
+    const medObj = { id: detailContext.medId, key: detailContext.medKey };
+    applyDoseSkipped(detailContext.dateKey, medObj, reason);
+    closeDetailModal();
+    showToast(t('toastDoseSkipped'), '⏭️');
+    renderDailyView();
 }
 
 function openAddModal() {
@@ -1743,6 +1935,10 @@ function openEditMed(id) {
     else { g('custom-duration').value = 'custom'; g('custom-duration-days').value = m.durationDays; }
     onDurationChange();
     if (m.startDate) g('custom-start').value = m.startDate;
+    g('custom-meal').value = MEAL_MODES.includes(m.meal) ? m.meal : 'any';
+    g('custom-stock').value = typeof m.stock === 'number' && Number.isFinite(m.stock) ? String(m.stock) : '';
+    g('custom-low-stock').value = typeof m.lowStockAt === 'number' && Number.isFinite(m.lowStockAt) ? String(m.lowStockAt) : '5';
+    g('custom-expiry').value = m.expiryDate || '';
     g('custom-confirm').checked = !!m.confirm;
     g('add-modal-title').innerText = t('editMedModalTitle');
     g('btn-save-med').innerText = t('saveChanges');
@@ -1754,6 +1950,11 @@ function initAddForm() {
     const typeSel = document.getElementById('custom-type');
     typeSel.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => `<option value="${k}">${v[0]} ${esc((dict.medTypes && dict.medTypes[k]) || v[1])}</option>`).join('');
     typeSel.value = 'pill';
+    const mealSel = document.getElementById('custom-meal');
+    if (mealSel) {
+        mealSel.innerHTML = MEAL_MODES.map(k => `<option value="${k}">${esc((dict.mealModes && dict.mealModes[k]) || k)}</option>`).join('');
+        mealSel.value = 'any';
+    }
     document.getElementById('custom-name').value = '';
     document.getElementById('custom-dose').value = '';
     document.getElementById('custom-duration').value = '0';
@@ -1767,6 +1968,9 @@ function initAddForm() {
     startInput.value = todayKey;
     document.getElementById('custom-month-day').value = '';
     document.getElementById('custom-every').value = '';
+    document.getElementById('custom-stock').value = '';
+    document.getElementById('custom-low-stock').value = '5';
+    document.getElementById('custom-expiry').value = '';
     document.getElementById('custom-confirm').checked = false;
     addDays = [];
     addSlots = [1];
@@ -1922,6 +2126,13 @@ function saveCustomMed() {
     }
 
     const sensitive = document.getElementById('custom-confirm').checked;
+    const mealVal = document.getElementById('custom-meal')?.value || 'any';
+    const rawStock = document.getElementById('custom-stock')?.value.trim();
+    const parsedStock = rawStock !== '' && Number.isFinite(Number(rawStock)) ? Math.max(0, Math.round(Number(rawStock))) : null;
+    const rawLow = document.getElementById('custom-low-stock')?.value.trim();
+    const parsedLow = rawLow !== '' && Number.isFinite(Number(rawLow)) ? Math.max(0, Math.round(Number(rawLow))) : 5;
+    const expiryDate = document.getElementById('custom-expiry')?.value || '';
+
     const list = readArr('customMeds');
     const wasEdit = !!editingMedId;
     const medObj = {
@@ -1938,6 +2149,10 @@ function saveCustomMed() {
         schedule,
         startDate,
         durationDays,
+        meal: MEAL_MODES.includes(mealVal) ? mealVal : 'any',
+        stock: parsedStock,
+        lowStockAt: parsedLow,
+        expiryDate,
         confirm: sensitive,
         warning: sensitive ? t('sensitiveWarning', {}, lang) : '',
         desc: `${whenText}، ${durText}`
@@ -1989,9 +2204,31 @@ function renderStats() {
         <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between text-xs text-slate-700 dark:text-slate-200"><span>${m.icon} ${esc(m.name)}</span><span>${pctOf(m.d, m.t)}%</span></div><div class="h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div class="h-2.5 rounded-full bg-[var(--color-primary)]" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
 }
 
+function updateReportEditUI() {
+    const box = document.getElementById('report-box');
+    const btn = document.getElementById('btn-toggle-report-edit');
+    if (!box || !btn) return;
+    box.readOnly = !reportEditable;
+    box.classList.toggle('ring-2', reportEditable);
+    box.classList.toggle('ring-[var(--color-primary)]', reportEditable);
+    btn.innerText = t(reportEditable ? 'reportLockBtn' : 'reportEditBtn');
+    btn.className = 'w-full ' + (reportEditable ? 'btn-primary' : 'btn-secondary');
+}
+
+function toggleReportEdit() {
+    reportEditable = !reportEditable;
+    updateReportEditUI();
+    if (reportEditable) {
+        const box = document.getElementById('report-box');
+        if (box) box.focus();
+    }
+}
+
 function makeReport() {
     const days = parseInt(document.getElementById('report-days').value, 10);
     document.getElementById('report-box').value = buildDoctorReport({ days, lang: getLang() });
+    reportEditable = false;
+    updateReportEditUI();
 }
 
 async function shareReport() {
@@ -2009,6 +2246,36 @@ async function copyReport() {
     try { if (navigator.clipboard) { await navigator.clipboard.writeText(box.value); ok = true; } } catch {}
     if (!ok) { try { ok = document.execCommand('copy'); } catch {} }
     showToast(t(ok ? 'toastReportCopied' : 'toastManualCopy'), ok ? '📋' : '⚠️');
+}
+
+async function printReport() {
+    const box = document.getElementById('report-box');
+    if (!box.value) makeReport();
+    const html = buildPrintableReportHtml(box.value, getLang());
+    try {
+        const iframe = document.createElement('iframe');
+        iframe.setAttribute('aria-hidden', 'true');
+        iframe.style.position = 'fixed';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.opacity = '0';
+        iframe.srcdoc = html;
+        document.body.appendChild(iframe);
+        const cleanup = () => { setTimeout(() => { try { iframe.remove(); } catch {} }, 600); };
+        iframe.onload = () => {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+                cleanup();
+            } catch {
+                cleanup();
+                shareReport();
+            }
+        };
+    } catch {
+        shareReport();
+    }
 }
 
 function renderNotifyStatus() {
@@ -2150,18 +2417,16 @@ async function shareBackupCode() {
     }
 }
 
-function restoreFromCode() {
-    const res = decodeBackupCode(document.getElementById('import-code-box').value);
-    if (!res.ok) {
-        showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
-        return;
-    }
-
+function applyResolvedSnapshot(data) {
     showCustomConfirm(
         t('confirmRestoreTitle'),
         t('confirmRestoreText'),
-        () => {
-            if (applyBackupSnapshot(res.data)) {
+        async () => {
+            if (applyBackupSnapshot(data)) {
+                const syncData = { ...data };
+                const pinHash = localStorage.getItem('wellness_pin_hash');
+                if (pinHash) syncData.wellness_pin_hash = pinHash;
+                await idbSyncSnapshot(syncData);
                 clearBackupBoxes();
                 showToast(t('toastRestored'), '🔄');
                 setTimeout(() => { location.reload(); }, 1500);
@@ -2172,6 +2437,192 @@ function restoreFromCode() {
         t('confirmRestoreYes'),
         false
     );
+}
+
+function restoreFromCode() {
+    const res = decodeBackupCode(document.getElementById('import-code-box').value);
+    if (!res.ok) {
+        showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
+        return;
+    }
+    applyResolvedSnapshot(res.data);
+}
+
+async function exportJsonBackup() {
+    safeSet('wellness_last_backup', String(Date.now()));
+    updateBackupReminder();
+    const json = buildBackupJSON();
+    const filename = `wellness-backup-${getDateKey(new Date())}.json`;
+    if (notifyEnv() === 'capacitor' && canShare()) {
+        const shared = await shareText(json, filename);
+        if (shared) { showToast(t('toastJsonExported'), '📥'); return; }
+    }
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(t('toastJsonExported'), '📥');
+}
+
+function triggerImportJson() {
+    const inp = document.getElementById('import-json-file');
+    if (!inp) return;
+    inp.value = '';
+    inp.click();
+}
+
+function handleImportJsonFile(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        const res = parseBackupJSON(String(reader.result || ''));
+        if (!res.ok) {
+            showToast(t('toastBadJson'), '❌');
+            return;
+        }
+        applyResolvedSnapshot(res.data);
+    };
+    reader.onerror = () => showToast(t('toastBadJson'), '❌');
+    reader.readAsText(file);
+}
+
+function applyCustomStartDate(dateStr) {
+    const todayKey = getDateKey(new Date());
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr > todayKey) {
+        showToast(t('toastBadStartDate'), '⚠️');
+        return false;
+    }
+    setStartDate(dateStr);
+    showToast(t('toastStartDateUpdated'), '📅');
+    renderDailyView();
+    if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
+    return true;
+}
+
+function renderSecuritySettings() {
+    const startInp = document.getElementById('settings-start-date');
+    if (startInp) {
+        startInp.max = getDateKey(new Date());
+        startInp.value = getStartDate();
+    }
+    const hasPin = !!localStorage.getItem('wellness_pin_hash');
+    const st = document.getElementById('pin-status');
+    const disBtn = document.getElementById('btn-disable-pin');
+    if (st) st.innerText = t(hasPin ? 'pinActiveStatus' : 'pinInactiveStatus');
+    if (disBtn) disBtn.classList.toggle('hidden', !hasPin);
+}
+
+async function savePinSetup() {
+    const p1 = (document.getElementById('pin-new-input')?.value || '').trim();
+    const p2 = (document.getElementById('pin-confirm-input')?.value || '').trim();
+    if (!/^\d{4,6}$/.test(p1)) {
+        showToast(t('pinBadLength'), '⚠️');
+        return;
+    }
+    if (p1 !== p2) {
+        showToast(t('pinMismatch'), '⚠️');
+        return;
+    }
+    const hashed = await hashPin(p1);
+    safeSet('wellness_pin_hash', hashed);
+    await idbWrite('wellness_pin_hash', hashed);
+    document.getElementById('pin-new-input').value = '';
+    document.getElementById('pin-confirm-input').value = '';
+    renderSecuritySettings();
+    showToast(t('pinSaved'), '🔒');
+}
+
+async function disablePinLock() {
+    try { localStorage.removeItem('wellness_pin_hash'); } catch {}
+    await idbDelete('wellness_pin_hash');
+    renderSecuritySettings();
+    showToast(t('pinDisabled'), '🔓');
+}
+
+function showPinLockIfNeeded() {
+    const stored = localStorage.getItem('wellness_pin_hash');
+    if (!stored) return;
+    const overlay = document.getElementById('pin-lock-overlay');
+    const inp = document.getElementById('pin-unlock-input');
+    const err = document.getElementById('pin-unlock-err');
+    if (!overlay || !inp) return;
+    inp.value = '';
+    if (err) err.classList.add('hidden');
+    overlay.classList.remove('hidden');
+    setTimeout(() => inp.focus(), 80);
+}
+
+async function unlockWithPin() {
+    const stored = localStorage.getItem('wellness_pin_hash');
+    if (!stored) {
+        document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+        return;
+    }
+    const inp = document.getElementById('pin-unlock-input');
+    const err = document.getElementById('pin-unlock-err');
+    const ok = await verifyPin(inp ? inp.value : '', stored);
+    if (ok) {
+        document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+        if (inp) inp.value = '';
+        if (err) err.classList.add('hidden');
+    } else {
+        if (err) err.classList.remove('hidden');
+        if (inp) { inp.value = ''; inp.focus(); }
+    }
+}
+
+export function handleAppPause() {
+    backgroundAt = Date.now();
+    clearBackupBoxes();
+}
+
+export function handleAppResume() {
+    bumpActivity();
+    syncReminders(showToast);
+    updateApptAlert();
+    updateMissedBadge();
+    updateInventoryAlert();
+    renderUpcoming();
+    if (backgroundAt && Date.now() - backgroundAt > 60000) {
+        showPinLockIfNeeded();
+    }
+    backgroundAt = 0;
+}
+
+function handleNotificationAction(actionId, extra = {}) {
+    const dateKey = extra.dateKey;
+    const medKey = extra.medKey;
+    if (actionId === 'snooze10') {
+        scheduleSnoozeReminder(extra, 10, showToast);
+        return;
+    }
+    if (actionId === 'taken' && dateKey && medKey) {
+        const [yy, mm, dd] = dateKey.split('-').map(Number);
+        const target = new Date(yy, mm - 1, dd);
+        if (isFutureDate(target)) return;
+        currentDate = target;
+        if (extra.confirm) {
+            switchView('daily');
+            toggleMed(medKey);
+            return;
+        }
+        applyDoseTaken(dateKey, { id: extra.medId || medKey.split('__')[0], key: medKey }, true);
+        renderDailyView();
+        showToast(t('confirmDoseYes'), '✅');
+        return;
+    }
+    if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+        const [yy, mm, dd] = dateKey.split('-').map(Number);
+        currentDate = new Date(yy, mm - 1, dd);
+        switchView('daily');
+        if (extra.medId) openDetailModal(extra.medId, medKey || null);
+    }
 }
 
 function setupImportGuard() {
@@ -2333,8 +2784,16 @@ export function bindEvents() {
             case 'open-settings': openSettings(el.dataset.section); break;
             case 'open-add-modal': openAddModal(); break;
             case 'close-add-modal': closeAddModal(); break;
-            case 'open-detail': openDetailModal(el.dataset.id); break;
+            case 'open-detail': openDetailModal(el.dataset.id, el.dataset.medKey || null); break;
             case 'close-detail-modal': closeDetailModal(); break;
+            case 'save-taken-time': saveDoseTakenTimeFromModal(); break;
+            case 'skip-dose': skipDoseFromModal(); break;
+            case 'set-start-date-val': applyCustomStartDate(el.dataset.date); break;
+            case 'apply-before-start-date': applyCustomStartDate(document.getElementById('before-start-picker')?.value); break;
+            case 'save-start-date': applyCustomStartDate(document.getElementById('settings-start-date')?.value); break;
+            case 'save-pin': savePinSetup(); break;
+            case 'disable-pin': disablePinLock(); break;
+            case 'unlock-pin': unlockWithPin(); break;
             case 'change-month': changeMonth(parseInt(el.dataset.delta, 10)); break;
             case 'select-calendar-day': {
                 const [yy, mm, dd] = el.dataset.dateKey.split('-').map(Number);
@@ -2366,8 +2825,10 @@ export function bindEvents() {
             case 'snooze-health': snoozeHealth(); break;
             case 'snooze-backup': snoozeBackup(); break;
             case 'make-report': makeReport(); break;
+            case 'toggle-report-edit': toggleReportEdit(); break;
             case 'share-report': shareReport(); break;
             case 'copy-report': copyReport(); break;
+            case 'print-report': printReport(); break;
             case 'set-motion': setMotion(el.dataset.mode); break;
             case 'hijri-offset': changeHijriOffset(parseInt(el.dataset.delta, 10)); break;
             case 'gen-backup': generateBackupCode(); break;
@@ -2375,6 +2836,8 @@ export function bindEvents() {
             case 'share-backup': shareBackupCode(); break;
             case 'paste-backup': pasteFromClipboard(); break;
             case 'restore-backup': restoreFromCode(); break;
+            case 'export-json': exportJsonBackup(); break;
+            case 'import-json': triggerImportJson(); break;
             case 'set-theme': setTheme(el.dataset.dark === 'true'); break;
             case 'set-font': setFontScale(parseInt(el.dataset.level, 10)); break;
             case 'set-lang': setAppLang(el.dataset.lang); break;
@@ -2401,11 +2864,17 @@ export function bindEvents() {
         else if (action === 'stats-days') renderStats();
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
+        else if (action === 'import-json-file') handleImportJsonFile(el);
     });
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             if (closeTopModal()) e.preventDefault();
+            return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'pin-unlock-input') {
+            e.preventDefault();
+            unlockWithPin();
             return;
         }
         if (e.key === 'Enter' || e.key === ' ') {
@@ -2432,11 +2901,8 @@ export function bindEvents() {
 
     window.addEventListener('pagehide', clearBackupBoxes);
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { clearBackupBoxes(); return; }
-        bumpActivity();
-        updateApptAlert();
-        updateMissedBadge();
-        renderUpcoming();
+        if (document.hidden) { handleAppPause(); return; }
+        handleAppResume();
     });
 }
 
@@ -2448,6 +2914,7 @@ export function initApp() {
     applyHighContrast();
     bindEvents();
     setupSwipeCards();
+    registerNotificationActions(handleNotificationAction);
     syncReminders(showToast);
     setInterval(() => checkDueWeb(showToast), 20000);
     startRotators();
@@ -2458,6 +2925,7 @@ export function initApp() {
     setupImportGuard();
     updateThemeButtons();
     renderDailyView();
+    showPinLockIfNeeded();
     bumpActivity();
     setTimeout(maintTick, 60000);
 }
