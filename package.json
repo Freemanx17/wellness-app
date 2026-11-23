@@ -10,7 +10,7 @@
     "build:css": "npx @tailwindcss/cli -i ./src/styles/input.css -o ./dist/styles.css --minify",
     "build": "npm run build:css && node --check server.js && node --check src/main.js",
     "test": "node --test tests/*.test.js",
-    "lint": "node --check server.js && node --check src/main.js && node --check src/lib/constants.js && node --check src/lib/icons.js && node --check src/lib/i18n.js && node --check src/lib/modules.js && node --check src/lib/storage.js && node --check src/lib/idb.js && node --check src/lib/dose.js && node --check src/lib/schedule.js && node --check src/lib/backup.js && node --check src/lib/reports.js && node --check src/lib/notifications.js && node --check src/lib/native.js && node --check src/lib/ui.js"
+    "lint": "node --check server.js && node --check src/main.js && node --check src/lib/constants.js && node --check src/lib/icons.js && node --check src/lib/i18n.js && node --check src/lib/modules.js && node --check src/lib/storage.js && node --check src/lib/idb.js && node --check src/lib/dose.js && node --check src/lib/inbox.js && node --check src/lib/schedule.js && node --check src/lib/backup.js && node --check src/lib/reports.js && node --check src/lib/notifications.js && node --check src/lib/native.js && node --check src/lib/ui.js"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

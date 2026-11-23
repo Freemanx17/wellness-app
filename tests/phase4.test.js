@@ -14,6 +14,16 @@ import {
     updateDoseTakenTime
 } from '../src/lib/dose.js';
 import { hashPin, verifyPin } from '../src/lib/idb.js';
+import {
+    addInboxItem,
+    clearInbox,
+    deleteInboxItem,
+    getInbox,
+    getUnreadInboxCount,
+    markAllInboxRead,
+    markInboxRead,
+    MAX_INBOX_ITEMS
+} from '../src/lib/inbox.js';
 import { buildReminders } from '../src/lib/notifications.js';
 import { buildDoctorReport, buildPrintableReportHtml } from '../src/lib/reports.js';
 import { createMemoryStore } from './helpers.js';
@@ -155,3 +165,71 @@ test('Doctor report includes skipped dose reasons and printable HTML escapes uns
     assert.doesNotMatch(html, /<script>alert/);
     assert.match(html, /&lt;script&gt;/);
 });
+
+test('Notification inbox orders newest first, deduplicates keys, evicts oldest past 50 items, and supports read/delete/clear', () => {
+    const store = createMemoryStore();
+    assert.equal(MAX_INBOX_ITEMS, 50);
+
+    for (let i = 1; i <= 52; i++) {
+        addInboxItem({
+            id: `n_${i}`,
+            dedupeKey: `key_${i}`,
+            type: 'med',
+            title: `تنبيه ${i}`,
+            body: `جرعة ${i}`,
+            createdAt: 1000 + i,
+            target: { view: 'daily', dateKey: '2026-11-22', medId: 'custom_1' }
+        }, store);
+    }
+
+    const list = getInbox(store);
+    assert.equal(list.length, 50);
+    assert.equal(list[0].id, 'n_52');
+    assert.equal(list[49].id, 'n_3');
+    assert.equal(list.some(x => x.id === 'n_1' || x.id === 'n_2'), false);
+    assert.equal(getUnreadInboxCount(store), 50);
+
+    const dup = addInboxItem({
+        id: 'n_dup',
+        dedupeKey: 'key_52',
+        type: 'med',
+        title: 'مكرر',
+        body: 'مكرر',
+        createdAt: 9999
+    }, store);
+    assert.equal(dup, null);
+    assert.equal(getInbox(store).length, 50);
+
+    assert.equal(markInboxRead('n_52', store), true);
+    assert.equal(getUnreadInboxCount(store), 49);
+
+    assert.equal(markAllInboxRead(store), true);
+    assert.equal(getUnreadInboxCount(store), 0);
+
+    assert.equal(deleteInboxItem('n_51', store), true);
+    assert.equal(getInbox(store).length, 49);
+
+    clearInbox(store);
+    assert.equal(getInbox(store).length, 0);
+});
+
+test('Backup validates and restores wellness_inbox notifications', () => {
+    const store = createMemoryStore({
+        wellness_first_use: '2026-11-22',
+        wellness_inbox: JSON.stringify([
+            { id: 'inb_1', type: 'appt', title: 'موعد', body: '10:00', createdAt: 1700000000000, read: false, target: { view: 'appointments' } }
+        ])
+    });
+
+    const json = buildBackupJSON(store);
+    const parsed = parseBackupJSON(json);
+    assert.equal(parsed.ok, true);
+    assert.ok(parsed.data.wellness_inbox);
+    assert.equal(validateBackup({ wellness_inbox: 'not-an-array' }), null);
+
+    const target = createMemoryStore();
+    assert.equal(applyBackupSnapshot(parsed.data, target), true);
+    assert.equal(getInbox(target).length, 1);
+    assert.equal(getInbox(target)[0].id, 'inb_1');
+});
+

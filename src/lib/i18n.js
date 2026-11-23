@@ -381,7 +381,19 @@ const DICT = {
         exportJsonBtn: '📥 تصدير ملف JSON',
         importJsonBtn: '📤 استيراد ملف JSON',
         toastJsonExported: 'تم تصدير ملف النسخة الاحتياطية!',
-        toastBadJson: 'ملف JSON غير صالح أو تالف!'
+        toastBadJson: 'ملف JSON غير صالح أو تالف!',
+        inboxTitle: 'صندوق الإشعارات',
+        inboxBtnLabel: 'فتح صندوق الإشعارات',
+        inboxMarkAllRead: '✓ تحديد الكل كمقروء',
+        inboxClearAll: '🗑️ مسح الكل',
+        inboxClearConfirmTitle: 'مسح الإشعارات',
+        inboxClearConfirmText: 'هل تريد حذف جميع الإشعارات من الصندوق؟',
+        inboxEmpty: 'لا توجد إشعارات حالياً.',
+        inboxDeleteOne: 'حذف الإشعار',
+        inboxCapNote: 'يحتفظ الصندوق بآخر 50 إشعاراً ويُحذف الأقدم تلقائياً عند الامتلاء.',
+        inboxAllReadToast: 'تم تحديد كل الإشعارات كمقروءة.',
+        inboxClearedToast: 'تم مسح صندوق الإشعارات.',
+        inboxDueMedTitle: '💊 حان موعد دوائك'
     },
     fr: {
         appTitle: 'Wellness - Compagnon Médical',
@@ -761,7 +773,19 @@ const DICT = {
         exportJsonBtn: '📥 Exporter fichier JSON',
         importJsonBtn: '📤 Importer fichier JSON',
         toastJsonExported: 'Fichier JSON exporté !',
-        toastBadJson: 'Fichier JSON invalide ou corrompu !'
+        toastBadJson: 'Fichier JSON invalide ou corrompu !',
+        inboxTitle: 'Boîte de notifications',
+        inboxBtnLabel: 'Ouvrir les notifications',
+        inboxMarkAllRead: '✓ Tout marquer lu',
+        inboxClearAll: '🗑️ Tout effacer',
+        inboxClearConfirmTitle: 'Effacer les notifications',
+        inboxClearConfirmText: 'Supprimer toutes les notifications de la boîte ?',
+        inboxEmpty: 'Aucune notification pour le moment.',
+        inboxDeleteOne: 'Supprimer la notification',
+        inboxCapNote: 'Conserve jusqu’à 50 notifications ; la plus ancienne est remplacée automatiquement.',
+        inboxAllReadToast: 'Toutes les notifications marquées comme lues.',
+        inboxClearedToast: 'Boîte de notifications vidée.',
+        inboxDueMedTitle: '💊 Heure de votre médicament'
     },
     en: {
         appTitle: 'Wellness - Medication & Care Companion',
@@ -1141,7 +1165,19 @@ const DICT = {
         exportJsonBtn: '📥 Export JSON File',
         importJsonBtn: '📤 Import JSON File',
         toastJsonExported: 'JSON backup exported!',
-        toastBadJson: 'Invalid or corrupted JSON file!'
+        toastBadJson: 'Invalid or corrupted JSON file!',
+        inboxTitle: 'Notification Inbox',
+        inboxBtnLabel: 'Open notification inbox',
+        inboxMarkAllRead: '✓ Mark all read',
+        inboxClearAll: '🗑️ Clear all',
+        inboxClearConfirmTitle: 'Clear Notifications',
+        inboxClearConfirmText: 'Delete all notifications from the inbox?',
+        inboxEmpty: 'No notifications yet.',
+        inboxDeleteOne: 'Delete notification',
+        inboxCapNote: 'Keeps up to 50 notifications; the oldest is removed automatically when full.',
+        inboxAllReadToast: 'All notifications marked as read.',
+        inboxClearedToast: 'Notification inbox cleared.',
+        inboxDueMedTitle: '💊 Time for your medication'
     }
 };
 

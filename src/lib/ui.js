@@ -43,9 +43,19 @@ import {
 } from './modules.js';
 import { canShare, shareText } from './native.js';
 import {
+    addInboxItem,
+    clearInbox,
+    deleteInboxItem,
+    getInbox,
+    getUnreadInboxCount,
+    markAllInboxRead,
+    markInboxRead
+} from './inbox.js';
+import {
     checkDueWeb,
     disableNotifications,
     enableNotifications,
+    fetchDeliveredNotifications,
     getNotifyHealthStatus,
     notifyEnabled,
     notifyEnv,
@@ -56,7 +66,7 @@ import {
     syncReminders,
     testNotification
 } from './notifications.js';
-import { buildDoctorReport, buildPrintableReportHtml, pctOf } from './reports.js';
+import { buildDoctorReport, pctOf } from './reports.js';
 import {
     apptDateTime,
     computeStats,
@@ -336,6 +346,12 @@ export function applyTranslations() {
     const fab = document.getElementById('fab-add-med');
     if (fab) fab.setAttribute('aria-label', t('fabAddMed', {}, lang));
 
+    const inboxBtn = document.getElementById('inbox-btn');
+    if (inboxBtn) inboxBtn.setAttribute('aria-label', t('inboxBtnLabel', {}, lang));
+
+    const inboxModal = document.getElementById('inbox-modal');
+    if (inboxModal && !inboxModal.classList.contains('hidden')) renderInboxList();
+
     const bat = document.getElementById('sec-battery');
     if (bat) {
         const bData = BATTERY_CONTENT[lang] || BATTERY_CONTENT.ar;
@@ -378,6 +394,8 @@ function setAppLang(lang) {
 function injectStaticIcons() {
     const logo = document.getElementById('header-logo-icon');
     if (logo) logo.innerHTML = ICONS.pill;
+    const inboxIco = document.getElementById('inbox-btn-icon');
+    if (inboxIco) inboxIco.innerHTML = ICONS.bell;
     const fab = document.getElementById('fab-add-med');
     if (fab) fab.innerHTML = ICONS.plus;
     const navIcons = {
@@ -2248,33 +2266,288 @@ async function copyReport() {
     showToast(t(ok ? 'toastReportCopied' : 'toastManualCopy'), ok ? '📋' : '⚠️');
 }
 
-async function printReport() {
-    const box = document.getElementById('report-box');
-    if (!box.value) makeReport();
-    const html = buildPrintableReportHtml(box.value, getLang());
-    try {
-        const iframe = document.createElement('iframe');
-        iframe.setAttribute('aria-hidden', 'true');
-        iframe.style.position = 'fixed';
-        iframe.style.width = '0';
-        iframe.style.height = '0';
-        iframe.style.border = '0';
-        iframe.style.opacity = '0';
-        iframe.srcdoc = html;
-        document.body.appendChild(iframe);
-        const cleanup = () => { setTimeout(() => { try { iframe.remove(); } catch {} }, 600); };
-        iframe.onload = () => {
-            try {
-                iframe.contentWindow.focus();
-                iframe.contentWindow.print();
-                cleanup();
-            } catch {
-                cleanup();
-                shareReport();
-            }
+function inboxDedupeKey(item = {}) {
+    const extra = item.extra || {};
+    if (extra.type === 'med' && extra.dateKey && extra.medKey) {
+        return `due_${extra.dateKey}_${extra.medKey}`;
+    }
+    if (extra.type === 'appt' && extra.apptId) {
+        return `appt_${extra.dateKey || ''}_${extra.apptId}`;
+    }
+    if (extra.type === 'water' && extra.dateKey) {
+        return `water_${extra.dateKey}_${Math.floor((item.at || Date.now()) / 3600000)}`;
+    }
+    return `notif_${item.id || ''}_${String(item.title || '').trim()}_${String(item.body || '').trim()}`;
+}
+
+function inboxTargetFromExtra(extra = {}) {
+    if (extra.type === 'appt') return { view: 'appointments' };
+    if (extra.type === 'inventory') return { view: 'meds' };
+    if (extra.type === 'water') return { view: 'daily', dateKey: extra.dateKey || '' };
+    if (extra.dateKey || extra.medId || extra.medKey) {
+        return {
+            view: 'daily',
+            dateKey: extra.dateKey || '',
+            medId: extra.medId || (extra.medKey ? String(extra.medKey).split('__')[0] : ''),
+            medKey: extra.medKey || ''
         };
-    } catch {
-        shareReport();
+    }
+    return null;
+}
+
+function updateInboxBadge() {
+    const badge = document.getElementById('inbox-badge');
+    if (!badge) return;
+    const unread = getUnreadInboxCount();
+    if (unread > 0) {
+        badge.innerText = unread > 99 ? '99+' : String(unread);
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+    const modal = document.getElementById('inbox-modal');
+    if (modal && !modal.classList.contains('hidden')) renderInboxList();
+}
+
+function recordNotificationToInbox(item, opts = {}) {
+    if (!item) return null;
+    const extra = item.extra || {};
+    const title = String(item.title || '').trim();
+    const body = String(item.body || '').trim();
+    if (!title && !body) return null;
+
+    const dedupeKey = inboxDedupeKey(item);
+    const createdAt = typeof item.at === 'number' && Number.isFinite(item.at) ? item.at : Date.now();
+    const entry = addInboxItem({
+        dedupeKey,
+        type: extra.type || 'info',
+        title,
+        body,
+        createdAt,
+        target: inboxTargetFromExtra(extra)
+    });
+    if (!opts.silentBadge) updateInboxBadge();
+    return entry;
+}
+
+function getSyncedTodayKeys(todayKey) {
+    try {
+        const raw = JSON.parse(localStorage.getItem('wellness_inbox_synced') || 'null');
+        if (raw && raw.day === todayKey && Array.isArray(raw.keys)) return new Set(raw.keys);
+    } catch {}
+    return new Set();
+}
+
+function saveSyncedTodayKeys(todayKey, set) {
+    try {
+        localStorage.setItem('wellness_inbox_synced', JSON.stringify({ day: todayKey, keys: [...set].slice(-120) }));
+    } catch {}
+}
+
+async function syncStateToInbox() {
+    const delivered = await fetchDeliveredNotifications();
+    delivered.forEach(n => recordNotificationToInbox(n, { silentBadge: true }));
+
+    const now = new Date();
+    const lang = getLang();
+    const todayKey = getDateKey(now);
+    const tomorrowKey = getDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    const startDate = getStartDate(undefined, now);
+    const synced = getSyncedTodayKeys(todayKey);
+    let syncedChanged = false;
+
+    const pushIfNew = (payload) => {
+        if (synced.has(payload.dedupeKey)) return;
+        addInboxItem(payload);
+        synced.add(payload.dedupeKey);
+        syncedChanged = true;
+    };
+
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    if (todayKey >= startDate) {
+        const state = readJSON(`meds_${todayKey}`, {});
+        getMedsForDate(now, { startDate }).forEach(m => {
+            const medKey = m.key || m.id;
+            if (state[medKey]) return;
+            const meta = getDoseMeta(todayKey, medKey);
+            if (meta && meta.status === 'skipped') return;
+            if (!m.time) return;
+            const [h, mi] = m.time.split(':').map(Number);
+            if ((h * 60 + mi) > nowMins) return;
+            pushIfNew({
+                dedupeKey: `due_${todayKey}_${medKey}`,
+                type: 'med',
+                title: t('inboxDueMedTitle', {}, lang),
+                body: `${m.name} — ${m.dose} (${m.time})`,
+                target: { view: 'daily', dateKey: todayKey, medId: m.id, medKey }
+            });
+        });
+    }
+
+    getAppointments().forEach(a => {
+        const dt = apptDateTime(a);
+        const isToday = a.date === todayKey && dt >= now;
+        const isTomorrow = a.date === tomorrowKey;
+        if (!isToday && !isTomorrow) return;
+        pushIfNew({
+            dedupeKey: `appt_${a.date}_${a.id}`,
+            type: 'appt',
+            title: t(isToday ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang),
+            body: `${a.note || t('defaultApptName', {}, lang)} — ${a.time}`,
+            target: { view: 'appointments' }
+        });
+    });
+
+    readArr('customMeds').forEach(m => {
+        const inv = getInventoryStatus(m, now);
+        if (!inv.hasAlert) return;
+        const parts = [];
+        if (inv.isOut) parts.push(t('stockOutBadge', {}, lang));
+        else if (inv.isLow) parts.push(t('stockLowBadge', { n: inv.stock }, lang));
+        if (inv.isExpired) parts.push(t('expiredBadge', {}, lang));
+        else if (inv.isExpiringSoon) parts.push(t('expiringSoonBadge', { days: daysWord(inv.daysToExpiry, lang) }, lang));
+        pushIfNew({
+            dedupeKey: `inv_${todayKey}_${m.id}`,
+            type: 'inventory',
+            title: t('inventoryAlertTitle', {}, lang),
+            body: `${m.name}: ${parts.join(' • ')}`,
+            target: { view: 'meds' }
+        });
+    });
+
+    if (syncedChanged) saveSyncedTodayKeys(todayKey, synced);
+    updateInboxBadge();
+}
+
+function formatInboxTime(ts, lang) {
+    const d = new Date(ts || Date.now());
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const todayKey = getDateKey(new Date());
+    if (getDateKey(d) === todayKey) return `${t('todayLabel', {}, lang)} ${hh}:${mm}`;
+    return `${dd}/${mo} ${hh}:${mm}`;
+}
+
+function inboxTypeIcon(type) {
+    if (type === 'med') return '💊';
+    if (type === 'appt') return '🩺';
+    if (type === 'water') return '💧';
+    if (type === 'inventory') return '📦';
+    return '🔔';
+}
+
+function renderInboxList() {
+    const box = document.getElementById('inbox-list');
+    if (!box) return;
+    const lang = getLang();
+    const list = getInbox();
+    const unread = list.reduce((acc, x) => acc + (x.read ? 0 : 1), 0);
+
+    const markAllBtn = document.getElementById('inbox-mark-all-btn');
+    const clearAllBtn = document.getElementById('inbox-clear-all-btn');
+    if (markAllBtn) {
+        markAllBtn.disabled = unread === 0;
+        markAllBtn.classList.toggle('opacity-50', unread === 0);
+    }
+    if (clearAllBtn) {
+        clearAllBtn.disabled = list.length === 0;
+        clearAllBtn.classList.toggle('opacity-50', list.length === 0);
+    }
+
+    if (list.length === 0) {
+        box.innerHTML = `<div class="p-8 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-2xl" aria-hidden="true">🔕</div><div>${esc(t('inboxEmpty', {}, lang))}</div></div>`;
+        return;
+    }
+
+    box.innerHTML = list.map(item => {
+        const unreadCls = item.read
+            ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+            : 'bg-indigo-50/80 dark:bg-indigo-950/35 border-[var(--color-primary)]/50';
+        const dot = item.read
+            ? ''
+            : '<span class="w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] shrink-0" aria-hidden="true"></span>';
+        return `
+            <div class="p-3.5 rounded-2xl border ${unreadCls} flex items-start justify-between gap-2.5 transition">
+                <button type="button" data-action="inbox-open-item" data-id="${esc(item.id)}" class="flex-1 min-w-0 text-start space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            ${dot}
+                            <span aria-hidden="true">${inboxTypeIcon(item.type)}</span>
+                            <span class="text-xs font-black text-slate-800 dark:text-slate-100 truncate">${esc(item.title)}</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">${esc(formatInboxTime(item.createdAt, lang))}</span>
+                    </div>
+                    ${item.body ? `<p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(item.body)}</p>` : ''}
+                </button>
+                <button type="button" data-action="inbox-delete" data-id="${esc(item.id)}" aria-label="${esc(t('inboxDeleteOne', {}, lang))}" class="touch-target shrink-0 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                    ${ICONS.trash}
+                </button>
+            </div>`;
+    }).join('');
+}
+
+async function openInboxModal() {
+    await syncStateToInbox();
+    renderInboxList();
+    document.getElementById('inbox-modal')?.classList.remove('hidden');
+}
+
+function closeInboxModal() {
+    document.getElementById('inbox-modal')?.classList.add('hidden');
+}
+
+function openInboxEntry(id) {
+    const item = getInbox().find(x => x.id === id);
+    if (!item) return;
+    markInboxRead(id);
+    updateInboxBadge();
+    closeInboxModal();
+
+    const target = item.target;
+    if (!target || !target.view) return;
+    if (target.view === 'daily') {
+        if (target.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(target.dateKey)) {
+            const [yy, mm, dd] = target.dateKey.split('-').map(Number);
+            currentDate = new Date(yy, mm - 1, dd);
+        }
+        switchView('daily');
+        if (target.medId) openDetailModal(target.medId, target.medKey || null);
+        return;
+    }
+    switchView(target.view);
+}
+
+function deleteSingleInboxEntry(id) {
+    deleteInboxItem(id);
+    updateInboxBadge();
+    renderInboxList();
+}
+
+function markAllInboxEntriesRead() {
+    markAllInboxRead();
+    updateInboxBadge();
+    renderInboxList();
+    showToast(t('inboxAllReadToast'), '✓');
+}
+
+function clearAllInboxEntries() {
+    if (getInbox().length === 0) return;
+    showCustomConfirm(t('inboxClearConfirmTitle'), t('inboxClearConfirmText'), () => {
+        clearInbox();
+        updateInboxBadge();
+        renderInboxList();
+        showToast(t('inboxClearedToast'), '🗑️');
+    });
+}
+
+function markNotificationInboxRead(notif, extra = {}) {
+    const key = inboxDedupeKey({ id: notif && notif.id, title: notif && notif.title, body: notif && notif.body, extra });
+    const match = getInbox().find(x => x.dedupeKey === key);
+    if (match && !match.read) {
+        markInboxRead(match.id);
+        updateInboxBadge();
     }
 }
 
@@ -2589,15 +2862,17 @@ export function handleAppResume() {
     updateMissedBadge();
     updateInventoryAlert();
     renderUpcoming();
+    syncStateToInbox();
     if (backgroundAt && Date.now() - backgroundAt > 60000) {
         showPinLockIfNeeded();
     }
     backgroundAt = 0;
 }
 
-function handleNotificationAction(actionId, extra = {}) {
+function handleNotificationAction(actionId, extra = {}, notif = {}) {
     const dateKey = extra.dateKey;
     const medKey = extra.medKey;
+    markNotificationInboxRead(notif, extra);
     if (actionId === 'snooze10') {
         scheduleSnoozeReminder(extra, 10, showToast);
         return;
@@ -2615,6 +2890,14 @@ function handleNotificationAction(actionId, extra = {}) {
         applyDoseTaken(dateKey, { id: extra.medId || medKey.split('__')[0], key: medKey }, true);
         renderDailyView();
         showToast(t('confirmDoseYes'), '✅');
+        return;
+    }
+    if (extra.type === 'appt') {
+        switchView('appointments');
+        return;
+    }
+    if (extra.type === 'inventory') {
+        switchView('meds');
         return;
     }
     if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
@@ -2731,6 +3014,7 @@ function maintTick() {
         updateMissedBadge();
         updateBackupReminder();
         checkNotifyHealth();
+        syncStateToInbox();
     }
     setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
 }
@@ -2739,6 +3023,11 @@ function closeTopModal() {
     const confirmModal = document.getElementById('custom-confirm-modal');
     if (confirmModal && !confirmModal.classList.contains('hidden')) {
         cancelCustomConfirm();
+        return true;
+    }
+    const inboxModal = document.getElementById('inbox-modal');
+    if (inboxModal && !inboxModal.classList.contains('hidden')) {
+        closeInboxModal();
         return true;
     }
     const detailModal = document.getElementById('detail-modal');
@@ -2828,7 +3117,12 @@ export function bindEvents() {
             case 'toggle-report-edit': toggleReportEdit(); break;
             case 'share-report': shareReport(); break;
             case 'copy-report': copyReport(); break;
-            case 'print-report': printReport(); break;
+            case 'open-inbox': openInboxModal(); break;
+            case 'close-inbox': closeInboxModal(); break;
+            case 'inbox-open-item': openInboxEntry(el.dataset.id); break;
+            case 'inbox-delete': deleteSingleInboxEntry(el.dataset.id); break;
+            case 'inbox-mark-all': markAllInboxEntriesRead(); break;
+            case 'inbox-clear-all': clearAllInboxEntries(); break;
             case 'set-motion': setMotion(el.dataset.mode); break;
             case 'hijri-offset': changeHijriOffset(parseInt(el.dataset.delta, 10)); break;
             case 'gen-backup': generateBackupCode(); break;
@@ -2914,9 +3208,9 @@ export function initApp() {
     applyHighContrast();
     bindEvents();
     setupSwipeCards();
-    registerNotificationActions(handleNotificationAction);
+    registerNotificationActions(handleNotificationAction, undefined, recordNotificationToInbox);
     syncReminders(showToast);
-    setInterval(() => checkDueWeb(showToast), 20000);
+    setInterval(() => checkDueWeb(showToast, recordNotificationToInbox), 20000);
     startRotators();
     updateNav('daily');
     checkNotifyHealth();
@@ -2925,6 +3219,7 @@ export function initApp() {
     setupImportGuard();
     updateThemeButtons();
     renderDailyView();
+    syncStateToInbox();
     showPinLockIfNeeded();
     bumpActivity();
     setTimeout(maintTick, 60000);

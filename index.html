@@ -16,7 +16,7 @@
 </div>
 
 <!-- Custom Confirm Modal -->
-<div id="custom-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="custom-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" class="fixed inset-0 z-[65] hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 text-center">
         <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-lg font-bold" aria-hidden="true">⚠️</div>
         <h3 id="confirm-title" class="font-black text-base text-slate-800 dark:text-slate-100" data-i18n="confirmDefaultTitle">تأكيد الإجراء</h3>
@@ -30,12 +30,19 @@
 
 <!-- Header Section -->
 <header class="sticky top-2 z-40 px-3">
-    <div class="relative max-w-md mx-auto rounded-full overflow-hidden bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md px-5 py-2.5 flex items-center justify-center gap-3">
-        <div class="logo-pulse w-10 h-10 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
-        <div class="text-center">
-            <h1 class="brand-title text-base font-black leading-none">WELLNESS</h1>
-            <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
+    <div class="relative max-w-md mx-auto rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md px-3.5 py-2 flex items-center justify-between gap-2">
+        <div class="w-12 h-12 shrink-0" aria-hidden="true"></div>
+        <div class="flex items-center justify-center gap-3 min-w-0">
+            <div class="logo-pulse w-10 h-10 shrink-0 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
+            <div class="text-center min-w-0">
+                <h1 class="brand-title text-base font-black leading-none">WELLNESS</h1>
+                <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5 truncate" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
+            </div>
         </div>
+        <button id="inbox-btn" type="button" data-action="open-inbox" aria-label="فتح صندوق الإشعارات" class="relative shrink-0 touch-target w-12 h-12 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            <span id="inbox-btn-icon" aria-hidden="true"></span>
+            <span id="inbox-badge" class="hidden absolute top-1 end-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-black flex items-center justify-center leading-none shadow-sm">0</span>
+        </button>
     </div>
 </header>
 
@@ -262,7 +269,6 @@
                     <button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button>
                     <button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button>
                 </div>
-                <button type="button" data-action="print-report" class="w-full btn-secondary" data-i18n="printReportBtn">🖨️ حفظ / طباعة PDF</button>
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
@@ -285,7 +291,7 @@
             <button type="button" data-action="toggle-section" data-section="backup" aria-expanded="false" aria-controls="sec-backup" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secBackup">💾 النسخ الاحتياطي والاسترجاع الآمن</span><span id="chev-backup" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-backup" class="hidden px-4 pb-4 space-y-3"><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="backupDesc">انسخ الكود وأرسله عبر واتساب أو احفظه، ثم الصقه في خانة الاسترجاع لاستعادة بياناتك.</p>
             <button type="button" data-action="gen-backup" class="w-full btn-primary" data-i18n="genBackupBtn">توليد ونسخ كود البيانات</button>
-            <textarea id="export-code-box" rows="3" data-i18n-placeholder="exportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
+            <textarea id="export-code-box" rows="3" readonly inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="exportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
             <p id="backup-info" class="text-xs text-slate-600 dark:text-slate-300"></p>
             <button type="button" data-action="copy-backup" class="w-full btn-secondary" data-i18n="copyCodeBtn">نسخ الكود إلى الحافظة</button>
             <button type="button" id="share-btn" data-action="share-backup" class="hidden w-full btn-secondary" data-i18n="shareCodeBtn">مشاركة الكود (واتساب وغيره)</button>
@@ -560,6 +566,25 @@
         <input type="password" inputmode="numeric" maxlength="6" autocomplete="off" id="pin-unlock-input" data-i18n-placeholder="pinInputPlaceholder" placeholder="أدخل الرمز" class="w-full min-h-[48px] p-3 text-center text-base font-black tracking-widest border border-slate-300 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-800">
         <p id="pin-unlock-err" class="hidden text-xs font-bold text-rose-600 dark:text-rose-400" data-i18n="pinWrong">رمز PIN غير صحيح!</p>
         <button type="button" data-action="unlock-pin" class="w-full btn-primary" data-i18n="pinUnlockBtn">فتح التطبيق</button>
+    </div>
+</div>
+
+<!-- Modal: Notification Inbox -->
+<div id="inbox-modal" role="dialog" aria-modal="true" aria-labelledby="inbox-modal-title" class="fixed inset-0 bg-black/60 z-[55] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[85vh] flex flex-col">
+        <div class="flex justify-between items-center gap-2">
+            <h3 id="inbox-modal-title" class="font-black text-slate-800 dark:text-slate-100 text-base flex items-center gap-2">
+                <span aria-hidden="true">🔔</span>
+                <span data-i18n="inboxTitle">صندوق الإشعارات</span>
+            </h3>
+            <button type="button" data-action="close-inbox" aria-label="إغلاق" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
+        </div>
+        <div class="flex gap-2">
+            <button type="button" id="inbox-mark-all-btn" data-action="inbox-mark-all" class="flex-1 btn-secondary" data-i18n="inboxMarkAllRead">✓ تحديد الكل كمقروء</button>
+            <button type="button" id="inbox-clear-all-btn" data-action="inbox-clear-all" class="btn-danger" data-i18n="inboxClearAll">🗑️ مسح الكل</button>
+        </div>
+        <div id="inbox-list" class="flex-1 overflow-y-auto space-y-2.5 pe-0.5"></div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed" data-i18n="inboxCapNote">يحتفظ الصندوق بآخر 50 إشعاراً ويُحذف الأقدم تلقائياً عند الامتلاء.</p>
     </div>
 </div>
 

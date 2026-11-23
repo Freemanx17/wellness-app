@@ -51,4 +51,4 @@ export const FOOTER_TIPS = [
     '🌙 نم مبكراً لتتعافى أسرع'
 ];
 
-export const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify|wellness_rem2|wellness_motion|wellness_lang|wellness_high_contrast|wellness_modules|wellness_water_cfg|wellness_water_logs|wellness_health_metrics|wellness_dose_logs)$/;
+export const KEY_RE = /^(meds_\d{4}-\d{2}-\d{2}|customMeds|wellness_structured_notes|wellness_appointments|darkMode|wellness_hijri_offset|wellness_last_backup|wellness_first_use|wellness_user_name|wellness_font_scale|wellness_notify|wellness_rem2|wellness_motion|wellness_lang|wellness_high_contrast|wellness_modules|wellness_water_cfg|wellness_water_logs|wellness_health_metrics|wellness_dose_logs|wellness_inbox)$/;

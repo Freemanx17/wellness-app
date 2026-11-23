@@ -7,6 +7,7 @@ import { getDateKey, getStartDate, getStore, readJSON, safeSet } from './storage
 let syncTimer = null;
 const firedWeb = new Set();
 let actionHandlerRef = null;
+let receiveHandlerRef = null;
 let actionsListenerAttached = false;
 
 const NOTIFY_TEXT = {
@@ -161,7 +162,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
             const [h, mi] = m.time.split(':').map(Number);
             const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
             const body = `${m.name} — ${m.dose}` + (m.confirm ? L.sensitiveSuffix : '');
-            const extra = { medKey, dateKey, medId: m.id, medName: m.name, medDose: m.dose, confirm: !!m.confirm };
+            const extra = { type: 'med', medKey, dateKey, medId: m.id, medName: m.name, medDose: m.dose, confirm: !!m.confirm };
             if (at > now) {
                 meds.push({ at: at.getTime(), title: L.medDue, body, actionTypeId: 'MED_DOSE', extra });
             }
@@ -175,6 +176,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
     getAppointments(store).forEach(a => {
         const dt = apptDateTime(a);
         const body = `${a.note || L.defaultAppt} — ${a.time}`;
+        const extra = { type: 'appt', apptId: a.id, dateKey: a.date };
         [
             [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1, 18, 0), L.apptTomorrow],
             [new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 8, 0), L.apptToday],
@@ -182,7 +184,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
             [new Date(dt.getTime() - 900000), L.appt15]
         ].forEach(([t, title]) => {
             if (t > now && t <= dt && t.getTime() < horizon) {
-                appts.push({ at: t.getTime(), title, body });
+                appts.push({ at: t.getTime(), title, body, extra });
             }
         });
     });
@@ -199,13 +201,15 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
             if (endMin >= startMin) {
                 for (let i = 0; i < 3; i++) {
                     const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+                    const dk = getDateKey(day);
                     for (let mins = startMin; mins <= endMin; mins += stepMin) {
                         const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
                         if (at > now) {
                             water.push({
                                 at: at.getTime(),
                                 title: L.waterTitle,
-                                body: L.waterBody.replace('{ml}', String(wCfg.cupMl))
+                                body: L.waterBody.replace('{ml}', String(wCfg.cupMl)),
+                                extra: { type: 'water', dateKey: dk }
                             });
                         }
                     }
@@ -273,8 +277,9 @@ export async function doSync(onToast) {
     }
 }
 
-export async function registerNotificationActions(onAction, customStore) {
+export async function registerNotificationActions(onAction, customStore, onReceive) {
     actionHandlerRef = onAction;
+    if (typeof onReceive === 'function') receiveHandlerRef = onReceive;
     if (notifyEnv() !== 'capacitor') return;
     const LN = window.Capacitor.Plugins.LocalNotifications;
     const L = nt(customStore);
@@ -293,13 +298,33 @@ export async function registerNotificationActions(onAction, customStore) {
         if (!actionsListenerAttached && typeof LN.addListener === 'function') {
             actionsListenerAttached = true;
             LN.addListener('localNotificationActionPerformed', (ev) => {
-                if (typeof actionHandlerRef !== 'function') return;
-                const actionId = ev && ev.actionId ? ev.actionId : 'tap';
-                const extra = (ev && ev.notification && ev.notification.extra) || {};
-                actionHandlerRef(actionId, extra);
+                const notif = (ev && ev.notification) || {};
+                const extra = notif.extra || {};
+                if (typeof receiveHandlerRef === 'function') receiveHandlerRef(notif);
+                if (typeof actionHandlerRef === 'function') {
+                    const actionId = ev && ev.actionId ? ev.actionId : 'tap';
+                    actionHandlerRef(actionId, extra, notif);
+                }
+            });
+            LN.addListener('localNotificationReceived', (notif) => {
+                if (typeof receiveHandlerRef === 'function' && notif) {
+                    receiveHandlerRef(notif);
+                }
             });
         }
     } catch {}
+}
+
+export async function fetchDeliveredNotifications() {
+    if (notifyEnv() !== 'capacitor') return [];
+    const LN = window.Capacitor.Plugins.LocalNotifications;
+    if (!LN || typeof LN.getDeliveredNotifications !== 'function') return [];
+    try {
+        const res = await LN.getDeliveredNotifications();
+        return Array.isArray(res && res.notifications) ? res.notifications : [];
+    } catch {
+        return [];
+    }
 }
 
 export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast) {
@@ -328,7 +353,7 @@ export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast) 
     } catch {}
 }
 
-export function checkDueWeb(onToast) {
+export function checkDueWeb(onToast, onFire) {
     const env = notifyEnv();
     if (typeof document === 'undefined' || document.hidden || (env !== 'web' && env !== 'none') || !notifyEnabled()) return;
     const now = Date.now();
@@ -341,6 +366,7 @@ export function checkDueWeb(onToast) {
                 new Notification(r.title, { body: r.body });
             }
         } catch {}
+        if (typeof onFire === 'function') onFire(r);
         if (typeof onToast === 'function') onToast(r.title + ' — ' + r.body, '🔔');
     });
 }

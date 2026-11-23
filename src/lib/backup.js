@@ -85,6 +85,8 @@ export function validateBackup(raw) {
                     )
                 );
                 if (!ok) return null;
+            } else if (k === 'wellness_inbox') {
+                if (!Array.isArray(parsed) || !parsed.every(n => n && typeof n.id === 'string')) return null;
             } else {
                 if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
             }
