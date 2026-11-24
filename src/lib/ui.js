@@ -165,6 +165,11 @@ export function applyTranslations() {
         if (key) el.placeholder = t(key, {}, lang);
     });
 
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+        const key = el.dataset.i18nAria;
+        if (key) el.setAttribute('aria-label', t(key, {}, lang));
+    });
+
     const weekdaysEl = document.getElementById('calendar-weekdays');
     if (weekdaysEl && Array.isArray(dict.daysShort)) {
         weekdaysEl.innerHTML = dict.daysShort.map(d => `<div>${esc(d)}</div>`).join('');

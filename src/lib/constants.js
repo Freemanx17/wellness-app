@@ -24,7 +24,7 @@ export const CHIP_LABELS = { 6: 'سبت', 0: 'أحد', 1: 'إثنين', 2: 'ثل
 
 export const FONT_SCALES = { 1: 1, 2: 1.15, 3: 1.3 };
 
-export const SECTIONS = ['modules', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name'];
+export const SECTIONS = ['modules', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'];
 
 export const TAB_GROUPS = { monthly: 'cal', weekly: 'cal', appointments: 'care', notes: 'care', metrics: 'care' };
 export const TABS = {

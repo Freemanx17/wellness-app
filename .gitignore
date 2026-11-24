@@ -8,4 +8,5 @@ node_modules/
 android/
 www/
 public/assets/aistudio/
+.aistudio/
 .DS_Store
