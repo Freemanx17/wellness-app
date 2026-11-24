@@ -25,6 +25,16 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Validate release signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.WELLNESS_KEYSTORE_BASE64 }}
@@ -174,9 +184,39 @@ jobs:
           WELLNESS_ALIAS: ${{ secrets.WELLNESS_KEY_ALIAS || 'wellness' }}
           WELLNESS_KEY_PASS: ${{ secrets.WELLNESS_KEY_PASSWORD || secrets.WELLNESS_KEYSTORE_PASSWORD }}
         run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          def addMirror = { repos ->
+              if (repos == null) return
+              def hasMirror = repos.any {
+                  it instanceof MavenArtifactRepository &&
+                  it.url?.toString()?.contains('maven-central.storage-download.googleapis.com')
+              }
+              if (!hasMirror) {
+                  def mirror = repos.maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
+                  repos.remove(mirror)
+                  repos.add(0, mirror)
+              }
+          }
+          gradle.settingsEvaluated { settings ->
+              try { addMirror(settings.pluginManagement.repositories) } catch (Throwable ignored) {}
+              try { addMirror(settings.dependencyResolutionManagement.repositories) } catch (Throwable ignored) {}
+          }
+          allprojects {
+              try { addMirror(buildscript.repositories) } catch (Throwable ignored) {}
+              try { addMirror(repositories) } catch (Throwable ignored) {}
+          }
+          EOF
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          for attempt in 1 2; do
+            if ./gradlew assembleRelease --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            echo "Gradle build attempt $attempt failed; retrying in 15s..."
+            sleep 15
+          done
+          exit 1
 
       - name: Verify Release APK signature
         run: |
