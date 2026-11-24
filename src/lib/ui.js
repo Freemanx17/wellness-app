@@ -1,6 +1,6 @@
 import { TAB_GROUPS } from './constants.js';
 import { applyDoseTaken } from './dose.js';
-import { getDict, getLang, t } from './i18n.js';
+import { applyDocumentDirection, getDict, getLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
 import { isModuleEnabled } from './modules.js';
 import { canShare } from './native.js';

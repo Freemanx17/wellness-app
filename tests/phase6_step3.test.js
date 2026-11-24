@@ -142,3 +142,224 @@ test('split src/views modules and slim src/lib/ui.js load cleanly in ESM', async
     assert.equal(typeof mods[7].renderDailyView, 'function');
     assert.equal(typeof mods[7].handleHardwareBack, 'function');
 });
+
+test('full app boot via src/main.js DOMContentLoaded executes initApp and all views/modals without ReferenceError', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+
+    const prevGlobals = {
+        localStorage: globalThis.localStorage,
+        document: globalThis.document,
+        window: globalThis.window,
+        matchMedia: globalThis.matchMedia,
+        setInterval: globalThis.setInterval,
+        setTimeout: globalThis.setTimeout
+    };
+
+    const timers = [];
+    const origSetInterval = globalThis.setInterval;
+    const origSetTimeout = globalThis.setTimeout;
+    globalThis.setInterval = (...args) => {
+        const id = origSetInterval(...args);
+        timers.push(['i', id]);
+        return id;
+    };
+    globalThis.setTimeout = (fn, ms, ...args) => {
+        if (ms > 1000) return 0;
+        const id = origSetTimeout(fn, ms, ...args);
+        timers.push(['t', id]);
+        return id;
+    };
+
+    const store = new Map();
+    globalThis.localStorage = {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => store.set(k, String(v)),
+        removeItem: (k) => store.delete(k),
+        clear: () => store.clear(),
+        key: (i) => [...store.keys()][i] ?? null,
+        get length() { return store.size; }
+    };
+
+    function makeClassList(initial = '') {
+        const set = new Set(initial.split(/\s+/).filter(Boolean));
+        return {
+            add: (...c) => c.forEach((x) => x && set.add(x)),
+            remove: (...c) => c.forEach((x) => set.delete(x)),
+            toggle: (x, force) => (force === undefined
+                ? (set.has(x) ? (set.delete(x), false) : (set.add(x), true))
+                : (force ? (set.add(x), true) : (set.delete(x), false))),
+            contains: (x) => set.has(x),
+            toString: () => [...set].join(' ')
+        };
+    }
+
+    function makeEl(id = '', tag = 'DIV', initialClasses = '') {
+        let classStr = initialClasses;
+        const attrs = new Map();
+        const listeners = new Map();
+        return {
+            id,
+            tagName: tag.toUpperCase(),
+            innerHTML: '',
+            innerText: '',
+            textContent: '',
+            value: '',
+            checked: false,
+            disabled: false,
+            placeholder: '',
+            options: [{ value: '', textContent: '' }],
+            dataset: {},
+            style: { setProperty() {}, right: '', insetInlineStart: '', opacity: '1', width: '', transform: '' },
+            classList: makeClassList(initialClasses),
+            get className() { return classStr; },
+            set className(v) { classStr = String(v); },
+            setAttribute(k, v) { attrs.set(k, String(v)); },
+            getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+            removeAttribute(k) { attrs.delete(k); },
+            hasAttribute(k) { return attrs.has(k); },
+            addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+            dispatchEvent(ev) { (listeners.get(ev.type) || []).forEach((fn) => fn(ev)); },
+            querySelector() { return makeEl('', 'DIV'); },
+            querySelectorAll() { return []; },
+            closest() { return null; },
+            matches() { return false; },
+            appendChild(c) { return c; },
+            focus() {},
+            select() {},
+            click() {},
+            get offsetWidth() { return 100; }
+        };
+    }
+
+    const byId = new Map();
+    for (const m of html.matchAll(/<([a-zA-Z0-9]+)[^>]*\bid="([^"]+)"([^>]*)>/g)) {
+        const [, tag, id] = m;
+        const cls = (m[0].match(/\bclass="([^"]*)"/) || [])[1] || '';
+        byId.set(id, makeEl(id, tag, cls));
+    }
+
+    const docListeners = new Map();
+    const winListeners = new Map();
+    globalThis.document = {
+        documentElement: makeEl('html', 'HTML'),
+        body: makeEl('body', 'BODY'),
+        hidden: false,
+        getElementById: (id) => byId.get(id) || null,
+        querySelector: () => makeEl(),
+        querySelectorAll: () => [],
+        createElement: (tag) => makeEl('', tag),
+        addEventListener: (ev, fn) => { if (!docListeners.has(ev)) docListeners.set(ev, []); docListeners.get(ev).push(fn); }
+    };
+    globalThis.window = {
+        addEventListener: (ev, fn) => { if (!winListeners.has(ev)) winListeners.set(ev, []); winListeners.get(ev).push(fn); },
+        scrollTo() {},
+        Capacitor: undefined,
+        localStorage: globalThis.localStorage
+    };
+    globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+
+    try {
+        await import('../src/main.js');
+        for (const fn of (winListeners.get('DOMContentLoaded') || [])) {
+            await fn();
+        }
+
+        const ui = await import('../src/lib/ui.js');
+        const settings = await import('../src/views/settings.js');
+        const modals = await import('../src/views/modals.js');
+        const daily = await import('../src/views/daily.js');
+        const meds = await import('../src/views/meds.js');
+        const calendar = await import('../src/views/calendar.js');
+        const care = await import('../src/views/care.js');
+        const { SECTIONS } = await import('../src/lib/constants.js');
+        const { MODULE_KEYS } = await import('../src/lib/modules.js');
+
+        assert.ok(byId.get('header-logo-icon').innerHTML.includes('<svg'));
+        assert.ok(byId.get('fab-add-med').innerHTML.includes('<svg'));
+
+        for (const m of MODULE_KEYS) settings.toggleModule(m, true);
+
+        modals.openAddModal();
+        byId.get('custom-name').value = 'باراسيتامول';
+        byId.get('custom-dose').value = '500mg';
+        byId.get('custom-type').value = 'pill';
+        byId.get('custom-meal').value = 'any';
+        byId.get('custom-duration').value = '0';
+        byId.get('custom-stock').value = '10';
+        byId.get('custom-low-stock').value = '3';
+        modals.saveCustomMed();
+        const savedMeds = JSON.parse(globalThis.localStorage.getItem('customMeds'));
+        assert.equal(savedMeds.length, 1);
+
+        const medId = savedMeds[0].id;
+        const medKey = `${medId}__2`;
+        daily.toggleMed(medKey);
+        modals.openDetailModal(medId, medKey);
+        modals.openEditMed(medId);
+        modals.closeTopModal();
+
+        byId.get('note-date-input').value = '2026-11-23';
+        byId.get('note-text-input').value = 'اختبار ملاحظة';
+        care.saveStructuredNote();
+        byId.get('appt-date-input').value = '2026-12-01';
+        byId.get('appt-time-input').value = '10:00';
+        byId.get('appt-note-input').value = 'اختبار موعد';
+        care.saveAppointment();
+        byId.get('metric-type-input').value = 'bp';
+        byId.get('metric-value-input').value = '120/80';
+        care.saveMetric();
+
+        for (const v of ['daily', 'meds', 'monthly', 'weekly', 'appointments', 'notes', 'metrics', 'settings']) {
+            ui.switchView(v);
+        }
+        for (const s of SECTIONS) settings.toggleSection(s, true);
+        for (const l of ['fr', 'en', 'ar']) settings.setAppLang(l);
+        meds.setMedsFilter('alerts');
+        calendar.changeMonth(1);
+        calendar.changeMonth(-1);
+
+        settings.generateBackupCode();
+        const code = byId.get('export-code-box').value;
+        assert.ok(code.length > 10 && decodeBackupCode(code).ok);
+        byId.get('import-code-box').value = code;
+        settings.restoreFromCode();
+        settings.makeReport();
+        assert.ok(byId.get('report-box').value.length > 0);
+
+        modals.openInboxModal();
+        modals.openEmergencyCard();
+        modals.openSetup();
+        modals.renderSetup(1);
+        modals.renderSetup(2);
+        modals.closeTopModal();
+
+        const clickHandlers = docListeners.get('click') || [];
+        const fireClick = (dataset) => {
+            const fakeEl = { dataset, closest: () => fakeEl };
+            clickHandlers.forEach((fn) => fn({ target: fakeEl }));
+        };
+        fireClick({ action: 'switch-view', view: 'daily' });
+        fireClick({ action: 'change-day', delta: '-1' });
+        fireClick({ action: 'go-today' });
+        fireClick({ action: 'open-add-modal' });
+        fireClick({ action: 'close-add-modal' });
+
+        ui.handleAppPause();
+        ui.handleAppResume();
+        ui.handleHardwareBack();
+    } finally {
+        for (const [kind, id] of timers) {
+            if (kind === 'i') clearInterval(id);
+            else clearTimeout(id);
+        }
+        await new Promise((r) => origSetTimeout(r, 30));
+        globalThis.localStorage = prevGlobals.localStorage;
+        globalThis.document = prevGlobals.document;
+        globalThis.window = prevGlobals.window;
+        globalThis.matchMedia = prevGlobals.matchMedia;
+        globalThis.setInterval = prevGlobals.setInterval;
+        globalThis.setTimeout = prevGlobals.setTimeout;
+    }
+});

@@ -739,7 +739,10 @@ export function renderDailyView() {
     if (isModuleEnabled('streak') && streak >= 1) {
         chip.innerText = t('streakLine', { days: daysWord(streak, lang) }, lang);
         chip.classList.remove('hidden');
+        chip.classList.add('inline-block');
     } else {
+        chip.innerText = '';
+        chip.classList.remove('inline-block');
         chip.classList.add('hidden');
     }
     const isTodayView = dateKey === getDateKey(new Date());
