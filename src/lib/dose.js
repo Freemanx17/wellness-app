@@ -1,4 +1,4 @@
-import { daysBetween, getDateKey, readArr, readJSON, safeSet } from './storage.js';
+import { daysBetween, getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from './storage.js';
 
 export const MEAL_MODES = ['any', 'before', 'after', 'with'];
 export const SKIP_REASONS = ['forgot', 'side_effects', 'out_of_stock', 'doctor_advice', 'other'];
@@ -47,7 +47,7 @@ export function applyDoseTaken(dateKey, medObj, taken, { takenAt, now = new Date
     const logs = getDoseLogs(store);
     const dayLogs = logs[dateKey] && typeof logs[dateKey] === 'object' ? { ...logs[dateKey] } : {};
     if (nextTaken) {
-        const hhmm = typeof takenAt === 'string' && /^\d{2}:\d{2}$/.test(takenAt) ? takenAt : currentHHMM(now);
+        const hhmm = isValidHHMM(takenAt) ? takenAt : currentHHMM(now);
         dayLogs[medKey] = { status: 'taken', takenAt: hhmm };
         logs[dateKey] = dayLogs;
     } else {
@@ -64,7 +64,7 @@ export function applyDoseTaken(dateKey, medObj, taken, { takenAt, now = new Date
 }
 
 export function updateDoseTakenTime(dateKey, medKey, takenAt, customStore) {
-    if (!/^\d{2}:\d{2}$/.test(String(takenAt || ''))) return false;
+    if (!isValidHHMM(takenAt)) return false;
     const logs = getDoseLogs(customStore);
     const dayLogs = logs[dateKey] && typeof logs[dateKey] === 'object' ? { ...logs[dateKey] } : {};
     dayLogs[medKey] = { ...(dayLogs[medKey] || {}), status: 'taken', takenAt };
@@ -101,7 +101,7 @@ export function getInventoryStatus(med, now = new Date()) {
     const isLow = hasStock && med.stock > 0 && med.stock <= threshold;
 
     let daysToExpiry = null;
-    if (typeof med.expiryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(med.expiryDate)) {
+    if (isValidYMD(med.expiryDate)) {
         const [y, m, d] = med.expiryDate.split('-').map(Number);
         const expDate = new Date(y, m - 1, d);
         daysToExpiry = daysBetween(getDateKey(now), expDate);

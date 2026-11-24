@@ -12,6 +12,14 @@ export function isIndexedDBAvailable() {
 function openDB() {
     if (!isIndexedDBAvailable()) return Promise.resolve(null);
     return new Promise((resolve) => {
+        let settled = false;
+        const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(val);
+        };
+        const timer = setTimeout(() => finish(null), 3000);
         try {
             const req = indexedDB.open(DB_NAME, DB_VERSION);
             req.onupgradeneeded = () => {
@@ -20,10 +28,17 @@ function openDB() {
                     db.createObjectStore(STORE_NAME);
                 }
             };
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => resolve(null);
+            req.onsuccess = () => {
+                if (settled) {
+                    try { req.result.close(); } catch {}
+                    return;
+                }
+                finish(req.result);
+            };
+            req.onerror = () => finish(null);
+            req.onblocked = () => finish(null);
         } catch {
-            resolve(null);
+            finish(null);
         }
     });
 }
@@ -109,7 +124,7 @@ export async function idbSyncSnapshot(data) {
 
 const MIRROR_EXTRA_KEYS = new Set(['wellness_setup_done', 'wellness_pin_hash', 'wellness_pin_lockout']);
 
-function isMirrorKey(k) {
+export function isMirrorKey(k) {
     return typeof k === 'string' && (KEY_RE.test(k) || MIRROR_EXTRA_KEYS.has(k));
 }
 

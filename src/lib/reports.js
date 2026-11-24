@@ -2,7 +2,7 @@ import { getDoseLogs } from './dose.js';
 import { getHealthMetrics, isModuleEnabled } from './modules.js';
 import { getMedProfile, hasMedProfileData } from './profile.js';
 import { apptDateTime, computeStats, getAppointments } from './schedule.js';
-import { esc, fmtKey, getDateKey, getStartDate, getUserName, readArr } from './storage.js';
+import { esc, fmtKey, getDateKey, getStartDate, getUserName, readArr, resolveMedIdFromKey } from './storage.js';
 
 export const pctOf = (d, t) => (t ? Math.round((d / t) * 100) : 0);
 
@@ -156,7 +156,7 @@ export function buildDoctorReport({ days = 30, now = new Date(), store, startDat
             if (!dayMap || typeof dayMap !== 'object') return;
             Object.entries(dayMap).forEach(([mk, meta]) => {
                 if (!meta || meta.status !== 'skipped') return;
-                const medId = mk.split('__')[0];
+                const medId = resolveMedIdFromKey(mk, medsList);
                 const medObj = medsList.find(x => x.id === medId);
                 const medName = (medObj && medObj.name) || medId;
                 const reasonLabel = (L.skipReasons && L.skipReasons[meta.reason]) || meta.reason || '';

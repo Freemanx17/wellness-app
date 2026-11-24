@@ -13,7 +13,7 @@ import {
     syncReminders,
     testNotification
 } from './notifications.js';
-import { esc, isFutureDate } from './storage.js';
+import { esc, isFutureDate, isValidYMD, readArr, resolveMedIdFromKey, safeGet } from './storage.js';
 import { clearBackupBoxes, registerShellHandlers, showToast, uiState } from '../views/shared.js';
 import {
     adjustWater,
@@ -112,6 +112,7 @@ import {
     closeSetup,
     closeTopModal,
     deleteSingleInboxEntry,
+    isPinLockVisible,
     markAllInboxEntriesRead,
     markNotificationInboxRead,
     openAddModal,
@@ -343,7 +344,7 @@ function handleNotificationAction(actionId, extra = {}, notif = {}) {
             toggleMed(medKey);
             return;
         }
-        applyDoseTaken(dateKey, { id: extra.medId || medKey.split('__')[0], key: medKey }, true);
+        applyDoseTaken(dateKey, { id: extra.medId || resolveMedIdFromKey(medKey, readArr('customMeds')), key: medKey }, true);
         renderDailyView();
         showToast(t('confirmDoseYes'), '✅');
         return;
@@ -356,7 +357,7 @@ function handleNotificationAction(actionId, extra = {}, notif = {}) {
         switchView('meds');
         return;
     }
-    if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+    if (isValidYMD(dateKey)) {
         const [yy, mm, dd] = dateKey.split('-').map(Number);
         uiState.currentDate = new Date(yy, mm - 1, dd);
         switchView('daily');
@@ -365,6 +366,7 @@ function handleNotificationAction(actionId, extra = {}, notif = {}) {
 }
 
 function startRotators() {
+    if (uiState.rotatorTimer) clearInterval(uiState.rotatorTimer);
     const sub = document.getElementById('header-sub');
     let i = 0;
     const swap = (el, text) => {
@@ -372,7 +374,7 @@ function startRotators() {
         el.style.opacity = '0';
         setTimeout(() => { el.innerText = text; el.style.opacity = '1'; }, 400);
     };
-    setInterval(() => {
+    uiState.rotatorTimer = setInterval(() => {
         if (document.hidden || document.documentElement.classList.contains('calm')) return;
         i++;
         const list = SUB_ROTATE_LOCAL[getLang()] || SUB_ROTATE_LOCAL.ar;
@@ -388,10 +390,12 @@ function maintTick() {
         checkNotifyHealth();
         syncStateToInbox();
     }
-    setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
+    if (uiState.maintTimer) clearTimeout(uiState.maintTimer);
+    uiState.maintTimer = setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
 }
 
 export function handleHardwareBack() {
+    if (isPinLockVisible()) return true;
     if (closeTopModal()) return true;
     if (uiState.currentView !== 'daily') {
         switchView('daily');
@@ -445,10 +449,14 @@ registerShellHandlers({
 });
 
 export function bindEvents() {
+    if (document._wellnessEventsBound) return;
+    document._wellnessEventsBound = true;
+
     document.addEventListener('click', (e) => {
         const el = e.target.closest('[data-action]');
         if (!el) return;
         const action = el.dataset.action;
+        if (isPinLockVisible() && action !== 'unlock-pin') return;
         if (action === 'open-detail' && Date.now() < uiState.suppressCardClickUntil) return;
 
         switch (action) {
@@ -542,6 +550,7 @@ export function bindEvents() {
     });
 
     document.addEventListener('change', (e) => {
+        if (isPinLockVisible()) return;
         const el = e.target;
         const action = el.dataset && el.dataset.action;
         if (!action) return;
@@ -566,13 +575,15 @@ export function bindEvents() {
     }
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            if (closeTopModal()) e.preventDefault();
+        if (isPinLockVisible()) {
+            if (e.key === 'Enter' && e.target && e.target.id === 'pin-unlock-input') {
+                e.preventDefault();
+                unlockWithPin();
+            }
             return;
         }
-        if (e.key === 'Enter' && e.target && e.target.id === 'pin-unlock-input') {
-            e.preventDefault();
-            unlockWithPin();
+        if (e.key === 'Escape') {
+            if (closeTopModal()) e.preventDefault();
             return;
         }
         if (e.key === 'Enter' && e.target && e.target.id === 'backup-decrypt-input') {
@@ -619,17 +630,19 @@ export function initApp() {
     setupSwipeCards();
     registerNotificationActions(handleNotificationAction, undefined, recordNotificationToInbox);
     syncReminders(showToast);
-    setInterval(() => checkDueWeb(showToast, recordNotificationToInbox), 20000);
+    if (uiState.dueWebTimer) clearInterval(uiState.dueWebTimer);
+    uiState.dueWebTimer = setInterval(() => checkDueWeb(showToast, recordNotificationToInbox), 20000);
     startRotators();
     updateNav('daily');
     checkNotifyHealth();
-    if (!localStorage.getItem('wellness_setup_done')) openSetup();
-    if (canShare()) document.getElementById('share-btn').classList.remove('hidden');
+    if (!safeGet('wellness_setup_done')) openSetup();
+    if (canShare()) document.getElementById('share-btn')?.classList.remove('hidden');
     setupImportGuard();
     updateThemeButtons();
     renderDailyView();
     syncStateToInbox();
     showPinLockIfNeeded();
     bumpActivity();
-    setTimeout(maintTick, 60000);
+    if (uiState.maintTimer) clearTimeout(uiState.maintTimer);
+    uiState.maintTimer = setTimeout(maintTick, 60000);
 }

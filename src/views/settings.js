@@ -1,4 +1,4 @@
-import { FONT_SCALES, KEY_RE, SECTIONS } from '../lib/constants.js';
+import { FONT_SCALES, SECTIONS } from '../lib/constants.js';
 import {
     applyBackupSnapshot,
     buildBackupCode,
@@ -9,7 +9,7 @@ import {
     parseBackupJSON
 } from '../lib/backup.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from '../lib/i18n.js';
-import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, resetPinLockout } from '../lib/idb.js';
+import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
 import { getModules, setModuleEnabled } from '../lib/modules.js';
 import { canShare, shareJsonFile, shareText } from '../lib/native.js';
 import {
@@ -30,8 +30,12 @@ import {
     getHighContrast,
     getHijriOffset,
     getStartDate,
+    getStore,
     getUserName,
     hijriText,
+    isValidYMD,
+    safeGet,
+    safeRemove,
     safeSet,
     setStartDate
 } from '../lib/storage.js';
@@ -277,7 +281,7 @@ export function renderStats() {
     if (!box) return;
     const lang = getLang();
     const dict = getDict(lang);
-    const st = computeStats(parseInt(document.getElementById('stats-days').value, 10));
+    const st = computeStats(parseInt(document.getElementById('stats-days')?.value || '30', 10) || 30);
     if (!st.T) {
         box.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400">${esc(t('noEnoughData', {}, lang))}</div>`;
         return;
@@ -379,7 +383,7 @@ export function toggleRem2() {
 }
 
 export function motionMode() {
-    const v = localStorage.getItem('wellness_motion');
+    const v = safeGet('wellness_motion');
     return ['auto', 'full', 'low'].includes(v) ? v : 'auto';
 }
 
@@ -396,15 +400,25 @@ export function updateCalm() {
 }
 
 export function bumpActivity() {
+    const now = Date.now();
+    const wasIdle = uiState.isIdle;
+    if (!wasIdle && uiState.idleTimer && now - uiState.lastActivityAt < 5000) {
+        return;
+    }
+    uiState.lastActivityAt = now;
     uiState.isIdle = false;
     updateCalm();
     clearTimeout(uiState.idleTimer);
-    uiState.idleTimer = setTimeout(() => { uiState.isIdle = true; updateCalm(); }, 60000);
+    uiState.idleTimer = setTimeout(() => {
+        uiState.isIdle = true;
+        updateCalm();
+    }, 60000);
 }
 
 export function updateMotionButtons() {
     ['auto', 'full', 'low'].forEach(k => {
         const btn = document.getElementById('motion-' + k);
+        if (!btn) return;
         btn.className = 'flex-1 ' + (motionMode() === k ? 'btn-primary' : 'btn-secondary');
         btn.setAttribute('aria-pressed', String(motionMode() === k));
     });
@@ -483,11 +497,14 @@ export function applyResolvedSnapshot(data) {
         async () => {
             if (applyBackupSnapshot(data)) {
                 const syncData = {};
-                for (let i = 0; i < localStorage.length; i++) {
-                    const k = localStorage.key(i);
-                    if (k !== null && (KEY_RE.test(k) || k === 'wellness_setup_done' || k === 'wellness_pin_hash' || k === 'wellness_pin_lockout')) {
-                        const val = localStorage.getItem(k);
-                        if (val !== null) syncData[k] = val;
+                const store = getStore();
+                if (store) {
+                    for (let i = 0; i < store.length; i++) {
+                        const k = store.key(i);
+                        if (isMirrorKey(k)) {
+                            const val = store.getItem(k);
+                            if (val !== null) syncData[k] = val;
+                        }
                     }
                 }
                 await idbSyncSnapshot(syncData);
@@ -636,14 +653,14 @@ export async function pasteFromClipboard() {
 
 export function applyCustomStartDate(dateStr) {
     const todayKey = getDateKey(new Date());
-    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || dateStr > todayKey) {
+    if (!isValidYMD(dateStr) || dateStr > todayKey) {
         showToast(t('toastBadStartDate'), '⚠️');
         return false;
     }
     setStartDate(dateStr);
     showToast(t('toastStartDateUpdated'), '📅');
     uiShell.renderDailyView();
-    if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
+    if (!document.getElementById('sec-security')?.classList.contains('hidden')) renderSecuritySettings();
     return true;
 }
 
@@ -653,7 +670,7 @@ export function renderSecuritySettings() {
         startInp.max = getDateKey(new Date());
         startInp.value = getStartDate();
     }
-    const hasPin = !!localStorage.getItem('wellness_pin_hash');
+    const hasPin = !!safeGet('wellness_pin_hash');
     const st = document.getElementById('pin-status');
     const disBtn = document.getElementById('btn-disable-pin');
     if (st) st.innerText = t(hasPin ? 'pinActiveStatus' : 'pinInactiveStatus');
@@ -681,14 +698,16 @@ export async function savePinSetup() {
     safeSet('wellness_pin_hash', hashed);
     await idbWrite('wellness_pin_hash', hashed);
     await resetPinLockout();
-    document.getElementById('pin-new-input').value = '';
-    document.getElementById('pin-confirm-input').value = '';
+    const pinNew = document.getElementById('pin-new-input');
+    const pinConf = document.getElementById('pin-confirm-input');
+    if (pinNew) pinNew.value = '';
+    if (pinConf) pinConf.value = '';
     renderSecuritySettings();
     showToast(t('pinSaved'), '🔒');
 }
 
 export async function disablePinLock() {
-    try { localStorage.removeItem('wellness_pin_hash'); } catch {}
+    safeRemove('wellness_pin_hash');
     await idbDelete('wellness_pin_hash');
     await resetPinLockout();
     renderSecuritySettings();

@@ -36,12 +36,17 @@ import {
     fmtKey,
     getDateKey,
     getStartDate,
+    getStore,
     getUserName,
     guessType,
     isFutureDate,
+    isValidHHMM,
+    isValidYMD,
     medIcon,
     readArr,
     readJSON,
+    resolveMedIdFromKey,
+    safeGet,
     safeSet,
     setStartDate
 } from '../lib/storage.js';
@@ -448,7 +453,7 @@ export function saveCustomMed() {
         id: uiState.editingMedId || 'custom_' + Date.now(),
         slots,
         name,
-        times: Object.fromEntries(slots.map(sl => [sl, /^\d{2}:\d{2}$/.test(uiState.addTimes[sl]) ? uiState.addTimes[sl] : DEFAULT_TIMES[sl]])),
+        times: Object.fromEntries(slots.map(sl => [sl, isValidHHMM(uiState.addTimes[sl]) ? uiState.addTimes[sl] : DEFAULT_TIMES[sl]])),
         sub: t('customMedSub', {}, lang),
         type: document.getElementById('custom-type').value,
         dose: dose || '-',
@@ -693,8 +698,13 @@ function refreshPinLockoutUI() {
     }
 }
 
+export function isPinLockVisible() {
+    const overlay = document.getElementById('pin-lock-overlay');
+    return !!(overlay && !overlay.classList.contains('hidden'));
+}
+
 export function showPinLockIfNeeded() {
-    const stored = localStorage.getItem('wellness_pin_hash');
+    const stored = safeGet('wellness_pin_hash');
     if (!stored) return;
     const overlay = document.getElementById('pin-lock-overlay');
     const inp = document.getElementById('pin-unlock-input');
@@ -709,7 +719,7 @@ export function showPinLockIfNeeded() {
 
 export async function unlockWithPin() {
     if (uiState.pinVerifying) return;
-    const stored = localStorage.getItem('wellness_pin_hash');
+    const stored = safeGet('wellness_pin_hash');
     if (!stored) {
         stopPinCountdown();
         document.getElementById('pin-lock-overlay')?.classList.add('hidden');
@@ -768,7 +778,7 @@ function inboxTargetFromExtra(extra = {}) {
         return {
             view: 'daily',
             dateKey: extra.dateKey || '',
-            medId: extra.medId || (extra.medKey ? String(extra.medKey).split('__')[0] : ''),
+            medId: extra.medId || (extra.medKey ? resolveMedIdFromKey(extra.medKey, readArr('customMeds')) : ''),
             medKey: extra.medKey || ''
         };
     }
@@ -812,7 +822,8 @@ export function recordNotificationToInbox(item, opts = {}) {
 
 function getSyncedTodayKeys(todayKey) {
     try {
-        const raw = JSON.parse(localStorage.getItem('wellness_inbox_synced') || 'null');
+        const s = getStore();
+        const raw = s ? JSON.parse(s.getItem('wellness_inbox_synced') || 'null') : null;
         if (raw && raw.day === todayKey && Array.isArray(raw.keys)) return new Set(raw.keys);
     } catch {}
     return new Set();
@@ -820,7 +831,8 @@ function getSyncedTodayKeys(todayKey) {
 
 function saveSyncedTodayKeys(todayKey, set) {
     try {
-        localStorage.setItem('wellness_inbox_synced', JSON.stringify({ day: todayKey, keys: [...set].slice(-120) }));
+        const s = getStore();
+        if (s) s.setItem('wellness_inbox_synced', JSON.stringify({ day: todayKey, keys: [...set].slice(-120) }));
     } catch {}
 }
 
@@ -988,7 +1000,7 @@ export function openInboxEntry(id) {
     const target = item.target;
     if (!target || !target.view) return;
     if (target.view === 'daily') {
-        if (target.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(target.dateKey)) {
+        if (isValidYMD(target.dateKey)) {
             const [yy, mm, dd] = target.dateKey.split('-').map(Number);
             uiState.currentDate = new Date(yy, mm - 1, dd);
         }

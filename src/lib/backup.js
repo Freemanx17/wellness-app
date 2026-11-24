@@ -1,9 +1,11 @@
 import { KEY_RE } from './constants.js';
 import { runMigrations } from './migrations.js';
 import { BLOOD_TYPES } from './profile.js';
-import { getStore } from './storage.js';
+import { getStore, isValidHHMM, isValidYMD } from './storage.js';
 
-export function buildBackupCode(customStore) {
+const UNSAFE_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+function collectBackupData(customStore) {
     const store = getStore(customStore);
     const data = {};
     if (store) {
@@ -12,6 +14,11 @@ export function buildBackupCode(customStore) {
             if (k !== null && KEY_RE.test(k)) data[k] = store.getItem(k);
         }
     }
+    return data;
+}
+
+export function buildBackupCode(customStore) {
+    const data = collectBackupData(customStore);
     const bytes = new TextEncoder().encode(JSON.stringify(data));
     let bin = '';
     bytes.forEach(b => { bin += String.fromCharCode(b); });
@@ -19,14 +26,7 @@ export function buildBackupCode(customStore) {
 }
 
 export function buildBackupJSON(customStore) {
-    const store = getStore(customStore);
-    const data = {};
-    if (store) {
-        for (let i = 0; i < store.length; i++) {
-            const k = store.key(i);
-            if (k !== null && KEY_RE.test(k)) data[k] = store.getItem(k);
-        }
-    }
+    const data = collectBackupData(customStore);
     return JSON.stringify({
         app: 'Wellness',
         version: 4,
@@ -35,27 +35,24 @@ export function buildBackupJSON(customStore) {
     }, null, 2);
 }
 
-function isValidYMD(str) {
-    if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
-    const [y, m, d] = str.split('-').map(Number);
-    const dt = new Date(y, m - 1, d);
-    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
-}
-
-function isValidHHMM(str) {
-    if (typeof str !== 'string' || !/^\d{2}:\d{2}$/.test(str)) return false;
-    const [h, m] = str.split(':').map(Number);
-    return h >= 0 && h <= 23 && m >= 0 && m <= 59;
-}
-
 function isPlainObj(x) {
-    return !!x && typeof x === 'object' && !Array.isArray(x);
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return false;
+    for (const uk of UNSAFE_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(x, uk)) return false;
+    }
+    return true;
+}
+
+function optStrMax(val, maxLen) {
+    return val === undefined || (typeof val === 'string' && val.length <= maxLen);
 }
 
 function isValidMed(m) {
     if (!isPlainObj(m)) return false;
     if (typeof m.id !== 'string' || !m.id.trim() || m.id.length > 100) return false;
     if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 120) return false;
+    if (!optStrMax(m.type, 40) || !optStrMax(m.meal, 20) || !optStrMax(m.dose, 200) || !optStrMax(m.sub, 200) || !optStrMax(m.timeStr, 200) || !optStrMax(m.warning, 500) || !optStrMax(m.desc, 1000)) return false;
+    if (m.confirm !== undefined && typeof m.confirm !== 'boolean') return false;
     if (m.slots !== undefined) {
         if (!Array.isArray(m.slots) || m.slots.length === 0 || !m.slots.every(sl => Number.isInteger(sl) && sl >= 1 && sl <= 3)) return false;
     }
@@ -114,11 +111,11 @@ export function validateBackup(raw) {
             if (k === 'customMeds') {
                 if (!Array.isArray(parsed) || !parsed.every(isValidMed)) return null;
             } else if (k === 'wellness_structured_notes') {
-                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && isValidYMD(n.date) && typeof n.text === 'string' && n.text.length <= 5000)) return null;
+                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && n.id.length <= 120 && isValidYMD(n.date) && typeof n.text === 'string' && n.text.length <= 5000)) return null;
             } else if (k === 'wellness_appointments') {
-                if (!Array.isArray(parsed) || !parsed.every(a => isPlainObj(a) && typeof a.id === 'string' && isValidYMD(a.date) && (a.time === undefined || a.time === '' || isValidHHMM(a.time)))) return null;
+                if (!Array.isArray(parsed) || !parsed.every(a => isPlainObj(a) && typeof a.id === 'string' && a.id.length <= 120 && isValidYMD(a.date) && (a.time === undefined || a.time === '' || isValidHHMM(a.time)) && optStrMax(a.note, 500))) return null;
             } else if (k === 'wellness_health_metrics') {
-                if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && typeof m.type === 'string' && m.type.trim().length > 0 && typeof m.value === 'string' && m.value.trim().length > 0 && m.value.length <= 60 && isValidYMD(m.date) && (m.time === undefined || m.time === '' || isValidHHMM(m.time)))) return null;
+                if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && m.id.length <= 120 && typeof m.type === 'string' && m.type.trim().length > 0 && m.type.length <= 40 && typeof m.value === 'string' && m.value.trim().length > 0 && m.value.length <= 60 && isValidYMD(m.date) && (m.time === undefined || m.time === '' || isValidHHMM(m.time)) && optStrMax(m.unit, 30) && optStrMax(m.note, 300))) return null;
             } else if (k === 'wellness_modules') {
                 if (!isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else if (k === 'wellness_water_logs') {
@@ -136,7 +133,7 @@ export function validateBackup(raw) {
                 );
                 if (!ok) return null;
             } else if (k === 'wellness_inbox') {
-                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))))) return null;
+                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && n.id.length <= 160 && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))) && optStrMax(n.title, 300) && optStrMax(n.body, 1000) && (n.read === undefined || typeof n.read === 'boolean'))) return null;
             } else if (k === 'wellness_med_profile') {
                 if (!isPlainObj(parsed)) return null;
                 if (parsed.bloodType !== undefined && !BLOOD_TYPES.includes(parsed.bloodType)) return null;
@@ -348,7 +345,7 @@ export function applyBackupSnapshot(data, customStore) {
     }
     try {
         store.clear();
-        for (const k in data) store.setItem(k, data[k]);
+        for (const k of Object.keys(data)) store.setItem(k, data[k]);
         if (snapshot.wellness_pin_hash) {
             store.setItem('wellness_pin_hash', snapshot.wellness_pin_hash);
         }
@@ -358,8 +355,10 @@ export function applyBackupSnapshot(data, customStore) {
         runMigrations(store);
         return true;
     } catch {
-        store.clear();
-        for (const k in snapshot) store.setItem(k, snapshot[k]);
+        try {
+            store.clear();
+            for (const k of Object.keys(snapshot)) store.setItem(k, snapshot[k]);
+        } catch {}
         return false;
     }
 }

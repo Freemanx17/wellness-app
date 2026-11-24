@@ -1,4 +1,4 @@
-import { getDateKey, readArr, readJSON, safeSet } from './storage.js';
+import { getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from './storage.js';
 
 export const DEFAULT_MODULES = {
     water: false,
@@ -57,7 +57,7 @@ function clampInt(val, min, max, fallback) {
 }
 
 function validTime(val, fallback) {
-    return typeof val === 'string' && /^\d{2}:\d{2}$/.test(val) ? val : fallback;
+    return isValidHHMM(val) ? val : fallback;
 }
 
 export function getWaterConfig(customStore) {
@@ -97,7 +97,7 @@ export function getWaterLogs(customStore) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     const out = {};
     for (const [k, v] of Object.entries(raw)) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        if (isValidYMD(k) && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
             out[k] = Math.round(v);
         }
     }
@@ -131,7 +131,7 @@ export function getHealthMetrics(customStore) {
 }
 
 export function addHealthMetric({ type, value, date, time, note = '' }, customStore) {
-    if (!METRIC_TYPES.includes(type) || !String(value || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+    if (!METRIC_TYPES.includes(type) || !String(value || '').trim() || !isValidYMD(String(date || ''))) {
         return null;
     }
     const list = getHealthMetrics(customStore);

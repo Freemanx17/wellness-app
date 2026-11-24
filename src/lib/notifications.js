@@ -356,6 +356,7 @@ export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast) 
 export function checkDueWeb(onToast, onFire) {
     const env = notifyEnv();
     if (typeof document === 'undefined' || document.hidden || (env !== 'web' && env !== 'none') || !notifyEnabled()) return;
+    if (firedWeb.size > 300) firedWeb.clear();
     const now = Date.now();
     buildReminders().forEach(r => {
         const k = r.at + r.title + r.body;

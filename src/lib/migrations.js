@@ -1,15 +1,9 @@
 import { DEFAULT_TIMES } from './constants.js';
 import { MEAL_MODES } from './dose.js';
-import { getDateKey, getStore } from './storage.js';
+import { getDateKey, getStore, isValidHHMM } from './storage.js';
 
 export const SCHEMA_VERSION_KEY = 'wellness_schema_version';
 export const CURRENT_SCHEMA_VERSION = 1;
-
-function isValidHHMM(str) {
-    if (typeof str !== 'string' || !/^\d{2}:\d{2}$/.test(str)) return false;
-    const [h, m] = str.split(':').map(Number);
-    return h >= 0 && h <= 23 && m >= 0 && m <= 59;
-}
 
 function normalizeLegacyMed(med) {
     if (!med || typeof med !== 'object' || Array.isArray(med)) return { med, changed: false };

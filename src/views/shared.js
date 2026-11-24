@@ -1,13 +1,13 @@
-import { getLang, t } from '../lib/i18n.js';
-import { daysWord, esc, getHighContrast } from '../lib/storage.js';
+import { t } from '../lib/i18n.js';
+import { daysWord, esc, getHighContrast, safeGet } from '../lib/storage.js';
 
 const initNow = new Date();
 
 export const uiState = {
     currentDate: initNow,
     calendarDate: new Date(initNow.getFullYear(), initNow.getMonth(), 1),
-    isDark: typeof localStorage !== 'undefined' && localStorage.getItem('darkMode') === 'true',
-    isHighContrast: typeof localStorage !== 'undefined' ? getHighContrast() : false,
+    isDark: safeGet('darkMode') === 'true',
+    isHighContrast: getHighContrast(),
     currentView: 'daily',
     editingNoteId: null,
     editingApptId: null,
@@ -17,6 +17,7 @@ export const uiState = {
     lastCheckedKey: null,
     importPrev: '',
     idleTimer: null,
+    lastActivityAt: 0,
     isIdle: false,
     suppressCardClickUntil: 0,
     addMode: 'daily',
@@ -94,10 +95,14 @@ export function clearBackupBoxes() {
     const ex = document.getElementById('export-code-box');
     const im = document.getElementById('import-code-box');
     const pwd = document.getElementById('backup-json-password');
+    const pinNew = document.getElementById('pin-new-input');
+    const pinConf = document.getElementById('pin-confirm-input');
     const info = document.getElementById('backup-info');
     if (ex) ex.value = '';
     if (im) im.value = '';
     if (pwd) pwd.value = '';
+    if (pinNew) pinNew.value = '';
+    if (pinConf) pinConf.value = '';
     if (info) info.innerText = '';
     uiState.importPrev = '';
 }

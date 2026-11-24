@@ -53,6 +53,57 @@ export function safeSet(key, value, { store: customStore, silent = false } = {})
     }
 }
 
+export function safeGet(key, fallback = null, customStore) {
+    try {
+        const s = getStore(customStore);
+        if (!s) return fallback;
+        const v = s.getItem(key);
+        return v === null || v === undefined ? fallback : v;
+    } catch {
+        return fallback;
+    }
+}
+
+export function safeRemove(key, customStore) {
+    try {
+        const s = getStore(customStore);
+        if (!s) return false;
+        s.removeItem(key);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function isValidYMD(str) {
+    if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+    const [y, m, d] = str.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+export function isValidHHMM(str) {
+    if (typeof str !== 'string' || !/^\d{2}:\d{2}$/.test(str)) return false;
+    const [h, m] = str.split(':').map(Number);
+    return h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
+
+export function resolveMedIdFromKey(medKey, medsList = []) {
+    const raw = String(medKey || '');
+    if (!raw) return '';
+    const hasList = Array.isArray(medsList) && medsList.length > 0;
+    if (hasList && medsList.some(m => m && m.id === raw)) return raw;
+    const legacyBase = raw.split('__')[0];
+    if (legacyBase !== raw && (!hasList || medsList.some(m => m && m.id === legacyBase))) {
+        return legacyBase;
+    }
+    const slotStripped = raw.replace(/_[123]$/, '');
+    if (slotStripped !== raw && (!hasList || medsList.some(m => m && m.id === slotStripped))) {
+        return slotStripped;
+    }
+    return legacyBase;
+}
+
 export function getDateKey(date) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');

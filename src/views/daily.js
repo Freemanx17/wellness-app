@@ -28,6 +28,8 @@ import {
     readArr,
     readJSON,
     relDays,
+    resolveMedIdFromKey,
+    safeGet,
     safeSet
 } from '../lib/storage.js';
 import { formatInvChips, showToast, uiShell, uiState } from './shared.js';
@@ -302,7 +304,7 @@ export function updateApptAlert() {
     box.innerHTML = items.map(({ a, dt, stage }) => `
         <button type="button" data-action="switch-view" data-view="appointments" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-400 dark:border-amber-700/60 rounded-3xl p-4 space-y-1 shadow-sm touch-target">
             <div class="flex items-center gap-2 text-xs font-black text-amber-800 dark:text-amber-300"><span aria-hidden="true">🩺</span><span>${esc(t(stage === 'today' ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang))}</span></div>
-            <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(a.note || t('defaultApptName', {}, lang))} — ${stage === 'today' ? t('atTime', {}, lang) + ' ' + esc(a.time) : dayLabel(dt, dict.dayNames) + ' ' + t('atTime', {}, lang) + ' ' + esc(a.time)}</div>
+            <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(a.note || t('defaultApptName', {}, lang))} — ${stage === 'today' ? esc(t('atTime', {}, lang) + ' ' + a.time) : esc(dayLabel(dt, dict.dayNames) + ' ' + t('atTime', {}, lang) + ' ' + a.time)}</div>
         </button>`).join('');
     box.classList.remove('hidden');
 }
@@ -312,11 +314,11 @@ export function updateBackupReminder() {
     if (!box) return;
     const now = new Date();
     const lang = getLang();
-    if (localStorage.getItem('wellness_backup_snooze') === getDateKey(now)) {
+    if (safeGet('wellness_backup_snooze') === getDateKey(now)) {
         box.classList.add('hidden');
         return;
     }
-    const last = parseInt(localStorage.getItem('wellness_last_backup'), 10);
+    const last = parseInt(safeGet('wellness_last_backup', ''), 10);
     let days;
     let text;
     if (Number.isFinite(last)) {
@@ -764,7 +766,7 @@ function applyToggle(medId) {
     const dateKey = getDateKey(uiState.currentDate);
     const before = dayStats(uiState.currentDate);
     const savedState = readJSON(`meds_${dateKey}`, {});
-    const medObj = getMedsForDate(uiState.currentDate).find(m => (m.key || m.id) === medId) || { id: medId.split('__')[0], key: medId };
+    const medObj = getMedsForDate(uiState.currentDate).find(m => (m.key || m.id) === medId) || { id: resolveMedIdFromKey(medId, readArr('customMeds')), key: medId };
     const nowChecked = applyDoseTaken(dateKey, medObj, !savedState[medId]);
     if (nowChecked) {
         uiState.lastCheckedKey = medId;
@@ -848,7 +850,8 @@ export function completeSlotDoses(slotOrder) {
 
 export function setupSwipeCards() {
     const container = document.getElementById('medications-container');
-    if (!container) return;
+    if (!container || container.dataset.swipeBound === '1') return;
+    container.dataset.swipeBound = '1';
 
     let activeWrap = null;
     let cardEl = null;
