@@ -1,4 +1,5 @@
 import { KEY_RE } from './constants.js';
+import { runMigrations } from './migrations.js';
 import { BLOOD_TYPES } from './profile.js';
 import { getStore } from './storage.js';
 
@@ -105,6 +106,8 @@ export function validateBackup(raw) {
             if (!isValidYMD(v)) return null;
         } else if (k === 'wellness_last_backup') {
             if (!/^\d{10,15}$/.test(v)) return null;
+        } else if (k === 'wellness_schema_version') {
+            if (!/^\d{1,4}$/.test(v)) return null;
         } else {
             let parsed;
             try { parsed = JSON.parse(v); } catch { return null; }
@@ -352,6 +355,7 @@ export function applyBackupSnapshot(data, customStore) {
         if (snapshot.wellness_pin_lockout) {
             store.setItem('wellness_pin_lockout', snapshot.wellness_pin_lockout);
         }
+        runMigrations(store);
         return true;
     } catch {
         store.clear();

@@ -48,7 +48,7 @@ jobs:
           mkdir -p www/dist www/src www/assets
           cp index.html www/
           cp -r dist/* www/dist/
-          cp -r src/lib src/main.js www/src/
+          cp -r src/lib src/views src/main.js www/src/
           cp -r assets/* www/assets/
           rm -rf www/assets/aistudio
 

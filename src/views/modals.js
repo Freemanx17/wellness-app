@@ -1,0 +1,1071 @@
+import { CHIP_ORDER, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
+import { decryptBackupJSON } from '../lib/backup.js';
+import {
+    applyDoseSkipped,
+    currentHHMM,
+    getDoseMeta,
+    getInventoryStatus,
+    MEAL_MODES,
+    refillMedStock,
+    SKIP_REASONS,
+    updateDoseTakenTime
+} from '../lib/dose.js';
+import { getDict, getLang, t } from '../lib/i18n.js';
+import { ICONS } from '../lib/icons.js';
+import {
+    getPinLockoutState,
+    recordPinFailure,
+    resetPinLockout,
+    verifyAndMigratePin
+} from '../lib/idb.js';
+import {
+    addInboxItem,
+    clearInbox,
+    deleteInboxItem,
+    getInbox,
+    getUnreadInboxCount,
+    markAllInboxRead,
+    markInboxRead
+} from '../lib/inbox.js';
+import { enableNotifications, fetchDeliveredNotifications } from '../lib/notifications.js';
+import { getMedProfile, hasMedProfileData } from '../lib/profile.js';
+import { apptDateTime, getAppointments, getMedsForDate } from '../lib/schedule.js';
+import {
+    daysWord,
+    esc,
+    fmtKey,
+    getDateKey,
+    getStartDate,
+    getUserName,
+    guessType,
+    isFutureDate,
+    medIcon,
+    readArr,
+    readJSON,
+    safeSet,
+    setStartDate
+} from '../lib/storage.js';
+import { formatInvChips, isMedCourseEnded, showToast, slotLabel, uiShell, uiState } from './shared.js';
+
+export function showCustomConfirm(title, text, onYesCallback, yesLabel = t('confirmYesDelete'), danger = true) {
+    document.getElementById('confirm-title').innerText = title;
+    document.getElementById('confirm-text').innerText = text;
+    const yesBtn = document.getElementById('confirm-yes-btn');
+    yesBtn.innerText = yesLabel;
+    yesBtn.className = danger ? 'flex-1 btn-danger btn-danger-solid' : 'flex-1 btn-primary';
+    document.getElementById('custom-confirm-modal').classList.remove('hidden');
+    yesBtn.onclick = function () {
+        closeCustomConfirm();
+        onYesCallback();
+    };
+}
+
+export function closeCustomConfirm() {
+    document.getElementById('custom-confirm-modal').classList.add('hidden');
+}
+
+export function cancelCustomConfirm() {
+    closeCustomConfirm();
+    uiShell.renderDailyView();
+}
+
+export function openDetailModal(medId, medKey = null) {
+    const med = readArr('customMeds').find(m => m.id === medId);
+    if (!med) return;
+    const lang = getLang();
+    const dict = getDict(lang);
+    const dateKey = getDateKey(uiState.currentDate);
+    uiState.detailContext = { medId, medKey, dateKey };
+
+    document.getElementById('modal-title').innerText = medIcon(med) + ' ' + med.name;
+    document.getElementById('modal-sub').innerText = med.sub || t('customMedSub', {}, lang);
+    document.getElementById('modal-dose').innerText = med.dose;
+    document.getElementById('modal-time').innerText = med.timeStr;
+    document.getElementById('modal-instructions').innerText = med.desc || t('defaultInstructions', {}, lang);
+
+    const mealRow = document.getElementById('modal-meal-row');
+    const mealEl = document.getElementById('modal-meal');
+    if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
+        mealEl.innerText = '🍽️ ' + dict.mealModes[med.meal];
+        mealRow.classList.remove('hidden');
+    } else {
+        mealRow.classList.add('hidden');
+    }
+
+    const invBox = document.getElementById('modal-inventory-box');
+    const invHtml = formatInvChips(getInventoryStatus(med), lang);
+    if (invHtml || med.expiryDate) {
+        const expBadge = med.expiryDate && !getInventoryStatus(med).isExpired && !getInventoryStatus(med).isExpiringSoon
+            ? `<span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(fmtKey(med.expiryDate))}</span>`
+            : '';
+        invBox.innerHTML = invHtml + expBadge;
+        invBox.classList.remove('hidden');
+    } else {
+        invBox.innerHTML = '';
+        invBox.classList.add('hidden');
+    }
+
+    const doseControls = document.getElementById('modal-dose-controls');
+    const takenBox = document.getElementById('detail-taken-box');
+    const skipBox = document.getElementById('detail-skip-box');
+    const isFuture = isFutureDate(uiState.currentDate);
+    const todayKeyNow = getDateKey(new Date());
+
+    if (medKey && !isFuture) {
+        const state = readJSON(`meds_${dateKey}`, {});
+        const isChecked = !!state[medKey];
+        const meta = getDoseMeta(dateKey, medKey);
+        const isLockedPast = isChecked && dateKey < todayKeyNow;
+
+        doseControls.classList.remove('hidden');
+        if (isChecked) {
+            document.getElementById('detail-taken-at').value = (meta && meta.takenAt) || currentHHMM();
+            takenBox.classList.remove('hidden');
+        } else {
+            takenBox.classList.add('hidden');
+        }
+
+        if (!isLockedPast) {
+            const skipSel = document.getElementById('detail-skip-reason');
+            skipSel.innerHTML = SKIP_REASONS.map(r => `<option value="${r}">${esc((dict.skipReasons && dict.skipReasons[r]) || r)}</option>`).join('');
+            skipSel.value = (meta && meta.status === 'skipped' && meta.reason) ? meta.reason : 'forgot';
+            skipBox.classList.remove('hidden');
+        } else {
+            skipBox.classList.add('hidden');
+        }
+    } else {
+        doseControls.classList.add('hidden');
+        takenBox.classList.add('hidden');
+        skipBox.classList.add('hidden');
+    }
+
+    const warnBox = document.getElementById('modal-warning');
+    if (med.warning) {
+        warnBox.innerText = med.warning;
+        warnBox.classList.remove('hidden');
+    } else {
+        warnBox.classList.add('hidden');
+    }
+
+    const delBtn = document.getElementById('modal-delete-btn');
+    if (String(med.id).startsWith('custom_')) {
+        delBtn.classList.remove('hidden');
+        delBtn.onclick = () => deleteCustomMed(med.id, med.name);
+    } else {
+        delBtn.classList.add('hidden');
+        delBtn.onclick = null;
+    }
+
+    const refillInput = document.getElementById('detail-refill-qty');
+    if (refillInput) refillInput.value = '';
+
+    const editBtn = document.getElementById('modal-edit-btn');
+    editBtn.classList.remove('hidden');
+    editBtn.onclick = () => openEditMed(med.id);
+
+    document.getElementById('detail-modal').classList.remove('hidden');
+}
+
+export function refillMedFromModal() {
+    const ctx = uiState.detailContext;
+    if (!ctx || !ctx.medId) return;
+    const inp = document.getElementById('detail-refill-qty');
+    const nextStock = refillMedStock(ctx.medId, inp ? inp.value : '');
+    if (nextStock === null) {
+        if (inp) inp.focus();
+        return;
+    }
+    if (inp) inp.value = '';
+    openDetailModal(ctx.medId, ctx.medKey);
+    uiShell.updateInventoryAlert();
+    uiShell.renderDailyView();
+    if (uiState.currentView === 'meds') uiShell.renderMedsList();
+    showToast(t('toastRefilled', { n: nextStock }), '📦');
+}
+
+export function closeDetailModal() {
+    uiState.detailContext = null;
+    document.getElementById('detail-modal').classList.add('hidden');
+}
+
+export function saveDoseTakenTimeFromModal() {
+    const ctx = uiState.detailContext;
+    if (!ctx || !ctx.medKey) return;
+    const val = document.getElementById('detail-taken-at').value;
+    if (!updateDoseTakenTime(ctx.dateKey, ctx.medKey, val)) return;
+    showToast(t('toastTakenTimeSaved'), '⏰');
+    uiShell.renderDailyView();
+}
+
+export function skipDoseFromModal() {
+    const ctx = uiState.detailContext;
+    if (!ctx || !ctx.medKey) return;
+    const reason = document.getElementById('detail-skip-reason').value || 'other';
+    const medObj = { id: ctx.medId, key: ctx.medKey };
+    applyDoseSkipped(ctx.dateKey, medObj, reason);
+    closeDetailModal();
+    showToast(t('toastDoseSkipped'), '⏭️');
+    uiShell.renderDailyView();
+}
+
+export function openAddModal() {
+    initAddForm();
+    uiState.editingMedId = null;
+    document.getElementById('add-modal-title').innerText = t('addMedModalTitle');
+    document.getElementById('btn-save-med').innerText = t('saveAndAdd');
+    document.getElementById('add-modal').classList.remove('hidden');
+}
+
+export function closeAddModal() {
+    document.getElementById('add-modal').classList.add('hidden');
+}
+
+export function openEditMed(id) {
+    const m = readArr('customMeds').find(x => x.id === id);
+    if (!m) return;
+    closeDetailModal();
+    initAddForm();
+    uiState.editingMedId = id;
+    const g = x => document.getElementById(x);
+    g('custom-name').value = m.name;
+    g('custom-dose').value = m.dose === '-' ? '' : m.dose;
+    g('custom-type').value = MED_TYPES[m.type] ? m.type : guessType(m);
+    uiState.addSlots = [...(m.slots && m.slots.length ? m.slots : [m.order || 2])];
+    uiState.addTimes = { ...(m.times || {}) };
+    renderAddSlots();
+    const schedType = m.schedule ? m.schedule.type : 'weekdays';
+    if (schedType === 'daily') setAddMode('daily');
+    else if (schedType === 'weekdays') { uiState.addDays = [...(m.days || [])]; setAddMode('days'); }
+    else if (schedType === 'monthly') { setAddMode('monthly'); g('custom-month-day').value = m.schedule.dayOfMonth; }
+    else { setAddMode('interval'); g('custom-every').value = m.schedule.every; }
+
+    const dv = m.durationDays ? String(m.durationDays) : '0';
+    if (['0', '7', '14', '30', '60', '90'].includes(dv)) g('custom-duration').value = dv;
+    else { g('custom-duration').value = 'custom'; g('custom-duration-days').value = m.durationDays; }
+    onDurationChange();
+    if (m.startDate) g('custom-start').value = m.startDate;
+    g('custom-meal').value = MEAL_MODES.includes(m.meal) ? m.meal : 'any';
+    g('custom-stock').value = typeof m.stock === 'number' && Number.isFinite(m.stock) ? String(m.stock) : '';
+    g('custom-low-stock').value = typeof m.lowStockAt === 'number' && Number.isFinite(m.lowStockAt) ? String(m.lowStockAt) : '5';
+    g('custom-expiry').value = m.expiryDate || '';
+    g('custom-confirm').checked = !!m.confirm;
+    g('add-modal-title').innerText = t('editMedModalTitle');
+    g('btn-save-med').innerText = t('saveChanges');
+    g('add-modal').classList.remove('hidden');
+}
+
+function initAddForm() {
+    const dict = getDict();
+    const typeSel = document.getElementById('custom-type');
+    typeSel.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => `<option value="${k}">${v[0]} ${esc((dict.medTypes && dict.medTypes[k]) || v[1])}</option>`).join('');
+    typeSel.value = 'pill';
+    const mealSel = document.getElementById('custom-meal');
+    if (mealSel) {
+        mealSel.innerHTML = MEAL_MODES.map(k => `<option value="${k}">${esc((dict.mealModes && dict.mealModes[k]) || k)}</option>`).join('');
+        mealSel.value = 'any';
+    }
+    document.getElementById('custom-name').value = '';
+    document.getElementById('custom-dose').value = '';
+    document.getElementById('custom-duration').value = '0';
+    document.getElementById('custom-duration-days').value = '';
+    document.getElementById('custom-duration-days').classList.add('hidden');
+    const todayKey = getDateKey(new Date());
+    const startInput = document.getElementById('custom-start');
+    const minD = new Date();
+    minD.setDate(minD.getDate() - 365);
+    startInput.min = getDateKey(minD);
+    startInput.value = todayKey;
+    document.getElementById('custom-month-day').value = '';
+    document.getElementById('custom-every').value = '';
+    document.getElementById('custom-stock').value = '';
+    document.getElementById('custom-low-stock').value = '5';
+    document.getElementById('custom-expiry').value = '';
+    document.getElementById('custom-confirm').checked = false;
+    uiState.addDays = [];
+    uiState.addSlots = [1];
+    uiState.addTimes = {};
+    renderAddSlots();
+    setAddMode('daily');
+}
+
+export function setAddMode(mode) {
+    uiState.addMode = mode;
+    ['daily', 'days', 'monthly', 'interval'].forEach(m => {
+        const btn = document.getElementById('add-mode-' + m);
+        btn.className = 'w-full ' + (m === mode ? 'btn-primary' : 'btn-secondary');
+        btn.setAttribute('aria-pressed', String(m === mode));
+    });
+    document.getElementById('add-days-box').classList.toggle('hidden', mode !== 'days');
+    document.getElementById('add-month-box').classList.toggle('hidden', mode !== 'monthly');
+    document.getElementById('add-every-box').classList.toggle('hidden', mode !== 'interval');
+    renderAddDays();
+}
+
+function renderAddDays() {
+    const box = document.getElementById('add-days-box');
+    const dict = getDict();
+    box.innerHTML = '';
+    CHIP_ORDER.forEach(dow => {
+        const active = uiState.addDays.includes(dow);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.innerText = dict.daysShort[dow];
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !px-3 !py-2';
+        b.setAttribute('aria-pressed', String(active));
+        b.addEventListener('click', () => {
+            uiState.addDays = uiState.addDays.includes(dow) ? uiState.addDays.filter(x => x !== dow) : [...uiState.addDays, dow];
+            renderAddDays();
+        });
+        box.appendChild(b);
+    });
+}
+
+function renderAddSlots() {
+    const box = document.getElementById('add-slots-box');
+    box.innerHTML = '';
+    [1, 2, 3].forEach(sl => {
+        const active = uiState.addSlots.includes(sl);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.innerText = ({ 1: '🌅 ', 2: '☀️ ', 3: '🌙 ' })[sl] + slotLabel(sl);
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !px-3 !py-2';
+        b.setAttribute('aria-pressed', String(active));
+        b.addEventListener('click', () => {
+            uiState.addSlots = uiState.addSlots.includes(sl) ? uiState.addSlots.filter(x => x !== sl) : [...uiState.addSlots, sl];
+            renderAddSlots();
+        });
+        box.appendChild(b);
+    });
+
+    const tb = document.getElementById('add-times-box');
+    tb.innerHTML = '';
+    [...uiState.addSlots].sort((a, b) => a - b).forEach(sl => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300';
+        const lab = document.createElement('span');
+        lab.innerText = t('slotTimePrefix') + slotLabel(sl);
+        const inp = document.createElement('input');
+        inp.type = 'time';
+        inp.value = uiState.addTimes[sl] || DEFAULT_TIMES[sl];
+        inp.className = 'min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800';
+        inp.addEventListener('input', () => { uiState.addTimes[sl] = inp.value; });
+        row.appendChild(lab);
+        row.appendChild(inp);
+        tb.appendChild(row);
+    });
+}
+
+export function onDurationChange() {
+    const isCustom = document.getElementById('custom-duration').value === 'custom';
+    document.getElementById('custom-duration-days').classList.toggle('hidden', !isCustom);
+}
+
+export function saveCustomMed() {
+    const lang = getLang();
+    const dict = getDict(lang);
+    const name = document.getElementById('custom-name').value.trim();
+    const dose = document.getElementById('custom-dose').value.trim();
+    if (!name) { showToast(t('toastEnterMedName', {}, lang), '⚠️'); return; }
+    if (uiState.addSlots.length === 0) { showToast(t('toastPickSlot', {}, lang), '⚠️'); return; }
+    const slots = [...uiState.addSlots].sort((a, b) => a - b);
+
+    let schedule;
+    let days = [0, 1, 2, 3, 4, 5, 6];
+    let whenText;
+    if (uiState.addMode === 'daily') {
+        schedule = { type: 'daily' };
+        whenText = lang === 'fr' ? 'Quotidien' : lang === 'en' ? 'Daily' : 'يؤخذ يومياً';
+    } else if (uiState.addMode === 'days') {
+        if (uiState.addDays.length === 0) { showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
+        days = [...uiState.addDays].sort((a, b) => a - b);
+        schedule = { type: 'weekdays' };
+        const dayLabels = CHIP_ORDER.filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
+        whenText = lang === 'ar' ? 'يؤخذ أيام: ' + dayLabels : dayLabels;
+    } else if (uiState.addMode === 'monthly') {
+        const n = parseInt(document.getElementById('custom-month-day').value, 10);
+        if (!n || n < 1 || n > 31) { showToast(t('toastBadMonthDay', {}, lang), '⚠️'); return; }
+        schedule = { type: 'monthly', dayOfMonth: n };
+        whenText = lang === 'fr'
+            ? `Chaque ${n} du mois`
+            : lang === 'en'
+                ? `Day ${n} of each month`
+                : `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
+    } else {
+        const n = parseInt(document.getElementById('custom-every').value, 10);
+        if (!n || n < 2 || n > 365) { showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
+        schedule = { type: 'interval', every: n };
+        whenText = lang === 'fr' ? `Tous les ${n} jours` : lang === 'en' ? `Every ${n} days` : `يؤخذ كل ${n} أيام`;
+    }
+
+    let durationDays = null;
+    const dv = document.getElementById('custom-duration').value;
+    if (dv === 'custom') {
+        const n = parseInt(document.getElementById('custom-duration-days').value, 10);
+        if (!n || n < 1 || n > 365) { showToast(t('toastBadDuration', {}, lang), '⚠️'); return; }
+        durationDays = n;
+    } else if (dv !== '0') {
+        durationDays = parseInt(dv, 10);
+    }
+
+    const todayKey = getDateKey(new Date());
+    const minD = new Date();
+    minD.setDate(minD.getDate() - 365);
+    let startDate = document.getElementById('custom-start').value || todayKey;
+    if (startDate < getDateKey(minD)) startDate = getDateKey(minD);
+    if (startDate < getStartDate()) setStartDate(startDate);
+
+    const order = slots[0];
+    const timeStr = slots.map(x => slotLabel(x)).join(' + ');
+
+    let durText;
+    if (durationDays) {
+        const [sy, sm, sd] = startDate.split('-').map(Number);
+        const endFormatted = fmtKey(getDateKey(new Date(sy, sm - 1, sd + durationDays - 1)));
+        durText = lang === 'fr'
+            ? `${durationDays} j (${fmtKey(startDate)} → ${endFormatted})`
+            : lang === 'en'
+                ? `${durationDays} days (${fmtKey(startDate)} → ${endFormatted})`
+                : `لمدة ${durationDays} يوماً (من ${fmtKey(startDate)} إلى ${endFormatted}).`;
+    } else {
+        durText = lang === 'fr'
+            ? `à partir du ${fmtKey(startDate)}`
+            : lang === 'en'
+                ? `starting ${fmtKey(startDate)}`
+                : `بدون مدة محددة (ابتداءً من ${fmtKey(startDate)}).`;
+    }
+
+    const sensitive = document.getElementById('custom-confirm').checked;
+    const mealVal = document.getElementById('custom-meal')?.value || 'any';
+    const rawStock = document.getElementById('custom-stock')?.value.trim();
+    const parsedStock = rawStock !== '' && Number.isFinite(Number(rawStock)) ? Math.max(0, Math.round(Number(rawStock))) : null;
+    const rawLow = document.getElementById('custom-low-stock')?.value.trim();
+    const parsedLow = rawLow !== '' && Number.isFinite(Number(rawLow)) ? Math.max(0, Math.round(Number(rawLow))) : 5;
+    const expiryDate = document.getElementById('custom-expiry')?.value || '';
+
+    const list = readArr('customMeds');
+    const wasEdit = !!uiState.editingMedId;
+    const medObj = {
+        id: uiState.editingMedId || 'custom_' + Date.now(),
+        slots,
+        name,
+        times: Object.fromEntries(slots.map(sl => [sl, /^\d{2}:\d{2}$/.test(uiState.addTimes[sl]) ? uiState.addTimes[sl] : DEFAULT_TIMES[sl]])),
+        sub: t('customMedSub', {}, lang),
+        type: document.getElementById('custom-type').value,
+        dose: dose || '-',
+        timeStr,
+        order,
+        days,
+        schedule,
+        startDate,
+        durationDays,
+        meal: MEAL_MODES.includes(mealVal) ? mealVal : 'any',
+        stock: parsedStock,
+        lowStockAt: parsedLow,
+        expiryDate,
+        confirm: sensitive,
+        warning: sensitive ? t('sensitiveWarning', {}, lang) : '',
+        desc: `${whenText}، ${durText}`
+    };
+
+    if (wasEdit) {
+        const ix = list.findIndex(x => x.id === uiState.editingMedId);
+        if (ix >= 0) list[ix] = medObj;
+        else list.push(medObj);
+    } else {
+        list.push(medObj);
+    }
+    uiState.editingMedId = null;
+    safeSet('customMeds', JSON.stringify(list));
+    closeAddModal();
+    showToast(t(wasEdit ? 'toastMedUpdated' : 'toastMedAdded', {}, lang), '💊');
+    uiShell.renderDailyView();
+    if (!document.getElementById('view-meds').classList.contains('hidden')) uiShell.renderMedsList();
+}
+
+export function deleteCustomMed(id, name) {
+    closeDetailModal();
+    showCustomConfirm(t('deleteMedTitle'), t('deleteMedText', { name }), () => {
+        const list = readArr('customMeds').filter(m => m.id !== id);
+        safeSet('customMeds', JSON.stringify(list));
+        showToast(t('toastMedDeleted'), '🗑️');
+        uiShell.renderDailyView();
+        if (!document.getElementById('view-meds').classList.contains('hidden')) uiShell.renderMedsList();
+    });
+}
+
+export function openSetup() {
+    renderSetup(0);
+    document.getElementById('setup-modal').classList.remove('hidden');
+}
+
+export function closeSetup() {
+    safeSet('wellness_setup_done', '1');
+    document.getElementById('setup-modal').classList.add('hidden');
+    uiShell.checkNotifyHealth();
+}
+
+export function renderSetup(step) {
+    const lang = getLang();
+    const copy = {
+        ar: [
+            ['👋', 'مرحباً بك في Wellness', 'رتّب مواعيد أدويتك وملاحظاتك الطبية محلياً على جهازك. للتذكير فقط ولا يغني عن استشارة الطبيب.', 'ابدأ الإعداد', 'تخطّي الآن'],
+            ['🔔', 'فعّل التنبيهات', 'اسمح للتطبيق بإرسال الإشعارات ليذكّرك بجرعاتك في ساعتها.', 'تفعيل التنبيهات', 'لاحقاً'],
+            ['🔋', 'ضمان وصول التنبيه', 'اسمح بـ "المنبّهات والتذكيرات" واجعل التطبيق غير مقيّد في إعدادات البطارية.', '⏰ ضبط المنبّهات الدقيقة', 'أنهيت الإعداد ✓']
+        ],
+        fr: [
+            ['👋', 'Bienvenue sur Wellness', 'Organisez vos médicaments et rendez-vous localement. Outil de rappel uniquement ; ne remplace pas un médecin.', 'Commencer', 'Plus tard'],
+            ['🔔', 'Activer les alertes', 'Autorisez les notifications locales pour être alerté à l’heure de chaque prise.', 'Activer', 'Passer'],
+            ['🔋', 'Fiabilité en arrière-plan', 'Autorisez les alarmes exactes et désactivez la restriction batterie.', '⏰ Alarmes exactes', 'Terminer ✓']
+        ],
+        en: [
+            ['👋', 'Welcome to Wellness', 'Organize your medications and medical visits privately on-device. A reminder tool only; does not replace medical advice.', 'Get Started', 'Skip for now'],
+            ['🔔', 'Enable Notifications', 'Allow local notifications so you never miss a scheduled dose.', 'Enable Notifications', 'Later'],
+            ['🔋', 'Keep Alerts Reliable', 'Allow Exact Alarms and set battery usage to Unrestricted.', '⏰ Exact Alarms', 'Finish ✓']
+        ]
+    };
+    const [ico, title, desc, primaryBtn, secondaryBtn] = (copy[lang] || copy.ar)[step];
+    const dots = [0, 1, 2].map(i => `<span class="inline-block w-2.5 h-2.5 rounded-full mx-0.5 ${i === step ? 'bg-[var(--color-primary)]' : 'bg-slate-300 dark:bg-slate-700'}"></span>`).join('');
+    const buttons = step === 0
+        ? `<button type="button" data-action="setup-step" data-step="1" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
+        : step === 1
+            ? `<button type="button" data-action="setup-enable" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="setup-step" data-step="2" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
+            : `<button type="button" data-action="exact-alarm" class="w-full btn-secondary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-primary">${esc(secondaryBtn)}</button>`;
+
+    document.getElementById('setup-card').innerHTML = `<div class="text-4xl" aria-hidden="true">${ico}</div><h3 class="calli text-2xl text-slate-900 dark:text-slate-100">${esc(title)}</h3><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(desc)}</p><div class="space-y-2 pt-1">${buttons}</div><div>${dots}</div>`;
+}
+
+export async function setupEnable() {
+    await enableNotifications(showToast);
+    renderSetup(2);
+}
+
+export function renderEmergencyCardBody() {
+    const body = document.getElementById('emergency-card-body');
+    if (!body) return;
+    const lang = getLang();
+    const prof = getMedProfile();
+    const userName = getUserName();
+    const activeMeds = readArr('customMeds')
+        .filter(m => !isMedCourseEnded(m))
+        .sort((a, b) => a.order - b.order);
+
+    if (!hasMedProfileData(prof) && !activeMeds.length) {
+        body.innerHTML = `<div class="p-6 text-center text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-2xl leading-relaxed">${esc(t('emergencyCardEmpty', {}, lang))}</div>`;
+        return;
+    }
+
+    const blocks = [];
+    if (userName || prof.bloodType) {
+        blocks.push(`
+            <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 p-4 rounded-2xl flex items-center justify-between gap-3">
+                <div class="font-black text-sm text-slate-900 dark:text-white truncate">${esc(userName || 'Wellness')}</div>
+                ${prof.bloodType ? `<span class="px-3 py-1 rounded-xl bg-rose-600 text-white font-black text-sm shrink-0">${esc(prof.bloodType)}</span>` : ''}
+            </div>
+        `);
+    }
+    if (prof.allergies) {
+        blocks.push(`<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-amber-900 dark:text-amber-300">⚠️ ${esc(t('allergiesLabel', {}, lang))}</div><p class="text-slate-800 dark:text-slate-100 leading-relaxed font-semibold">${esc(prof.allergies)}</p></div>`);
+    }
+    if (prof.conditions) {
+        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('conditionsLabel', {}, lang))}</div><p class="text-slate-700 dark:text-slate-200 leading-relaxed">${esc(prof.conditions)}</p></div>`);
+    }
+    if (prof.emergencyName || prof.emergencyPhone) {
+        const telClean = prof.emergencyPhone.replace(/[^\d+]/g, '');
+        const phoneHtml = telClean
+            ? `<a href="tel:${esc(telClean)}" class="inline-flex items-center gap-1 font-black text-[var(--color-primary)] dark:text-indigo-300 underline" dir="ltr">📞 ${esc(prof.emergencyPhone)}</a>`
+            : '';
+        blocks.push(`<div class="bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('emergencyNameLabel', {}, lang))}</div><div class="flex items-center justify-between gap-2 flex-wrap"><span class="font-bold text-slate-900 dark:text-white">${esc(prof.emergencyName)}</span>${phoneHtml}</div></div>`);
+    }
+    if (activeMeds.length) {
+        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-2"><div class="font-black text-slate-800 dark:text-slate-100">💊 ${esc(t('emergencyActiveMeds', {}, lang))}</div><div class="space-y-1.5">${activeMeds.map(m => `<div class="flex justify-between gap-2 border-b last:border-b-0 border-slate-200/70 dark:border-slate-700/70 pb-1 last:pb-0"><span class="font-bold text-slate-900 dark:text-slate-100 truncate">${medIcon(m)} ${esc(m.name)}</span><span class="text-slate-600 dark:text-slate-300 shrink-0">${esc(m.dose)}</span></div>`).join('')}</div></div>`);
+    }
+    body.innerHTML = blocks.join('');
+}
+
+export function openEmergencyCard() {
+    renderEmergencyCardBody();
+    document.getElementById('emergency-modal')?.classList.remove('hidden');
+}
+
+export function closeEmergencyCard() {
+    document.getElementById('emergency-modal')?.classList.add('hidden');
+}
+
+export function openBackupPassModal(rawText, showWrongErr = false) {
+    uiState.pendingEncryptedBackupText = rawText;
+    const modal = document.getElementById('backup-pass-modal');
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    if (!modal || !inp) return;
+    inp.value = '';
+    if (err) err.classList.toggle('hidden', !showWrongErr);
+    modal.classList.remove('hidden');
+    setTimeout(() => inp.focus(), 60);
+}
+
+export function closeBackupPassModal() {
+    uiState.pendingEncryptedBackupText = '';
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    if (inp) inp.value = '';
+    if (err) err.classList.add('hidden');
+    document.getElementById('backup-pass-modal')?.classList.add('hidden');
+}
+
+export async function submitBackupPassModal() {
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    const pwd = inp ? inp.value : '';
+    if (!pwd) {
+        showToast(t('toastBackupPassRequired'), '⚠️');
+        if (inp) inp.focus();
+        return;
+    }
+    const dec = await decryptBackupJSON(uiState.pendingEncryptedBackupText, pwd);
+    if (dec.ok) {
+        closeBackupPassModal();
+        const inlinePwd = document.getElementById('backup-json-password');
+        if (inlinePwd) inlinePwd.value = '';
+        uiShell.applyResolvedSnapshot(dec.data);
+        return;
+    }
+    if (dec.reason === 'wrong_password') {
+        if (err) err.classList.remove('hidden');
+        showToast(t('toastWrongBackupPass'), '❌');
+        if (inp) { inp.value = ''; inp.focus(); }
+        return;
+    }
+    closeBackupPassModal();
+    showToast(t('toastBadJson'), '❌');
+}
+
+function formatPinCountdown(ms) {
+    const lang = getLang();
+    const sec = Math.max(1, Math.ceil(ms / 1000));
+    if (sec >= 60) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+    return lang === 'ar' ? `${sec} ث` : `${sec}s`;
+}
+
+function stopPinCountdown() {
+    if (uiState.pinCountdownTimer) {
+        clearInterval(uiState.pinCountdownTimer);
+        uiState.pinCountdownTimer = null;
+    }
+}
+
+function refreshPinLockoutUI() {
+    const overlay = document.getElementById('pin-lock-overlay');
+    const inp = document.getElementById('pin-unlock-input');
+    const btn = document.getElementById('pin-unlock-btn');
+    const err = document.getElementById('pin-unlock-err');
+    const lockMsg = document.getElementById('pin-lockout-msg');
+    if (!overlay || overlay.classList.contains('hidden')) {
+        stopPinCountdown();
+        return;
+    }
+    const state = getPinLockoutState();
+    if (state.isLocked) {
+        if (inp) inp.disabled = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        if (err) err.classList.add('hidden');
+        if (lockMsg) {
+            lockMsg.innerText = t('pinLockedWait', { time: formatPinCountdown(state.remainingMs) });
+            lockMsg.classList.remove('hidden');
+        }
+        if (!uiState.pinCountdownTimer) {
+            uiState.pinCountdownTimer = setInterval(refreshPinLockoutUI, 500);
+        }
+    } else {
+        stopPinCountdown();
+        if (inp) inp.disabled = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+        if (lockMsg) lockMsg.classList.add('hidden');
+    }
+}
+
+export function showPinLockIfNeeded() {
+    const stored = localStorage.getItem('wellness_pin_hash');
+    if (!stored) return;
+    const overlay = document.getElementById('pin-lock-overlay');
+    const inp = document.getElementById('pin-unlock-input');
+    const err = document.getElementById('pin-unlock-err');
+    if (!overlay || !inp) return;
+    inp.value = '';
+    if (err) err.classList.add('hidden');
+    overlay.classList.remove('hidden');
+    refreshPinLockoutUI();
+    if (!inp.disabled) setTimeout(() => inp.focus(), 80);
+}
+
+export async function unlockWithPin() {
+    if (uiState.pinVerifying) return;
+    const stored = localStorage.getItem('wellness_pin_hash');
+    if (!stored) {
+        stopPinCountdown();
+        document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+        return;
+    }
+    const lockState = getPinLockoutState();
+    if (lockState.isLocked) {
+        refreshPinLockoutUI();
+        return;
+    }
+    const inp = document.getElementById('pin-unlock-input');
+    const err = document.getElementById('pin-unlock-err');
+    uiState.pinVerifying = true;
+    try {
+        const res = await verifyAndMigratePin(inp ? inp.value : '', stored);
+        if (res.valid) {
+            await resetPinLockout();
+            stopPinCountdown();
+            document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+            if (inp) inp.value = '';
+            if (err) err.classList.add('hidden');
+        } else {
+            const nextLock = await recordPinFailure();
+            if (inp) inp.value = '';
+            if (nextLock.isLocked) {
+                refreshPinLockoutUI();
+            } else {
+                if (err) err.classList.remove('hidden');
+                if (inp) inp.focus();
+            }
+        }
+    } finally {
+        uiState.pinVerifying = false;
+    }
+}
+
+function inboxDedupeKey(item = {}) {
+    const extra = item.extra || {};
+    if (extra.type === 'med' && extra.dateKey && extra.medKey) {
+        return `due_${extra.dateKey}_${extra.medKey}`;
+    }
+    if (extra.type === 'appt' && extra.apptId) {
+        return `appt_${extra.dateKey || ''}_${extra.apptId}`;
+    }
+    if (extra.type === 'water' && extra.dateKey) {
+        return `water_${extra.dateKey}_${Math.floor((item.at || Date.now()) / 3600000)}`;
+    }
+    return `notif_${item.id || ''}_${String(item.title || '').trim()}_${String(item.body || '').trim()}`;
+}
+
+function inboxTargetFromExtra(extra = {}) {
+    if (extra.type === 'appt') return { view: 'appointments' };
+    if (extra.type === 'inventory') return { view: 'meds' };
+    if (extra.type === 'water') return { view: 'daily', dateKey: extra.dateKey || '' };
+    if (extra.dateKey || extra.medId || extra.medKey) {
+        return {
+            view: 'daily',
+            dateKey: extra.dateKey || '',
+            medId: extra.medId || (extra.medKey ? String(extra.medKey).split('__')[0] : ''),
+            medKey: extra.medKey || ''
+        };
+    }
+    return null;
+}
+
+export function updateInboxBadge() {
+    const badge = document.getElementById('inbox-badge');
+    if (!badge) return;
+    const unread = getUnreadInboxCount();
+    if (unread > 0) {
+        badge.innerText = unread > 99 ? '99+' : String(unread);
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+    const modal = document.getElementById('inbox-modal');
+    if (modal && !modal.classList.contains('hidden')) renderInboxList();
+}
+
+export function recordNotificationToInbox(item, opts = {}) {
+    if (!item) return null;
+    const extra = item.extra || {};
+    const title = String(item.title || '').trim();
+    const body = String(item.body || '').trim();
+    if (!title && !body) return null;
+
+    const dedupeKey = inboxDedupeKey(item);
+    const createdAt = typeof item.at === 'number' && Number.isFinite(item.at) ? item.at : Date.now();
+    const entry = addInboxItem({
+        dedupeKey,
+        type: extra.type || 'info',
+        title,
+        body,
+        createdAt,
+        target: inboxTargetFromExtra(extra)
+    });
+    if (!opts.silentBadge) updateInboxBadge();
+    return entry;
+}
+
+function getSyncedTodayKeys(todayKey) {
+    try {
+        const raw = JSON.parse(localStorage.getItem('wellness_inbox_synced') || 'null');
+        if (raw && raw.day === todayKey && Array.isArray(raw.keys)) return new Set(raw.keys);
+    } catch {}
+    return new Set();
+}
+
+function saveSyncedTodayKeys(todayKey, set) {
+    try {
+        localStorage.setItem('wellness_inbox_synced', JSON.stringify({ day: todayKey, keys: [...set].slice(-120) }));
+    } catch {}
+}
+
+export async function syncStateToInbox() {
+    const delivered = await fetchDeliveredNotifications();
+    delivered.forEach(n => recordNotificationToInbox(n, { silentBadge: true }));
+
+    const now = new Date();
+    const lang = getLang();
+    const todayKey = getDateKey(now);
+    const tomorrowKey = getDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    const startDate = getStartDate(undefined, now);
+    const synced = getSyncedTodayKeys(todayKey);
+    let syncedChanged = false;
+
+    const pushIfNew = (payload) => {
+        if (synced.has(payload.dedupeKey)) return;
+        addInboxItem(payload);
+        synced.add(payload.dedupeKey);
+        syncedChanged = true;
+    };
+
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    if (todayKey >= startDate) {
+        const state = readJSON(`meds_${todayKey}`, {});
+        getMedsForDate(now, { startDate }).forEach(m => {
+            const medKey = m.key || m.id;
+            if (state[medKey]) return;
+            const meta = getDoseMeta(todayKey, medKey);
+            if (meta && meta.status === 'skipped') return;
+            if (!m.time) return;
+            const [h, mi] = m.time.split(':').map(Number);
+            if ((h * 60 + mi) > nowMins) return;
+            pushIfNew({
+                dedupeKey: `due_${todayKey}_${medKey}`,
+                type: 'med',
+                title: t('inboxDueMedTitle', {}, lang),
+                body: `${m.name} — ${m.dose} (${m.time})`,
+                target: { view: 'daily', dateKey: todayKey, medId: m.id, medKey }
+            });
+        });
+    }
+
+    getAppointments().forEach(a => {
+        const dt = apptDateTime(a);
+        const isToday = a.date === todayKey && dt >= now;
+        const isTomorrow = a.date === tomorrowKey;
+        if (!isToday && !isTomorrow) return;
+        pushIfNew({
+            dedupeKey: `appt_${a.date}_${a.id}`,
+            type: 'appt',
+            title: t(isToday ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang),
+            body: `${a.note || t('defaultApptName', {}, lang)} — ${a.time}`,
+            target: { view: 'appointments' }
+        });
+    });
+
+    readArr('customMeds').forEach(m => {
+        const inv = getInventoryStatus(m, now);
+        if (!inv.hasAlert) return;
+        const parts = [];
+        if (inv.isOut) parts.push(t('stockOutBadge', {}, lang));
+        else if (inv.isLow) parts.push(t('stockLowBadge', { n: inv.stock }, lang));
+        if (inv.isExpired) parts.push(t('expiredBadge', {}, lang));
+        else if (inv.isExpiringSoon) parts.push(t('expiringSoonBadge', { days: daysWord(inv.daysToExpiry, lang) }, lang));
+        pushIfNew({
+            dedupeKey: `inv_${todayKey}_${m.id}`,
+            type: 'inventory',
+            title: t('inventoryAlertTitle', {}, lang),
+            body: `${m.name}: ${parts.join(' • ')}`,
+            target: { view: 'meds' }
+        });
+    });
+
+    if (syncedChanged) saveSyncedTodayKeys(todayKey, synced);
+    updateInboxBadge();
+}
+
+function formatInboxTime(ts, lang) {
+    const d = new Date(ts || Date.now());
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const todayKey = getDateKey(new Date());
+    if (getDateKey(d) === todayKey) return `${t('todayLabel', {}, lang)} ${hh}:${mm}`;
+    return `${dd}/${mo} ${hh}:${mm}`;
+}
+
+function inboxTypeIcon(type) {
+    if (type === 'med') return '💊';
+    if (type === 'appt') return '🩺';
+    if (type === 'water') return '💧';
+    if (type === 'inventory') return '📦';
+    return '🔔';
+}
+
+export function renderInboxList() {
+    const box = document.getElementById('inbox-list');
+    if (!box) return;
+    const lang = getLang();
+    const list = getInbox();
+    const unread = list.reduce((acc, x) => acc + (x.read ? 0 : 1), 0);
+
+    const markAllBtn = document.getElementById('inbox-mark-all-btn');
+    const clearAllBtn = document.getElementById('inbox-clear-all-btn');
+    if (markAllBtn) {
+        markAllBtn.disabled = unread === 0;
+        markAllBtn.classList.toggle('opacity-50', unread === 0);
+    }
+    if (clearAllBtn) {
+        clearAllBtn.disabled = list.length === 0;
+        clearAllBtn.classList.toggle('opacity-50', list.length === 0);
+    }
+
+    if (list.length === 0) {
+        box.innerHTML = `<div class="p-8 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-2xl" aria-hidden="true">🔕</div><div>${esc(t('inboxEmpty', {}, lang))}</div></div>`;
+        return;
+    }
+
+    box.innerHTML = list.map(item => {
+        const unreadCls = item.read
+            ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
+            : 'bg-indigo-50/80 dark:bg-indigo-950/35 border-[var(--color-primary)]/50';
+        const dot = item.read
+            ? ''
+            : '<span class="w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] shrink-0" aria-hidden="true"></span>';
+        return `
+            <div class="p-3.5 rounded-2xl border ${unreadCls} flex items-start justify-between gap-2.5 transition">
+                <button type="button" data-action="inbox-open-item" data-id="${esc(item.id)}" class="flex-1 min-w-0 text-start space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            ${dot}
+                            <span aria-hidden="true">${inboxTypeIcon(item.type)}</span>
+                            <span class="text-xs font-black text-slate-800 dark:text-slate-100 truncate">${esc(item.title)}</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">${esc(formatInboxTime(item.createdAt, lang))}</span>
+                    </div>
+                    ${item.body ? `<p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(item.body)}</p>` : ''}
+                </button>
+                <button type="button" data-action="inbox-delete" data-id="${esc(item.id)}" aria-label="${esc(t('inboxDeleteOne', {}, lang))}" class="touch-target shrink-0 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                    ${ICONS.trash}
+                </button>
+            </div>`;
+    }).join('');
+}
+
+export async function openInboxModal() {
+    await syncStateToInbox();
+    renderInboxList();
+    document.getElementById('inbox-modal')?.classList.remove('hidden');
+}
+
+export function closeInboxModal() {
+    document.getElementById('inbox-modal')?.classList.add('hidden');
+}
+
+export function openInboxEntry(id) {
+    const item = getInbox().find(x => x.id === id);
+    if (!item) return;
+    markInboxRead(id);
+    updateInboxBadge();
+    closeInboxModal();
+
+    const target = item.target;
+    if (!target || !target.view) return;
+    if (target.view === 'daily') {
+        if (target.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(target.dateKey)) {
+            const [yy, mm, dd] = target.dateKey.split('-').map(Number);
+            uiState.currentDate = new Date(yy, mm - 1, dd);
+        }
+        uiShell.switchView('daily');
+        if (target.medId) openDetailModal(target.medId, target.medKey || null);
+        return;
+    }
+    uiShell.switchView(target.view);
+}
+
+export function deleteSingleInboxEntry(id) {
+    deleteInboxItem(id);
+    updateInboxBadge();
+    renderInboxList();
+}
+
+export function markAllInboxEntriesRead() {
+    markAllInboxRead();
+    updateInboxBadge();
+    renderInboxList();
+    showToast(t('inboxAllReadToast'), '✓');
+}
+
+export function clearAllInboxEntries() {
+    if (getInbox().length === 0) return;
+    showCustomConfirm(t('inboxClearConfirmTitle'), t('inboxClearConfirmText'), () => {
+        clearInbox();
+        updateInboxBadge();
+        renderInboxList();
+        showToast(t('inboxClearedToast'), '🗑️');
+    });
+}
+
+export function markNotificationInboxRead(notif, extra = {}) {
+    const key = inboxDedupeKey({ id: notif && notif.id, title: notif && notif.title, body: notif && notif.body, extra });
+    const match = getInbox().find(x => x.dedupeKey === key);
+    if (match && !match.read) {
+        markInboxRead(match.id);
+        updateInboxBadge();
+    }
+}
+
+export function closeTopModal() {
+    const confirmModal = document.getElementById('custom-confirm-modal');
+    if (confirmModal && !confirmModal.classList.contains('hidden')) {
+        cancelCustomConfirm();
+        return true;
+    }
+    const backupPassModal = document.getElementById('backup-pass-modal');
+    if (backupPassModal && !backupPassModal.classList.contains('hidden')) {
+        closeBackupPassModal();
+        return true;
+    }
+    const emergencyModal = document.getElementById('emergency-modal');
+    if (emergencyModal && !emergencyModal.classList.contains('hidden')) {
+        closeEmergencyCard();
+        return true;
+    }
+    const inboxModal = document.getElementById('inbox-modal');
+    if (inboxModal && !inboxModal.classList.contains('hidden')) {
+        closeInboxModal();
+        return true;
+    }
+    const detailModal = document.getElementById('detail-modal');
+    if (detailModal && !detailModal.classList.contains('hidden')) {
+        closeDetailModal();
+        return true;
+    }
+    const addModal = document.getElementById('add-modal');
+    if (addModal && !addModal.classList.contains('hidden')) {
+        closeAddModal();
+        return true;
+    }
+    const setupModal = document.getElementById('setup-modal');
+    if (setupModal && !setupModal.classList.contains('hidden')) {
+        closeSetup();
+        return true;
+    }
+    return false;
+}
