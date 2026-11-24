@@ -11,7 +11,9 @@ import {
     applyBackupSnapshot,
     buildBackupCode,
     buildBackupJSON,
+    buildEncryptedBackupJSON,
     decodeBackupCode,
+    decryptBackupJSON,
     parseBackupJSON
 } from './backup.js';
 import {
@@ -27,7 +29,16 @@ import {
 } from './dose.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
-import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, verifyPin } from './idb.js';
+import {
+    getPinLockoutState,
+    hashPin,
+    idbDelete,
+    idbSyncSnapshot,
+    idbWrite,
+    recordPinFailure,
+    resetPinLockout,
+    verifyAndMigratePin
+} from './idb.js';
 import {
     addHealthMetric,
     addWater,
@@ -131,6 +142,9 @@ let backgroundAt = 0;
 let medsSearchQuery = '';
 let medsFilter = 'all';
 let metricsFilter = 'all';
+let pinCountdownTimer = null;
+let pinVerifying = false;
+let pendingEncryptedBackupText = '';
 
 if (isDark) document.documentElement.classList.add('dark');
 if (isHighContrast) document.documentElement.classList.add('high-contrast');
@@ -429,9 +443,11 @@ function injectStaticIcons() {
 function clearBackupBoxes() {
     const ex = document.getElementById('export-code-box');
     const im = document.getElementById('import-code-box');
+    const pwd = document.getElementById('backup-json-password');
     const info = document.getElementById('backup-info');
     if (ex) ex.value = '';
     if (im) im.value = '';
+    if (pwd) pwd.value = '';
     if (info) info.innerText = '';
     importPrev = '';
 }
@@ -2885,7 +2901,9 @@ function applyResolvedSnapshot(data) {
             if (applyBackupSnapshot(data)) {
                 const syncData = { ...data };
                 const pinHash = localStorage.getItem('wellness_pin_hash');
+                const pinLockout = localStorage.getItem('wellness_pin_lockout');
                 if (pinHash) syncData.wellness_pin_hash = pinHash;
+                if (pinLockout) syncData.wellness_pin_lockout = pinLockout;
                 await idbSyncSnapshot(syncData);
                 clearBackupBoxes();
                 showToast(t('toastRestored'), '🔄');
@@ -2899,10 +2917,62 @@ function applyResolvedSnapshot(data) {
     );
 }
 
+function openBackupPassModal(rawText, showWrongErr = false) {
+    pendingEncryptedBackupText = rawText;
+    const modal = document.getElementById('backup-pass-modal');
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    if (!modal || !inp) return;
+    inp.value = '';
+    if (err) err.classList.toggle('hidden', !showWrongErr);
+    modal.classList.remove('hidden');
+    setTimeout(() => inp.focus(), 60);
+}
+
+function closeBackupPassModal() {
+    pendingEncryptedBackupText = '';
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    if (inp) inp.value = '';
+    if (err) err.classList.add('hidden');
+    document.getElementById('backup-pass-modal')?.classList.add('hidden');
+}
+
+async function submitBackupPassModal() {
+    const inp = document.getElementById('backup-decrypt-input');
+    const err = document.getElementById('backup-decrypt-err');
+    const pwd = inp ? inp.value : '';
+    if (!pwd) {
+        showToast(t('toastBackupPassRequired'), '⚠️');
+        if (inp) inp.focus();
+        return;
+    }
+    const dec = await decryptBackupJSON(pendingEncryptedBackupText, pwd);
+    if (dec.ok) {
+        closeBackupPassModal();
+        const inlinePwd = document.getElementById('backup-json-password');
+        if (inlinePwd) inlinePwd.value = '';
+        applyResolvedSnapshot(dec.data);
+        return;
+    }
+    if (dec.reason === 'wrong_password') {
+        if (err) err.classList.remove('hidden');
+        showToast(t('toastWrongBackupPass'), '❌');
+        if (inp) { inp.value = ''; inp.focus(); }
+        return;
+    }
+    closeBackupPassModal();
+    showToast(t('toastBadJson'), '❌');
+}
+
 function restoreFromCode() {
     const raw = String(document.getElementById('import-code-box').value || '');
     const trimmed = raw.trim();
     const res = trimmed.startsWith('{') ? parseBackupJSON(trimmed) : decodeBackupCode(raw);
+    if (res.reason === 'encrypted') {
+        openBackupPassModal(trimmed);
+        return;
+    }
     if (!res.ok) {
         showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
         return;
@@ -2911,10 +2981,20 @@ function restoreFromCode() {
 }
 
 async function exportJsonBackup() {
+    const passInp = document.getElementById('backup-json-password');
+    const password = passInp ? passInp.value : '';
+    let json;
+    try {
+        json = password ? await buildEncryptedBackupJSON(password) : buildBackupJSON();
+    } catch {
+        showToast(t('toastBadJson'), '❌');
+        return;
+    }
     safeSet('wellness_last_backup', String(Date.now()));
     updateBackupReminder();
-    const json = buildBackupJSON();
-    const filename = `wellness-backup-${getDateKey(new Date())}.json`;
+    if (passInp) passInp.value = '';
+    const dateKey = getDateKey(new Date());
+    const filename = password ? `wellness-backup-encrypted-${dateKey}.json` : `wellness-backup-${dateKey}.json`;
     const fileRes = await shareJsonFile(filename, json);
     if (fileRes.ok) {
         showToast(t('toastJsonExported'), '📥');
@@ -2947,18 +3027,37 @@ function triggerImportJson() {
 function handleImportJsonFile(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
-    if (typeof file.size === 'number' && file.size > 3000000) {
+    if (typeof file.size === 'number' && file.size > 4500000) {
         showToast(t('toastBadJson'), '❌');
         return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
-        const res = parseBackupJSON(String(reader.result || ''));
-        if (!res.ok) {
-            showToast(t('toastBadJson'), '❌');
+    reader.onload = async () => {
+        const rawText = String(reader.result || '');
+        const res = parseBackupJSON(rawText);
+        if (res.ok) {
+            applyResolvedSnapshot(res.data);
             return;
         }
-        applyResolvedSnapshot(res.data);
+        if (res.reason === 'encrypted') {
+            const inlineInp = document.getElementById('backup-json-password');
+            const prePass = inlineInp ? inlineInp.value : '';
+            if (prePass) {
+                const dec = await decryptBackupJSON(rawText, prePass);
+                if (dec.ok) {
+                    inlineInp.value = '';
+                    applyResolvedSnapshot(dec.data);
+                    return;
+                }
+                if (dec.reason === 'wrong_password') {
+                    openBackupPassModal(rawText, true);
+                    return;
+                }
+            }
+            openBackupPassModal(rawText, false);
+            return;
+        }
+        showToast(t('toastBadJson'), '❌');
     };
     reader.onerror = () => showToast(t('toastBadJson'), '❌');
     reader.readAsText(file);
@@ -3001,9 +3100,16 @@ async function savePinSetup() {
         showToast(t('pinMismatch'), '⚠️');
         return;
     }
-    const hashed = await hashPin(p1);
+    let hashed;
+    try {
+        hashed = await hashPin(p1);
+    } catch {
+        showToast(t('toastRestoreFailed'), '❌');
+        return;
+    }
     safeSet('wellness_pin_hash', hashed);
     await idbWrite('wellness_pin_hash', hashed);
+    await resetPinLockout();
     document.getElementById('pin-new-input').value = '';
     document.getElementById('pin-confirm-input').value = '';
     renderSecuritySettings();
@@ -3013,8 +3119,63 @@ async function savePinSetup() {
 async function disablePinLock() {
     try { localStorage.removeItem('wellness_pin_hash'); } catch {}
     await idbDelete('wellness_pin_hash');
+    await resetPinLockout();
     renderSecuritySettings();
     showToast(t('pinDisabled'), '🔓');
+}
+
+function formatPinCountdown(ms) {
+    const lang = getLang();
+    const sec = Math.max(1, Math.ceil(ms / 1000));
+    if (sec >= 60) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+    return lang === 'ar' ? `${sec} ث` : `${sec}s`;
+}
+
+function stopPinCountdown() {
+    if (pinCountdownTimer) {
+        clearInterval(pinCountdownTimer);
+        pinCountdownTimer = null;
+    }
+}
+
+function refreshPinLockoutUI() {
+    const overlay = document.getElementById('pin-lock-overlay');
+    const inp = document.getElementById('pin-unlock-input');
+    const btn = document.getElementById('pin-unlock-btn');
+    const err = document.getElementById('pin-unlock-err');
+    const lockMsg = document.getElementById('pin-lockout-msg');
+    if (!overlay || overlay.classList.contains('hidden')) {
+        stopPinCountdown();
+        return;
+    }
+    const state = getPinLockoutState();
+    if (state.isLocked) {
+        if (inp) inp.disabled = true;
+        if (btn) {
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+        }
+        if (err) err.classList.add('hidden');
+        if (lockMsg) {
+            lockMsg.innerText = t('pinLockedWait', { time: formatPinCountdown(state.remainingMs) });
+            lockMsg.classList.remove('hidden');
+        }
+        if (!pinCountdownTimer) {
+            pinCountdownTimer = setInterval(refreshPinLockoutUI, 500);
+        }
+    } else {
+        stopPinCountdown();
+        if (inp) inp.disabled = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+        if (lockMsg) lockMsg.classList.add('hidden');
+    }
 }
 
 function showPinLockIfNeeded() {
@@ -3027,25 +3188,46 @@ function showPinLockIfNeeded() {
     inp.value = '';
     if (err) err.classList.add('hidden');
     overlay.classList.remove('hidden');
-    setTimeout(() => inp.focus(), 80);
+    refreshPinLockoutUI();
+    if (!inp.disabled) setTimeout(() => inp.focus(), 80);
 }
 
 async function unlockWithPin() {
+    if (pinVerifying) return;
     const stored = localStorage.getItem('wellness_pin_hash');
     if (!stored) {
+        stopPinCountdown();
         document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+        return;
+    }
+    const lockState = getPinLockoutState();
+    if (lockState.isLocked) {
+        refreshPinLockoutUI();
         return;
     }
     const inp = document.getElementById('pin-unlock-input');
     const err = document.getElementById('pin-unlock-err');
-    const ok = await verifyPin(inp ? inp.value : '', stored);
-    if (ok) {
-        document.getElementById('pin-lock-overlay')?.classList.add('hidden');
-        if (inp) inp.value = '';
-        if (err) err.classList.add('hidden');
-    } else {
-        if (err) err.classList.remove('hidden');
-        if (inp) { inp.value = ''; inp.focus(); }
+    pinVerifying = true;
+    try {
+        const res = await verifyAndMigratePin(inp ? inp.value : '', stored);
+        if (res.valid) {
+            await resetPinLockout();
+            stopPinCountdown();
+            document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+            if (inp) inp.value = '';
+            if (err) err.classList.add('hidden');
+        } else {
+            const nextLock = await recordPinFailure();
+            if (inp) inp.value = '';
+            if (nextLock.isLocked) {
+                refreshPinLockoutUI();
+            } else {
+                if (err) err.classList.remove('hidden');
+                if (inp) inp.focus();
+            }
+        }
+    } finally {
+        pinVerifying = false;
     }
 }
 
@@ -3306,6 +3488,11 @@ function closeTopModal() {
         cancelCustomConfirm();
         return true;
     }
+    const backupPassModal = document.getElementById('backup-pass-modal');
+    if (backupPassModal && !backupPassModal.classList.contains('hidden')) {
+        closeBackupPassModal();
+        return true;
+    }
     const emergencyModal = document.getElementById('emergency-modal');
     if (emergencyModal && !emergencyModal.classList.contains('hidden')) {
         closeEmergencyCard();
@@ -3424,6 +3611,8 @@ export function bindEvents() {
             case 'restore-backup': restoreFromCode(); break;
             case 'export-json': exportJsonBackup(); break;
             case 'import-json': triggerImportJson(); break;
+            case 'submit-backup-pass': submitBackupPassModal(); break;
+            case 'close-backup-pass': closeBackupPassModal(); break;
             case 'set-theme': setTheme(el.dataset.dark === 'true'); break;
             case 'set-font': setFontScale(parseInt(el.dataset.level, 10)); break;
             case 'set-lang': setAppLang(el.dataset.lang); break;
@@ -3470,6 +3659,11 @@ export function bindEvents() {
         if (e.key === 'Enter' && e.target && e.target.id === 'pin-unlock-input') {
             e.preventDefault();
             unlockWithPin();
+            return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'backup-decrypt-input') {
+            e.preventDefault();
+            submitBackupPassModal();
             return;
         }
         if (e.key === 'Enter' || e.key === ' ') {

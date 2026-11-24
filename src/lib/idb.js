@@ -107,10 +107,23 @@ export async function idbSyncSnapshot(data) {
     });
 }
 
-const MIRROR_EXTRA_KEYS = new Set(['wellness_setup_done', 'wellness_pin_hash']);
+const MIRROR_EXTRA_KEYS = new Set(['wellness_setup_done', 'wellness_pin_hash', 'wellness_pin_lockout']);
 
 function isMirrorKey(k) {
     return typeof k === 'string' && (KEY_RE.test(k) || MIRROR_EXTRA_KEYS.has(k));
+}
+
+function parseLockoutJSON(raw) {
+    if (!raw || typeof raw !== 'string') return { failures: 0, lockedUntil: 0 };
+    try {
+        const obj = JSON.parse(raw);
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { failures: 0, lockedUntil: 0 };
+        const failures = Number.isInteger(obj.failures) && obj.failures >= 0 ? obj.failures : 0;
+        const lockedUntil = typeof obj.lockedUntil === 'number' && Number.isFinite(obj.lockedUntil) && obj.lockedUntil >= 0 ? obj.lockedUntil : 0;
+        return { failures, lockedUntil };
+    } catch {
+        return { failures: 0, lockedUntil: 0 };
+    }
 }
 
 export async function initStorageMirror(customStore) {
@@ -139,11 +152,35 @@ export async function initStorageMirror(customStore) {
         return { migrated: true, restored: true };
     }
 
+    if (typeof idbData.wellness_pin_hash === 'string' && !localData.wellness_pin_hash) {
+        try {
+            store.setItem('wellness_pin_hash', idbData.wellness_pin_hash);
+            localData.wellness_pin_hash = idbData.wellness_pin_hash;
+        } catch {}
+    }
+
+    if (typeof idbData.wellness_pin_lockout === 'string') {
+        const idbLock = parseLockoutJSON(idbData.wellness_pin_lockout);
+        const locLock = parseLockoutJSON(localData.wellness_pin_lockout);
+        if (idbLock.failures > locLock.failures || idbLock.lockedUntil > locLock.lockedUntil) {
+            try {
+                store.setItem('wellness_pin_lockout', idbData.wellness_pin_lockout);
+                localData.wellness_pin_lockout = idbData.wellness_pin_lockout;
+            } catch {}
+        }
+    }
+
     if (Object.keys(localData).length > 0) {
         await idbSyncSnapshot(localData);
     }
     return { migrated: true, restored: false };
 }
+
+export const PIN_HASH_VERSION = 'pbkdf2_v1';
+export const PIN_PBKDF2_ITERATIONS = 150000;
+export const PIN_LOCKOUT_KEY = 'wellness_pin_lockout';
+export const PIN_LOCKOUT_THRESHOLD = 5;
+export const PIN_LOCKOUT_DELAYS_MS = [30 * 1000, 120 * 1000, 600 * 1000];
 
 function fallbackHash(str) {
     let h1 = 0xdeadbeef;
@@ -158,27 +195,176 @@ function fallbackHash(str) {
     return 'fb:' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
 }
 
-export async function hashPin(pin) {
+function bytesToHex(bytes) {
+    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+    if (typeof hex !== 'string' || hex.length === 0 || hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+        return null;
+    }
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) {
+        out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    return out;
+}
+
+function constantTimeEqual(a, b) {
+    if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+        diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return diff === 0;
+}
+
+function getWebCrypto() {
+    const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+    if (!c || !c.subtle || typeof c.getRandomValues !== 'function' || typeof TextEncoder === 'undefined') {
+        return null;
+    }
+    return c;
+}
+
+async function legacySha256Pin(cleanPin) {
+    const c = getWebCrypto();
+    const input = 'wellness_pin_v1:' + cleanPin;
+    if (!c) return fallbackHash(input);
+    const bytes = new TextEncoder().encode(input);
+    const buf = await c.subtle.digest('SHA-256', bytes);
+    return 'sha256:' + bytesToHex(new Uint8Array(buf));
+}
+
+async function derivePbkdf2Hex(cleanPin, saltBytes, iterations) {
+    const c = getWebCrypto();
+    if (!c) throw new Error('WebCrypto PBKDF2 unavailable');
+    const key = await c.subtle.importKey(
+        'raw',
+        new TextEncoder().encode('wellness_pin_v2:' + cleanPin),
+        'PBKDF2',
+        false,
+        ['deriveBits']
+    );
+    const bits = await c.subtle.deriveBits(
+        { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+        key,
+        256
+    );
+    return bytesToHex(new Uint8Array(bits));
+}
+
+export function isLegacyPinHash(storedHash) {
+    if (!storedHash || typeof storedHash !== 'string') return false;
+    return !storedHash.startsWith(`${PIN_HASH_VERSION}:`);
+}
+
+export async function hashPin(pin, opts = {}) {
     const clean = String(pin || '').trim();
-    const input = 'wellness_pin_v1:' + clean;
-    try {
-        if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
-            const bytes = new TextEncoder().encode(input);
-            const buf = await crypto.subtle.digest('SHA-256', bytes);
-            const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-            return 'sha256:' + hex;
-        }
-    } catch {}
-    return fallbackHash(input);
+    const c = getWebCrypto();
+    if (!c) throw new Error('WebCrypto unavailable');
+    const iterations = Math.max(PIN_PBKDF2_ITERATIONS, Number(opts.iterations) || PIN_PBKDF2_ITERATIONS);
+    const saltBytes = opts.saltBytes instanceof Uint8Array && opts.saltBytes.length >= 16
+        ? opts.saltBytes
+        : c.getRandomValues(new Uint8Array(16));
+    const hashHex = await derivePbkdf2Hex(clean, saltBytes, iterations);
+    return `${PIN_HASH_VERSION}:${iterations}:${bytesToHex(saltBytes)}:${hashHex}`;
 }
 
 export async function verifyPin(pin, storedHash) {
     if (!storedHash || typeof storedHash !== 'string') return false;
     const clean = String(pin || '').trim();
-    const input = 'wellness_pin_v1:' + clean;
     if (storedHash.startsWith('fb:')) {
-        return fallbackHash(input) === storedHash;
+        return constantTimeEqual(fallbackHash('wellness_pin_v1:' + clean), storedHash);
     }
-    const hashed = await hashPin(clean);
-    return hashed === storedHash;
+    if (storedHash.startsWith('sha256:')) {
+        try {
+            const legacy = await legacySha256Pin(clean);
+            return constantTimeEqual(legacy, storedHash);
+        } catch {
+            return false;
+        }
+    }
+    if (storedHash.startsWith(`${PIN_HASH_VERSION}:`)) {
+        const parts = storedHash.split(':');
+        if (parts.length !== 4) return false;
+        const iterations = Number(parts[1]);
+        if (!Number.isInteger(iterations) || iterations < PIN_PBKDF2_ITERATIONS || iterations > 2000000) return false;
+        const saltBytes = hexToBytes(parts[2]);
+        const expectedHex = parts[3].toLowerCase();
+        if (!saltBytes || saltBytes.length < 8 || !/^[0-9a-f]{64}$/.test(expectedHex)) return false;
+        try {
+            const derivedHex = await derivePbkdf2Hex(clean, saltBytes, iterations);
+            return constantTimeEqual(derivedHex, expectedHex);
+        } catch {
+            return false;
+        }
+    }
+    return false;
 }
+
+export async function verifyAndMigratePin(pin, storedHash, customStore) {
+    const valid = await verifyPin(pin, storedHash);
+    if (!valid) return { valid: false, migrated: false, hash: storedHash || '' };
+    if (!isLegacyPinHash(storedHash)) {
+        return { valid: true, migrated: false, hash: storedHash };
+    }
+    const upgraded = await hashPin(pin);
+    const store = getStore(customStore);
+    if (store) {
+        try { store.setItem('wellness_pin_hash', upgraded); } catch {}
+    }
+    if (!customStore) {
+        await idbWrite('wellness_pin_hash', upgraded);
+    }
+    return { valid: true, migrated: true, hash: upgraded };
+}
+
+export function getPinLockoutState(customStore, now = Date.now()) {
+    const store = getStore(customStore);
+    const raw = store ? store.getItem(PIN_LOCKOUT_KEY) : null;
+    const { failures, lockedUntil } = parseLockoutJSON(raw);
+    const remainingMs = Math.max(0, lockedUntil - now);
+    return {
+        failures,
+        lockedUntil,
+        remainingMs,
+        isLocked: remainingMs > 0
+    };
+}
+
+export async function recordPinFailure(customStore, now = Date.now()) {
+    const store = getStore(customStore);
+    const prev = getPinLockoutState(customStore, now);
+    const failures = prev.failures + 1;
+    let lockedUntil = 0;
+    if (failures >= PIN_LOCKOUT_THRESHOLD) {
+        const step = Math.min(PIN_LOCKOUT_DELAYS_MS.length - 1, failures - PIN_LOCKOUT_THRESHOLD);
+        lockedUntil = now + PIN_LOCKOUT_DELAYS_MS[step];
+    }
+    const serialized = JSON.stringify({ failures, lockedUntil });
+    if (store) {
+        try { store.setItem(PIN_LOCKOUT_KEY, serialized); } catch {}
+    }
+    if (!customStore) {
+        await idbWrite(PIN_LOCKOUT_KEY, serialized);
+    }
+    const remainingMs = Math.max(0, lockedUntil - now);
+    return {
+        failures,
+        lockedUntil,
+        remainingMs,
+        isLocked: remainingMs > 0
+    };
+}
+
+export async function resetPinLockout(customStore) {
+    const store = getStore(customStore);
+    if (store) {
+        try { store.removeItem(PIN_LOCKOUT_KEY); } catch {}
+    }
+    if (!customStore) {
+        await idbDelete(PIN_LOCKOUT_KEY);
+    }
+}
+

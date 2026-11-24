@@ -167,14 +167,158 @@ export function decodeBackupCode(rawCode) {
     }
 }
 
+export const ENC_BACKUP_FORMAT = 'wellness-enc-v1';
+export const ENC_PBKDF2_ITERATIONS = 150000;
+
+function bytesToBase64(bytes) {
+    let bin = '';
+    const chunk = 8192;
+    for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+    if (typeof b64 !== 'string' || !b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
+    try {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    } catch {
+        return null;
+    }
+}
+
+function getCryptoApi() {
+    const c = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+    if (!c || !c.subtle || typeof c.getRandomValues !== 'function' || typeof TextEncoder === 'undefined') {
+        return null;
+    }
+    return c;
+}
+
+async function deriveBackupAesKey(password, saltBytes, iterations, usages) {
+    const c = getCryptoApi();
+    if (!c) throw new Error('WebCrypto unavailable');
+    const baseKey = await c.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(String(password)),
+        'PBKDF2',
+        false,
+        ['deriveKey']
+    );
+    return c.subtle.deriveKey(
+        { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
+        baseKey,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        usages
+    );
+}
+
+export function isEncryptedBackupPayload(rawText) {
+    const txt = String(rawText || '').trim();
+    if (!txt || txt.length > 4500000 || !txt.startsWith('{')) return false;
+    try {
+        const parsed = JSON.parse(txt);
+        return isPlainObj(parsed) && parsed.app === 'Wellness' && parsed.format === ENC_BACKUP_FORMAT;
+    } catch {
+        return false;
+    }
+}
+
+export async function encryptBackupJSON(rawPlainJson, password) {
+    const pwd = String(password || '');
+    if (!pwd) throw new Error('Password required');
+    const c = getCryptoApi();
+    if (!c) throw new Error('WebCrypto unavailable');
+    const salt = c.getRandomValues(new Uint8Array(16));
+    const iv = c.getRandomValues(new Uint8Array(12));
+    const key = await deriveBackupAesKey(pwd, salt, ENC_PBKDF2_ITERATIONS, ['encrypt']);
+    const aad = new TextEncoder().encode(`Wellness:${ENC_BACKUP_FORMAT}`);
+    const cipherBuf = await c.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: aad },
+        key,
+        new TextEncoder().encode(String(rawPlainJson || ''))
+    );
+    return JSON.stringify({
+        app: 'Wellness',
+        format: ENC_BACKUP_FORMAT,
+        kdf: 'PBKDF2',
+        hash: 'SHA-256',
+        iterations: ENC_PBKDF2_ITERATIONS,
+        cipher: 'AES-GCM',
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ciphertext: bytesToBase64(new Uint8Array(cipherBuf))
+    }, null, 2);
+}
+
+export async function buildEncryptedBackupJSON(password, customStore) {
+    const plainJson = buildBackupJSON(customStore);
+    return encryptBackupJSON(plainJson, password);
+}
+
+export async function decryptBackupJSON(rawText, password) {
+    const txt = String(rawText || '').trim();
+    if (!txt) return { ok: false, reason: 'empty' };
+    if (txt.length > 4500000) return { ok: false, reason: 'invalid' };
+    let parsed;
+    try {
+        parsed = JSON.parse(txt);
+    } catch {
+        return { ok: false, reason: 'invalid' };
+    }
+    if (
+        !isPlainObj(parsed) ||
+        parsed.app !== 'Wellness' ||
+        parsed.format !== ENC_BACKUP_FORMAT ||
+        parsed.kdf !== 'PBKDF2' ||
+        parsed.cipher !== 'AES-GCM' ||
+        !Number.isInteger(parsed.iterations) ||
+        parsed.iterations < 100000 ||
+        parsed.iterations > 2000000
+    ) {
+        return { ok: false, reason: 'invalid' };
+    }
+    const salt = base64ToBytes(parsed.salt);
+    const iv = base64ToBytes(parsed.iv);
+    const ciphertext = base64ToBytes(parsed.ciphertext);
+    if (!salt || salt.length < 8 || !iv || iv.length !== 12 || !ciphertext || ciphertext.length < 16) {
+        return { ok: false, reason: 'invalid' };
+    }
+    const pwd = String(password || '');
+    if (!pwd) return { ok: false, reason: 'password_required' };
+    const c = getCryptoApi();
+    if (!c) return { ok: false, reason: 'unsupported' };
+    let plainBytes;
+    try {
+        const key = await deriveBackupAesKey(pwd, salt, parsed.iterations, ['decrypt']);
+        const aad = new TextEncoder().encode(`Wellness:${ENC_BACKUP_FORMAT}`);
+        const buf = await c.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad }, key, ciphertext);
+        plainBytes = new Uint8Array(buf);
+    } catch {
+        return { ok: false, reason: 'wrong_password' };
+    }
+    try {
+        const plainText = new TextDecoder().decode(plainBytes);
+        return parseBackupJSON(plainText);
+    } catch {
+        return { ok: false, reason: 'invalid' };
+    }
+}
+
 export function parseBackupJSON(rawText) {
     const txt = String(rawText || '').trim();
     if (!txt) return { ok: false, reason: 'empty' };
-    if (txt.length > 3000000) return { ok: false, reason: 'invalid' };
+    if (txt.length > 4500000) return { ok: false, reason: 'invalid' };
     try {
         const parsed = JSON.parse(txt);
         if (!isPlainObj(parsed)) return { ok: false, reason: 'invalid' };
         if (parsed.app !== undefined && parsed.app !== 'Wellness') return { ok: false, reason: 'invalid' };
+        if (parsed.format === ENC_BACKUP_FORMAT) return { ok: false, reason: 'encrypted' };
         if (parsed.version !== undefined && (typeof parsed.version !== 'number' || !Number.isFinite(parsed.version) || parsed.version < 1 || parsed.version > 20)) {
             return { ok: false, reason: 'invalid' };
         }
@@ -204,6 +348,9 @@ export function applyBackupSnapshot(data, customStore) {
         for (const k in data) store.setItem(k, data[k]);
         if (snapshot.wellness_pin_hash) {
             store.setItem('wellness_pin_hash', snapshot.wellness_pin_hash);
+        }
+        if (snapshot.wellness_pin_lockout) {
+            store.setItem('wellness_pin_lockout', snapshot.wellness_pin_lockout);
         }
         return true;
     } catch {

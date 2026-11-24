@@ -92,7 +92,7 @@ test('getInventoryStatus detects out-of-stock, low-stock, expired, and expiring-
 
 test('PIN hashing and verification roundtrip succeeds and rejects wrong PIN', async () => {
     const hash = await hashPin('4829');
-    assert.ok(hash.startsWith('sha256:') || hash.startsWith('fb:'));
+    assert.ok(hash.startsWith('pbkdf2_v1:'));
     assert.equal(await verifyPin('4829', hash), true);
     assert.equal(await verifyPin('0000', hash), false);
 });
