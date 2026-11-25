@@ -36,7 +36,19 @@ import {
     updateInventoryAlert,
     updateMissedBadge
 } from '../views/daily.js';
-import { renderMedsList, setMedsFilter } from '../views/meds.js';
+import { renderMedsList, setMedsFilter, updateMedsDrugGuideVisibility } from '../views/meds.js';
+import {
+    addProductToMeds,
+    addSelectedDrugToMeds,
+    closeDrugGuideDetail,
+    handleDrugGuideSearchInput,
+    initDrugGuideView,
+    openDrugGuideDetail,
+    renderDrugGuideDetail,
+    renderDrugGuideResults,
+    selectDrugGuideForm,
+    showMoreDrugGuideProducts
+} from '../views/drugGuide.js';
 import { changeMonth, renderCalendar, renderWeeklyAccordion } from '../views/calendar.js';
 import {
     deleteAppointment,
@@ -248,7 +260,7 @@ function openSettings(section) {
 
 function updateNav(v) {
     const ids = ['daily', 'meds', 'monthly', 'appointments', 'settings'];
-    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments' };
+    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments', 'drug-guide': 'meds' };
     const active = map[v] || v;
     ids.forEach(id => {
         const el = document.getElementById('nav-' + id);
@@ -283,9 +295,10 @@ function fillTabs(v) {
 }
 
 export function switchView(viewName) {
+    if (viewName === 'drug-guide' && !isModuleEnabled('drugGuide')) viewName = 'meds';
     uiState.currentView = viewName;
     clearBackupBoxes();
-    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics'].forEach(v => {
+    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'drug-guide'].forEach(v => {
         const el = document.getElementById(`view-${v}`);
         if (el) el.classList.add('hidden');
     });
@@ -303,6 +316,7 @@ export function switchView(viewName) {
     if (viewName === 'notes') initNotesView();
     if (viewName === 'meds') renderMedsList();
     if (viewName === 'metrics') initMetricsView();
+    if (viewName === 'drug-guide') initDrugGuideView();
     fillTabs(viewName);
     updateNav(viewName);
     if (viewName === 'appointments') initApptView();
@@ -446,7 +460,10 @@ registerShellHandlers({
     renderInboxList,
     renderEmergencyCardBody,
     showPinLockIfNeeded,
-    toggleMed
+    toggleMed,
+    updateMedsDrugGuideVisibility,
+    renderDrugGuideResults,
+    renderDrugGuideDetail
 });
 
 export function bindEvents() {
@@ -546,6 +563,13 @@ export function bindEvents() {
             case 'save-water-cfg': saveWaterSettings(); break;
             case 'save-metric': saveMetric(); break;
             case 'delete-metric': deleteMetric(el.dataset.id); break;
+            case 'open-drug-guide': switchView('drug-guide'); break;
+            case 'dg-open-drug': openDrugGuideDetail(el.dataset.drugId); break;
+            case 'dg-close-detail': closeDrugGuideDetail(); break;
+            case 'dg-select-form': selectDrugGuideForm(el.dataset.formIndex, el.dataset.strength || ''); break;
+            case 'dg-add-to-meds': addSelectedDrugToMeds(); break;
+            case 'dg-add-product-to-meds': addProductToMeds(parseInt(el.dataset.productIndex, 10)); break;
+            case 'dg-show-more': showMoreDrugGuideProducts(); break;
             default: break;
         }
     });
@@ -572,6 +596,13 @@ export function bindEvents() {
         medsSearchInput.addEventListener('input', (e) => {
             uiState.medsSearchQuery = e.target.value || '';
             renderMedsList();
+        });
+    }
+
+    const dgSearchInput = document.getElementById('dg-search-input');
+    if (dgSearchInput) {
+        dgSearchInput.addEventListener('input', (e) => {
+            handleDrugGuideSearchInput(e.target.value || '');
         });
     }
 
@@ -641,6 +672,7 @@ export function initApp() {
     setupImportGuard();
     updateThemeButtons();
     updateDrugGuideSectionVisibility();
+    updateMedsDrugGuideVisibility();
     renderDailyView();
     syncStateToInbox();
     showPinLockIfNeeded();

@@ -177,6 +177,8 @@ export function setAppLang(lang) {
     if (uiState.currentView === 'notes') uiShell.renderNotesList();
     if (uiState.currentView === 'appointments') uiShell.renderApptList();
     if (uiState.currentView === 'metrics') uiShell.initMetricsView();
+    if (uiState.currentView === 'drug-guide' && uiShell.renderDrugGuideResults) uiShell.renderDrugGuideResults();
+    if (!document.getElementById('drug-guide-detail-modal')?.classList.contains('hidden') && uiShell.renderDrugGuideDetail) uiShell.renderDrugGuideDetail();
     if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
     if (!document.getElementById('sec-drugGuide')?.classList.contains('hidden')) renderDrugGuideInfo();
     if (!document.getElementById('sec-profile').classList.contains('hidden')) renderProfileSettings();
@@ -268,6 +270,17 @@ export function updateDrugGuideSectionVisibility() {
     }
 }
 
+export function formatNomenclatureEdition(edition, lang = getLang()) {
+    if (!edition) return '—';
+    const norm = String(edition).trim().toLowerCase();
+    if (norm === 'août 2026' || norm === 'aout 2026' || norm === 'أوت 2026' || norm === 'august 2026') {
+        if (lang === 'ar') return 'أوت 2026';
+        if (lang === 'fr') return 'août 2026';
+        return 'August 2026';
+    }
+    return String(edition);
+}
+
 export async function renderDrugGuideInfo(opts = {}) {
     const box = typeof document !== 'undefined' ? document.getElementById('drug-guide-info-box') : null;
     if (!box) return null;
@@ -300,7 +313,7 @@ export async function renderDrugGuideInfo(opts = {}) {
         return { available: false };
     }
     const meta = guide.meta;
-    const edition = meta.nomenclature?.edition || '—';
+    const edition = formatNomenclatureEdition(meta.nomenclature?.edition, curLang);
     const disclaimer = (meta.disclaimer && (meta.disclaimer[curLang] || meta.disclaimer.en || meta.disclaimer.ar)) || '';
     currentBox.innerHTML = `
         <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
@@ -319,6 +332,7 @@ export function toggleModule(key, enabled) {
     setModuleEnabled(key, enabled);
     renderModulesSettings();
     updateDrugGuideSectionVisibility();
+    if (uiShell.updateMedsDrugGuideVisibility) uiShell.updateMedsDrugGuideVisibility();
     uiShell.fillTabs(uiState.currentView);
     uiShell.renderDailyView();
     showToast(t('toastModuleUpdated'), '🧩');

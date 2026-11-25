@@ -29,14 +29,14 @@
 </div>
 
 <!-- Header Section -->
-<header class="sticky top-2 z-40 px-3">
+<header class="sticky top-0 z-40 px-3 pb-1 header-backdrop">
     <div class="relative max-w-md mx-auto rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md px-3.5 py-2 flex items-center justify-between gap-2">
         <div class="w-12 h-12 shrink-0" aria-hidden="true"></div>
         <div class="flex items-center justify-center gap-3 min-w-0">
             <div class="logo-pulse w-10 h-10 shrink-0 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
             <div class="text-center min-w-0">
                 <h1 class="brand-title text-base font-black leading-none">WELLNESS</h1>
-                <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5 truncate" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
+                <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5 leading-tight" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
             </div>
         </div>
         <button id="inbox-btn" type="button" data-action="open-inbox" aria-label="فتح صندوق الإشعارات" data-i18n-aria="inboxBtnLabel" class="relative shrink-0 touch-target w-12 h-12 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
@@ -117,6 +117,15 @@
         <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
             <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="myMedsTitle">أدويتي</h2>
             <button type="button" data-action="open-add-modal" class="btn-primary" data-i18n="addMedBtn">➕ إضافة دواء</button>
+        </div>
+        <div id="meds-drug-guide-entry" class="hidden">
+            <button type="button" data-action="open-drug-guide" class="w-full bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-start cursor-pointer min-h-[56px]">
+                <div class="space-y-0.5 min-w-0">
+                    <div class="font-black text-xs text-[var(--color-primary)] dark:text-indigo-300" data-i18n="openDrugGuideBtn">🔍 فتح دليل الأدوية</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="drugGuideEntryDesc">بحث محلي بالمادة الفعالة أو الاسم التجاري أو رقم التسجيل</p>
+                </div>
+                <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
+            </button>
         </div>
         <div class="bg-white dark:bg-slate-900 p-3.5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="🔍 ابحث عن دواء بالاسم أو الجرعة..." class="w-full min-h-[48px] px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
@@ -208,9 +217,10 @@
             </div>
         </div>
         <div id="settings-drug-guide-item" class="hidden bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="drugGuide" aria-expanded="false" aria-controls="sec-drugGuide" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secDrugGuide">💊 دليل الأدوية المحلي</span><span id="chev-drugGuide" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <button type="button" data-action="toggle-section" data-section="drugGuide" aria-expanded="false" aria-controls="sec-drugGuide" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secDrugGuide">💊 معلومات الدليل</span><span id="chev-drugGuide" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-drugGuide" class="hidden px-4 pb-4 space-y-3">
                 <div id="drug-guide-info-box" class="space-y-2.5"></div>
+                <button type="button" data-action="open-drug-guide" class="w-full btn-primary" data-i18n="openDrugGuideBtn">🔍 فتح دليل الأدوية</button>
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
@@ -497,10 +507,40 @@
         </div>
     </section>
 
+    <!-- VIEW 9: DRUG GUIDE (Optional Module) -->
+    <section id="view-drug-guide" class="hidden space-y-4" aria-label="دليل الأدوية" data-i18n-aria="ariaDrugGuideView">
+        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
+            <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="drugGuideTitle">دليل الأدوية</h2>
+            <button type="button" data-action="switch-view" data-view="meds" class="btn-secondary" data-i18n="backBtn">رجوع</button>
+        </div>
+        <div id="dg-search-disclaimer" class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed" data-i18n="drugGuideDefaultDisclaimer">معلومة استرشادية فقط وليست وصفة طبية. راجع طبيبك أو صيدلانيك.</div>
+        <div class="bg-white dark:bg-slate-900 p-3.5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800">
+            <input type="search" id="dg-search-input" data-i18n-placeholder="drugGuideSearchPlaceholder" placeholder="🔍 ابحث بالاسم العلمي، التجاري، أو رقم التسجيل..." class="w-full min-h-[48px] px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
+        </div>
+        <div id="dg-results-list" class="space-y-3"></div>
+    </section>
+
 </main>
 
 <!-- Floating Action Button (Quick Add Med) -->
 <button id="fab-add-med" type="button" data-action="open-add-modal" class="fab-btn" aria-label="إضافة دواء جديد" data-i18n-aria="fabAddMed"></button>
+
+<!-- Modal: Drug Guide Substance Detail -->
+<div id="drug-guide-detail-modal" role="dialog" aria-modal="true" aria-labelledby="dg-detail-title" class="fixed inset-0 bg-black/60 z-[48] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-5 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[88vh] flex flex-col">
+        <div class="shrink-0 space-y-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div id="dg-detail-disclaimer" class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-2.5 text-[11px] text-amber-900 dark:text-amber-200 leading-relaxed"></div>
+            <div class="flex justify-between items-start gap-2">
+                <div class="min-w-0">
+                    <h3 id="dg-detail-title" class="font-black text-slate-900 dark:text-slate-100 text-base leading-snug"></h3>
+                    <p id="dg-detail-inn" class="hidden text-xs text-slate-600 dark:text-slate-300 font-medium mt-0.5"></p>
+                </div>
+                <button type="button" data-action="dg-close-detail" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target shrink-0 rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
+            </div>
+        </div>
+        <div id="dg-detail-body" class="flex-1 overflow-y-auto space-y-3.5 pe-0.5"></div>
+    </div>
+</div>
 
 <!-- Modal: Add Custom Med -->
 <div id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
@@ -510,8 +550,10 @@
             <button type="button" data-action="close-add-modal" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
         <input type="text" id="custom-name" data-i18n-placeholder="medNamePlaceholder" placeholder="اسم الدواء" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
         <select id="custom-type" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
+        <input type="text" id="custom-strength" data-i18n-placeholder="medStrengthPlaceholder" placeholder="التركيز (مثال: 500 mg)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+        <div id="add-guide-prescription-alert" role="status" class="hidden bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed" data-i18n="drugGuideEnterDoseAlert">أدخل الجرعة من وصفة طبيبك</div>
+        <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
         <div class="space-y-2"><label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="slotsLabel">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label><div id="add-slots-box" class="flex flex-wrap gap-1.5"></div><div id="add-times-box" class="space-y-1.5"></div><p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="slotsHint">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p></div>
         <div class="space-y-2">
             <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="repeatLabel">التكرار:</label>

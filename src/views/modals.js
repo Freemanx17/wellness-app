@@ -216,9 +216,37 @@ export function skipDoseFromModal() {
 export function openAddModal() {
     initAddForm();
     uiState.editingMedId = null;
+    const alertBox = document.getElementById('add-guide-prescription-alert');
+    if (alertBox) alertBox.classList.add('hidden');
     document.getElementById('add-modal-title').innerText = t('addMedModalTitle');
     document.getElementById('btn-save-med').innerText = t('saveAndAdd');
     document.getElementById('add-modal').classList.remove('hidden');
+}
+
+export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' } = {}) {
+    initAddForm();
+    uiState.editingMedId = null;
+    const g = x => document.getElementById(x);
+    if (g('custom-name')) g('custom-name').value = String(name || '');
+    if (g('custom-dose')) g('custom-dose').value = '';
+    if (g('custom-strength')) g('custom-strength').value = String(strength || '');
+    if (g('custom-type')) g('custom-type').value = MED_TYPES[type] ? type : 'pill';
+
+    // Leave dose, frequency (repeat), and schedule times empty so user enters from prescription
+    uiState.addSlots = [];
+    uiState.addTimes = {};
+    uiState.addDays = [];
+    renderAddSlots();
+    setAddMode(null);
+
+    const alertBox = g('add-guide-prescription-alert');
+    if (alertBox) {
+        alertBox.innerText = t('drugGuideEnterDoseAlert');
+        alertBox.classList.remove('hidden');
+    }
+    if (g('add-modal-title')) g('add-modal-title').innerText = t('addMedModalTitle');
+    if (g('btn-save-med')) g('btn-save-med').innerText = t('saveAndAdd');
+    if (g('add-modal')) g('add-modal').classList.remove('hidden');
 }
 
 export function closeAddModal() {
@@ -230,10 +258,13 @@ export function openEditMed(id) {
     if (!m) return;
     closeDetailModal();
     initAddForm();
+    const alertBox = document.getElementById('add-guide-prescription-alert');
+    if (alertBox) alertBox.classList.add('hidden');
     uiState.editingMedId = id;
     const g = x => document.getElementById(x);
     g('custom-name').value = m.name;
     g('custom-dose').value = m.dose === '-' ? '' : m.dose;
+    if (g('custom-strength')) g('custom-strength').value = m.strength || '';
     g('custom-type').value = MED_TYPES[m.type] ? m.type : guessType(m);
     uiState.addSlots = [...(m.slots && m.slots.length ? m.slots : [m.order || 2])];
     uiState.addTimes = { ...(m.times || {}) };
@@ -271,6 +302,10 @@ function initAddForm() {
     }
     document.getElementById('custom-name').value = '';
     document.getElementById('custom-dose').value = '';
+    const strEl = document.getElementById('custom-strength');
+    if (strEl) strEl.value = '';
+    const alertBox = document.getElementById('add-guide-prescription-alert');
+    if (alertBox) alertBox.classList.add('hidden');
     document.getElementById('custom-duration').value = '0';
     document.getElementById('custom-duration-days').value = '';
     document.getElementById('custom-duration-days').classList.add('hidden');
@@ -294,9 +329,10 @@ function initAddForm() {
 }
 
 export function setAddMode(mode) {
-    uiState.addMode = mode;
+    uiState.addMode = mode || null;
     ['daily', 'days', 'monthly', 'interval'].forEach(m => {
         const btn = document.getElementById('add-mode-' + m);
+        if (!btn) return;
         btn.className = 'w-full ' + (m === mode ? 'btn-primary' : 'btn-secondary');
         btn.setAttribute('aria-pressed', String(m === mode));
     });
@@ -370,6 +406,7 @@ export function saveCustomMed() {
     const dict = getDict(lang);
     const name = document.getElementById('custom-name').value.trim();
     const dose = document.getElementById('custom-dose').value.trim();
+    const strength = (document.getElementById('custom-strength')?.value || '').trim();
     if (!name) { showToast(t('toastEnterMedName', {}, lang), '⚠️'); return; }
     if (uiState.addSlots.length === 0) { showToast(t('toastPickSlot', {}, lang), '⚠️'); return; }
     const slots = [...uiState.addSlots].sort((a, b) => a - b);
@@ -395,11 +432,14 @@ export function saveCustomMed() {
             : lang === 'en'
                 ? `Day ${n} of each month`
                 : `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
-    } else {
+    } else if (uiState.addMode === 'interval') {
         const n = parseInt(document.getElementById('custom-every').value, 10);
         if (!n || n < 2 || n > 365) { showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
         schedule = { type: 'interval', every: n };
         whenText = lang === 'fr' ? `Tous les ${n} jours` : lang === 'en' ? `Every ${n} days` : `يؤخذ كل ${n} أيام`;
+    } else {
+        showToast(t('toastPickRepeat', {}, lang), '⚠️');
+        return;
     }
 
     let durationDays = null;
@@ -453,6 +493,7 @@ export function saveCustomMed() {
         id: uiState.editingMedId || 'custom_' + Date.now(),
         slots,
         name,
+        ...(strength ? { strength } : {}),
         times: Object.fromEntries(slots.map(sl => [sl, isValidHHMM(uiState.addTimes[sl]) ? uiState.addTimes[sl] : DEFAULT_TIMES[sl]])),
         sub: t('customMedSub', {}, lang),
         type: document.getElementById('custom-type').value,
@@ -1072,6 +1113,11 @@ export function closeTopModal() {
     const addModal = document.getElementById('add-modal');
     if (addModal && !addModal.classList.contains('hidden')) {
         closeAddModal();
+        return true;
+    }
+    const dgDetailModal = document.getElementById('drug-guide-detail-modal');
+    if (dgDetailModal && !dgDetailModal.classList.contains('hidden')) {
+        dgDetailModal.classList.add('hidden');
         return true;
     }
     const setupModal = document.getElementById('setup-modal');

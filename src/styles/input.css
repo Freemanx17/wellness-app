@@ -173,75 +173,83 @@ html.high-contrast .brand-title {
     font-weight: 700;
 }
 
-/* ================= الأزرار الموحدة (48dp حد أدنى) ================= */
-.btn-primary,
-.btn-secondary,
-.btn-danger {
-    min-height: 48px;
-    padding: 0.65rem 1rem;
-    border-radius: 1rem;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    transition: transform 0.12s ease, background-color 0.2s ease, opacity 0.2s ease;
-    cursor: pointer;
-}
+@layer components {
+    /* ================= الأزرار الموحدة (48dp حد أدنى) ================= */
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger {
+        min-height: 48px;
+        padding: 0.65rem 1rem;
+        border-radius: 1rem;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        transition: transform 0.12s ease, background-color 0.2s ease, opacity 0.2s ease;
+        cursor: pointer;
+    }
 
-.btn-primary {
-    background-color: var(--color-primary);
-    color: var(--color-on-primary);
-    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.22);
-}
-.btn-primary:hover { background-color: var(--color-primary-hover); }
-.btn-primary:active { transform: scale(0.98); }
+    .btn-primary {
+        background-color: var(--color-primary);
+        color: var(--color-on-primary);
+        box-shadow: 0 4px 12px rgba(67, 56, 202, 0.22);
+    }
+    .btn-primary:hover { background-color: var(--color-primary-hover); }
+    .btn-primary:active { transform: scale(0.98); }
 
-.btn-secondary {
-    background-color: var(--bg-subtle);
-    color: var(--text-main);
-    border: 1px solid var(--border-subtle);
-}
-.btn-secondary:hover { opacity: 0.9; }
-.btn-secondary:active { transform: scale(0.98); }
+    .btn-secondary {
+        background-color: var(--bg-subtle);
+        color: var(--text-main);
+        border: 1px solid var(--border-subtle);
+    }
+    .btn-secondary:hover { opacity: 0.9; }
+    .btn-secondary:active { transform: scale(0.98); }
 
-.btn-danger {
-    background-color: var(--color-danger-bg);
-    color: var(--color-danger);
-    border: 1px solid var(--color-danger-border);
-}
-.btn-danger.btn-danger-solid {
-    background-color: var(--color-danger);
-    color: #ffffff;
-    border: none;
-}
-.btn-danger:active { transform: scale(0.98); }
+    .btn-danger {
+        background-color: var(--color-danger-bg);
+        color: var(--color-danger);
+        border: 1px solid var(--color-danger-border);
+    }
+    .btn-danger.btn-danger-solid {
+        background-color: var(--color-danger);
+        color: #ffffff;
+        border: none;
+    }
+    .btn-danger:active { transform: scale(0.98); }
 
-.touch-target {
-    min-height: 48px;
-    min-width: 48px;
-}
+    .touch-target {
+        min-height: 48px;
+        min-width: 48px;
+    }
 
-/* زر عائم لإضافة دواء */
-.fab-btn {
-    position: fixed;
-    z-index: 35;
-    inset-inline-end: 1rem;
-    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
-    width: 56px;
-    height: 56px;
-    border-radius: 9999px;
-    background-color: var(--color-primary);
-    color: var(--color-on-primary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 10px 25px rgba(67, 56, 202, 0.35);
-    transition: transform 0.15s ease, background-color 0.2s ease;
+    /* زر عائم لإضافة دواء */
+    .fab-btn {
+        position: fixed;
+        z-index: 35;
+        inset-inline-end: 1rem;
+        bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+        width: 56px;
+        height: 56px;
+        border-radius: 9999px;
+        background-color: var(--color-primary);
+        color: var(--color-on-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 10px 25px rgba(67, 56, 202, 0.35);
+        transition: transform 0.15s ease, background-color 0.2s ease;
+    }
+    .fab-btn:hover { background-color: var(--color-primary-hover); }
+    .fab-btn:active { transform: scale(0.93); }
+
+    /* خلفية شريط الحالة والرأس العائم */
+    .header-backdrop {
+        background-color: var(--bg-app);
+        padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+    }
 }
-.fab-btn:hover { background-color: var(--color-primary-hover); }
-.fab-btn:active { transform: scale(0.93); }
 
 /* التركيز بلوحة المفاتيح */
 button:focus-visible,

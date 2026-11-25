@@ -1,8 +1,14 @@
 import { getInventoryStatus } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
+import { isModuleEnabled } from '../lib/modules.js';
 import { daysBetween, esc, medIcon, readArr } from '../lib/storage.js';
 import { formatInvChips, isMedCourseEnded, slotLabel, uiState } from './shared.js';
+
+export function updateMedsDrugGuideVisibility() {
+    const entry = document.getElementById('meds-drug-guide-entry');
+    if (entry) entry.classList.toggle('hidden', !isModuleEnabled('drugGuide'));
+}
 
 function updateMedsFilterButtons() {
     ['all', 'active', 'alerts'].forEach(mode => {
@@ -16,6 +22,9 @@ function updateMedsFilterButtons() {
 
 function renderMedListItem(m, lang, dict) {
     let badges = '';
+    if (m.strength) {
+        badges += `<span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-md">${esc(m.strength)}</span>`;
+    }
     if (m.durationDays && m.startDate) {
         const idx = daysBetween(m.startDate, new Date());
         if (idx >= m.durationDays) badges += `<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(t('medEnded', {}, lang))}</span>`;
@@ -40,6 +49,7 @@ export function setMedsFilter(filter) {
 }
 
 export function renderMedsList() {
+    updateMedsDrugGuideVisibility();
     const box = document.getElementById('meds-list');
     if (!box) return;
     const lang = getLang();

@@ -311,7 +311,7 @@ test('settings Drug Guide info panel renders metadata safely, stays hidden when 
         assert.ok(infoBox.innerHTML.includes('2026.11.25'));
         assert.ok(infoBox.innerHTML.includes('1033'));
         assert.ok(infoBox.innerHTML.includes('5425'));
-        assert.ok(infoBox.innerHTML.includes('août 2026'));
+        assert.ok(infoBox.innerHTML.includes('أوت 2026'));
         assert.ok(infoBox.innerHTML.includes('معلومة عامة وليست وصفة طبية'));
         assert.ok(infoBox.innerHTML.includes('الأوصاف مساعِدة وغير مراجَعة طبياً'));
 
