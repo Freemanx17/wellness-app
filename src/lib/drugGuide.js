@@ -7,7 +7,7 @@ export const DRUG_GUIDE_BUNDLED_MANIFEST_URL = 'assets/data/latest.json'; // tin
 // Fixed URL you control (GitHub Pages). Leave empty to disable online updates.
 export const DRUG_GUIDE_MANIFEST_URL = '';
 // ECDSA P-256 public key (JWK) printed by scripts/gen-drug-guide-keys.mjs. Without it updates are refused.
-export const DRUG_GUIDE_PUBLIC_KEY = null;
+export const DRUG_GUIDE_PUBLIC_KEY = {"kty":"EC","x":"MMqCKfQqUo_buPbKqA0yakcCB3gpcEK7d7DFwBqVjzE","y":"OJ0XSelCfnDjWOlZb3tB4nWhqTPVzzYHrEBY8fxRY1s","crv":"P-256"};
 
 const DB_NAME = 'wellness_drug_guide';
 const STORE = 'guide';
