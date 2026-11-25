@@ -207,6 +207,12 @@
                 <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
             </div>
         </div>
+        <div id="settings-drug-guide-item" class="hidden bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <button type="button" data-action="toggle-section" data-section="drugGuide" aria-expanded="false" aria-controls="sec-drugGuide" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secDrugGuide">💊 دليل الأدوية المحلي</span><span id="chev-drugGuide" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
+            <div id="sec-drugGuide" class="hidden px-4 pb-4 space-y-3">
+                <div id="drug-guide-info-box" class="space-y-2.5"></div>
+            </div>
+        </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="profile" aria-expanded="false" aria-controls="sec-profile" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secProfile">🪪 البطاقة الطبية والطوارئ</span><span id="chev-profile" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-profile" class="hidden px-4 pb-4 space-y-3">

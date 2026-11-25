@@ -99,7 +99,8 @@ import {
     updateHijriModal,
     updateLangButtons,
     updateReportEditUI,
-    updateThemeButtons
+    updateThemeButtons,
+    updateDrugGuideSectionVisibility
 } from '../views/settings.js';
 import {
     cancelCustomConfirm,
@@ -639,6 +640,7 @@ export function initApp() {
     if (canShare()) document.getElementById('share-btn')?.classList.remove('hidden');
     setupImportGuard();
     updateThemeButtons();
+    updateDrugGuideSectionVisibility();
     renderDailyView();
     syncStateToInbox();
     showPinLockIfNeeded();

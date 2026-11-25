@@ -18,7 +18,7 @@ export const CHIP_ORDER = [6, 0, 1, 2, 3, 4, 5];
 
 export const FONT_SCALES = { 1: 1, 2: 1.15, 3: 1.3 };
 
-export const SECTIONS = ['modules', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'];
+export const SECTIONS = ['modules', 'drugGuide', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'];
 
 export const TAB_GROUPS = { monthly: 'cal', weekly: 'cal', appointments: 'care', notes: 'care', metrics: 'care' };
 

@@ -458,7 +458,18 @@ const DICT = {
         aboutAppLine: 'Wellness (الإصدار 1.0.0) — رفيق شخصي لتنظيم مواعيد الأدوية والمواعيد الطبية والملاحظات الصحية محلياً دون اتصال بالإنترنت.',
         aboutDisclaimerMain: 'إخلاء مسؤولية طبي: هذا التطبيق أداة مساعدة للتذكير والتنظيم فقط، ولا يقدّم تشخيصاً ولا توصيات علاجية ولا يغني عن الطبيب أو الصيدلاني. المستخدم هو المسؤول عن التحقق من أدويته وجرعاته وقراراته الصحية.',
         aboutDisclaimerSources: 'مراجعة المصادر والميزات المساعدة: أي معلومة أو قراءة قد تصدر عن ماسح باركود أو دليل أدوية أو ميزة مساعدة بالذكاء الاصطناعي تبقى معلومات استرشادية فقط ويجب مراجعتها والتأكد منها قبل الاعتماد عليها.',
-        aboutPrivacyNote: 'الخصوصية والتخزين: جميع بياناتك الأساسية محفوظة محلياً على جهازك فقط. استخدم النسخ الاحتياطي المشفّر لحفظ نسخة خارجية.'
+        aboutPrivacyNote: 'الخصوصية والتخزين: جميع بياناتك الأساسية محفوظة محلياً على جهازك فقط. استخدم النسخ الاحتياطي المشفّر لحفظ نسخة خارجية.',
+        modDrugGuideTitle: '💊 دليل الأدوية المحلي',
+        modDrugGuideDesc: 'دليل أدوية محلي معلوماتي، بعض الأوصاف مولَّدة بمساعدة الذكاء الاصطناعي وغير مراجَعة.',
+        secDrugGuide: '💊 دليل الأدوية المحلي',
+        drugGuideLoading: 'جارٍ التحقق من الدليل المحلي...',
+        drugGuideUnavailable: 'الدليل غير متاح',
+        drugGuideVersionLabel: 'الإصدار:',
+        drugGuideDateLabel: 'التاريخ:',
+        drugGuideSubstancesLabel: 'عدد المواد الفعالة:',
+        drugGuidePresentationsLabel: 'عدد التقديمات:',
+        drugGuideNomenclatureLabel: 'طبعة النوميكلاتور:',
+        drugGuideUnreviewedNotice: 'الأوصاف مساعِدة وغير مراجَعة طبياً'
     },
     fr: {
         appTitle: 'Wellness - Compagnon Médical',
@@ -915,7 +926,18 @@ const DICT = {
         aboutAppLine: 'Wellness (v1.0.0) — Compagnon personnel hors ligne pour organiser vos prises de médicaments, rendez-vous médicaux et notes de santé sur votre appareil.',
         aboutDisclaimerMain: 'Avertissement médical : cette application est un outil de rappel et d’organisation uniquement. Elle ne fournit ni diagnostic ni conseil posologique et ne remplace pas un médecin ou un pharmacien. L’utilisateur reste seul responsable de ses médicaments et de ses décisions.',
         aboutDisclaimerSources: 'Vérification des sources : toute information issue d’un lecteur de code-barres, d’un guide des médicaments ou d’une aide par IA doit être relue et vérifiée avant d’être utilisée.',
-        aboutPrivacyNote: 'Confidentialité et stockage : vos données restent enregistrées localement sur votre appareil. Utilisez les sauvegardes JSON chiffrées pour protéger vos copies.'
+        aboutPrivacyNote: 'Confidentialité et stockage : vos données restent enregistrées localement sur votre appareil. Utilisez les sauvegardes JSON chiffrées pour protéger vos copies.',
+        modDrugGuideTitle: '💊 Guide local des médicaments',
+        modDrugGuideDesc: 'Guide local informatif des médicaments ; certaines descriptions sont assistées par IA et non révisées.',
+        secDrugGuide: '💊 Guide local des médicaments',
+        drugGuideLoading: 'Chargement des informations du guide...',
+        drugGuideUnavailable: 'Le guide est indisponible',
+        drugGuideVersionLabel: 'Version :',
+        drugGuideDateLabel: 'Date :',
+        drugGuideSubstancesLabel: 'Substances actives :',
+        drugGuidePresentationsLabel: 'Présentations :',
+        drugGuideNomenclatureLabel: 'Édition de la nomenclature :',
+        drugGuideUnreviewedNotice: 'Les descriptions sont fournies à titre indicatif et ne sont pas révisées médicalement'
     },
     en: {
         appTitle: 'Wellness - Medication & Care Companion',
@@ -1372,7 +1394,18 @@ const DICT = {
         aboutAppLine: 'Wellness (v1.0.0) — Offline-first personal companion for organizing medication schedules, medical appointments, and health notes locally on your device.',
         aboutDisclaimerMain: 'Medical Disclaimer: This app is a personal reminder and organization tool only. It does not provide medical diagnosis or dosing advice and does not replace a doctor or pharmacist. Users remain responsible for verifying their medications and health decisions.',
         aboutDisclaimerSources: 'Source Review Notice: Any information returned by a barcode/text scanner, drug guide, or AI-assisted feature must be reviewed and verified before relying on it.',
-        aboutPrivacyNote: 'Privacy & Storage: All core data stays locally on your device. Use encrypted JSON backups when storing copies externally.'
+        aboutPrivacyNote: 'Privacy & Storage: All core data stays locally on your device. Use encrypted JSON backups when storing copies externally.',
+        modDrugGuideTitle: '💊 Local Drug Guide',
+        modDrugGuideDesc: 'Informational local drug guide; some descriptions are AI-assisted and unreviewed.',
+        secDrugGuide: '💊 Local Drug Guide',
+        drugGuideLoading: 'Checking local drug guide...',
+        drugGuideUnavailable: 'Drug guide unavailable',
+        drugGuideVersionLabel: 'Version:',
+        drugGuideDateLabel: 'Date:',
+        drugGuideSubstancesLabel: 'Active substances:',
+        drugGuidePresentationsLabel: 'Presentations:',
+        drugGuideNomenclatureLabel: 'Nomenclature edition:',
+        drugGuideUnreviewedNotice: 'Descriptions are assistive and not medically reviewed'
     }
 };
 

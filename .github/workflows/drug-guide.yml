@@ -1,0 +1,72 @@
+name: Drug guide (build, sign, publish)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Guide version (e.g. 2026.12.01). Empty = today.'
+        required: false
+      require_reviewed:
+        description: 'Fail if any entry is still "unreviewed" (use for real releases)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['data/drug-guide.*', 'scripts/build-drug-guide.mjs']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: drug-guide-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test the guide and the client verification code
+        run: node --test tests/drugGuide.test.js
+
+      - name: Build and sign
+        env:
+          DRUG_GUIDE_PRIVATE_KEY: ${{ secrets.DRUG_GUIDE_PRIVATE_KEY }}
+          DRUG_GUIDE_BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/drug-guide/
+        run: |
+          set -euo pipefail
+          if [ -z "${DRUG_GUIDE_PRIVATE_KEY}" ]; then
+            echo "::error::Secret DRUG_GUIDE_PRIVATE_KEY is missing (run scripts/gen-drug-guide-keys.mjs once)"; exit 1
+          fi
+          ARGS="--out site/drug-guide --sign"
+          if [ -n "${{ github.event.inputs.version }}" ]; then ARGS="$ARGS --version ${{ github.event.inputs.version }}"; fi
+          if [ "${{ github.event.inputs.require_reviewed }}" = "true" ]; then ARGS="$ARGS --require-reviewed"; fi
+          node scripts/build-drug-guide.mjs $ARGS
+          cat site/drug-guide/latest.json
+
+      - name: Keep a copy to bundle in the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: drug-guide-bundled
+          path: site/drug-guide/drug-guide.json
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

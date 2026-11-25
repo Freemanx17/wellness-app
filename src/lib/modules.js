@@ -3,6 +3,7 @@ import { getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from 
 export const DEFAULT_MODULES = {
     water: false,
     metrics: false,
+    drugGuide: false,
     streak: true,
     weeklySummary: true,
     upcoming: true

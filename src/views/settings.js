@@ -8,9 +8,10 @@ import {
     decryptBackupJSON,
     parseBackupJSON
 } from '../lib/backup.js';
+import { loadDrugGuide } from '../lib/drugGuide.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from '../lib/i18n.js';
 import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
-import { getModules, setModuleEnabled } from '../lib/modules.js';
+import { getModules, isModuleEnabled, setModuleEnabled } from '../lib/modules.js';
 import { canShare, shareJsonFile, shareText } from '../lib/native.js';
 import {
     disableNotifications,
@@ -177,6 +178,7 @@ export function setAppLang(lang) {
     if (uiState.currentView === 'appointments') uiShell.renderApptList();
     if (uiState.currentView === 'metrics') uiShell.initMetricsView();
     if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
+    if (!document.getElementById('sec-drugGuide')?.classList.contains('hidden')) renderDrugGuideInfo();
     if (!document.getElementById('sec-profile').classList.contains('hidden')) renderProfileSettings();
     if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
     if (!document.getElementById('sec-report').classList.contains('hidden')) updateReportEditUI();
@@ -209,6 +211,7 @@ export function toggleSection(id, force) {
     if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
 
     if (id === 'modules') renderModulesSettings();
+    if (id === 'drugGuide') renderDrugGuideInfo();
     if (id === 'profile') renderProfileSettings();
     if (id === 'security') renderSecuritySettings();
     if (id === 'report') updateReportEditUI();
@@ -234,6 +237,7 @@ export function renderModulesSettings() {
     const defs = [
         ['water', 'modWaterTitle', 'modWaterDesc'],
         ['metrics', 'modMetricsTitle', 'modMetricsDesc'],
+        ['drugGuide', 'modDrugGuideTitle', 'modDrugGuideDesc'],
         ['streak', 'modStreakTitle', 'modStreakDesc'],
         ['weeklySummary', 'modWeeklyTitle', 'modWeeklyDesc'],
         ['upcoming', 'modUpcomingTitle', 'modUpcomingDesc']
@@ -249,9 +253,72 @@ export function renderModulesSettings() {
     `).join('');
 }
 
+export function updateDrugGuideSectionVisibility() {
+    const item = document.getElementById('settings-drug-guide-item');
+    if (!item) return;
+    const enabled = isModuleEnabled('drugGuide');
+    item.classList.toggle('hidden', !enabled);
+    if (!enabled) {
+        const sec = document.getElementById('sec-drugGuide');
+        const chev = document.getElementById('chev-drugGuide');
+        const btn = document.querySelector('[data-action="toggle-section"][data-section="drugGuide"]');
+        if (sec) sec.classList.add('hidden');
+        if (chev) chev.style.transform = '';
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+}
+
+export async function renderDrugGuideInfo(opts = {}) {
+    const box = typeof document !== 'undefined' ? document.getElementById('drug-guide-info-box') : null;
+    if (!box) return null;
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('drugGuide', opts.store)) {
+        box.innerHTML = '';
+        return null;
+    }
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">${esc(t('drugGuideLoading', {}, lang))}</div>`;
+    const loader = opts.loader || loadDrugGuide;
+    let guide = null;
+    try {
+        guide = await loader();
+    } catch {
+        guide = null;
+    }
+    if (typeof document === 'undefined') return null;
+    const currentBox = document.getElementById('drug-guide-info-box');
+    if (!currentBox) return null;
+    if (!isModuleEnabled('drugGuide', opts.store)) {
+        currentBox.innerHTML = '';
+        return null;
+    }
+    const curLang = opts.lang || getLang();
+    if (!guide || !guide.meta || typeof guide.meta.version !== 'string') {
+        currentBox.innerHTML = `
+            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                ${esc(t('drugGuideUnavailable', {}, curLang))}
+            </div>`;
+        return { available: false };
+    }
+    const meta = guide.meta;
+    const edition = meta.nomenclature?.edition || '—';
+    const disclaimer = (meta.disclaimer && (meta.disclaimer[curLang] || meta.disclaimer.en || meta.disclaimer.ar)) || '';
+    currentBox.innerHTML = `
+        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideVersionLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(meta.version)}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideDateLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(meta.date || '—')}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideSubstancesLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(String(meta.count ?? 0))}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuidePresentationsLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(String(meta.productCount ?? 0))}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideNomenclatureLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(edition)}</span></div>
+        </div>
+        ${disclaimer ? `<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(disclaimer)}</div>` : ''}
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('drugGuideUnreviewedNotice', {}, curLang))}</p>`;
+    return { available: true, version: meta.version };
+}
+
 export function toggleModule(key, enabled) {
     setModuleEnabled(key, enabled);
     renderModulesSettings();
+    updateDrugGuideSectionVisibility();
     uiShell.fillTabs(uiState.currentView);
     uiShell.renderDailyView();
     showToast(t('toastModuleUpdated'), '🧩');
