@@ -77,13 +77,16 @@ import {
     BATTERY_CONTENT,
     bumpActivity,
     changeHijriOffset,
+    checkDrugGuideUpdatesNow,
     copyBackupCode,
     copyReport,
     disablePinLock,
     exportJsonBackup,
     generateBackupCode,
     handleImportJsonFile,
+    installPendingDrugGuideUpdate,
     makeReport,
+    maybeAutoUpdateDrugGuide,
     pasteFromClipboard,
     renderGuide,
     renderModulesSettings,
@@ -92,6 +95,7 @@ import {
     renderSecuritySettings,
     renderStats,
     restoreFromCode,
+    rollbackDrugGuideVersion,
     savePinSetup,
     saveProfileFromSettings,
     saveUserName,
@@ -103,6 +107,8 @@ import {
     shareBackupCode,
     shareReport,
     toggleContrast,
+    toggleDrugGuideAutoUpdate,
+    toggleDrugGuideWifiOnly,
     toggleModule,
     toggleRem2,
     toggleReportEdit,
@@ -335,6 +341,7 @@ export function handleAppResume() {
     updateInventoryAlert();
     renderUpcoming();
     syncStateToInbox();
+    maybeAutoUpdateDrugGuide().catch(() => {});
     if (uiState.backgroundAt && Date.now() - uiState.backgroundAt > 60000) {
         showPinLockIfNeeded();
     }
@@ -570,6 +577,9 @@ export function bindEvents() {
             case 'dg-add-to-meds': addSelectedDrugToMeds(); break;
             case 'dg-add-product-to-meds': addProductToMeds(parseInt(el.dataset.productIndex, 10)); break;
             case 'dg-show-more': showMoreDrugGuideProducts(); break;
+            case 'dg-check-update': checkDrugGuideUpdatesNow(); break;
+            case 'dg-install-update': installPendingDrugGuideUpdate(); break;
+            case 'dg-rollback': rollbackDrugGuideVersion(); break;
             default: break;
         }
     });
@@ -583,6 +593,8 @@ export function bindEvents() {
         else if (action === 'toggle-rem2') toggleRem2();
         else if (action === 'toggle-contrast') toggleContrast();
         else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
+        else if (action === 'dg-toggle-auto-update') toggleDrugGuideAutoUpdate(el.checked);
+        else if (action === 'dg-toggle-wifi-only') toggleDrugGuideWifiOnly(el.checked);
         else if (action === 'metric-type-change') updateMetricPlaceholder();
         else if (action === 'metrics-filter') { uiState.metricsFilter = el.value || 'all'; renderMetricsList(); }
         else if (action === 'stats-days') renderStats();
@@ -677,6 +689,7 @@ export function initApp() {
     syncStateToInbox();
     showPinLockIfNeeded();
     bumpActivity();
+    maybeAutoUpdateDrugGuide().catch(() => {});
     if (uiState.maintTimer) clearTimeout(uiState.maintTimer);
     uiState.maintTimer = setTimeout(maintTick, 60000);
 }

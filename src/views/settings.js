@@ -8,7 +8,14 @@ import {
     decryptBackupJSON,
     parseBackupJSON
 } from '../lib/backup.js';
-import { loadDrugGuide } from '../lib/drugGuide.js';
+import {
+    checkDrugGuideManifest,
+    hasPreviousDrugGuide,
+    installDrugGuideUpdate,
+    loadDrugGuide,
+    rollbackDrugGuide
+} from '../lib/drugGuide.js';
+import { invalidateDrugGuideCache } from './drugGuide.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from '../lib/i18n.js';
 import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
 import { getModules, isModuleEnabled, setModuleEnabled } from '../lib/modules.js';
@@ -281,12 +288,345 @@ export function formatNomenclatureEdition(edition, lang = getLang()) {
     return String(edition);
 }
 
+const DG_AUTO_UPDATE_KEY = 'wellness_dg_auto_update';
+const DG_WIFI_ONLY_KEY = 'wellness_dg_wifi_only';
+const DG_LAST_CHECKED_KEY = 'wellness_dg_last_checked';
+const DG_LAST_UPDATED_KEY = 'wellness_dg_last_updated';
+
+export const dgUpdateState = {
+    currentVersion: '0.0.0',
+    checking: false,
+    installing: false,
+    pendingUpdate: null,
+    statusMessage: '',
+    statusTone: 'neutral',
+    hasPrevious: false
+};
+
+export function resetDrugGuideUpdateState() {
+    dgUpdateState.currentVersion = '0.0.0';
+    dgUpdateState.checking = false;
+    dgUpdateState.installing = false;
+    dgUpdateState.pendingUpdate = null;
+    dgUpdateState.statusMessage = '';
+    dgUpdateState.statusTone = 'neutral';
+    dgUpdateState.hasPrevious = false;
+}
+
+export function isDrugGuideAutoUpdateEnabled(customStore) {
+    return safeGet(DG_AUTO_UPDATE_KEY, null, customStore) === '1';
+}
+
+export function setDrugGuideAutoUpdate(enabled, customStore) {
+    safeSet(DG_AUTO_UPDATE_KEY, enabled ? '1' : '0', { store: customStore });
+}
+
+export function isDrugGuideWifiOnlyEnabled(customStore) {
+    return safeGet(DG_WIFI_ONLY_KEY, null, customStore) !== '0';
+}
+
+export function setDrugGuideWifiOnly(enabled, customStore) {
+    safeSet(DG_WIFI_ONLY_KEY, enabled ? '1' : '0', { store: customStore });
+}
+
+export function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n <= 0) return '—';
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function formatDrugGuideTimestamp(msStr, lang = getLang()) {
+    const ms = parseInt(String(msStr || ''), 10);
+    if (!Number.isFinite(ms) || ms <= 0) return t('drugGuideNever', {}, lang);
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return t('drugGuideNever', {}, lang);
+    const pad = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function isWifiOrAllowedNetwork(wifiOnly, env = {}) {
+    const online = env.onLine !== undefined
+        ? env.onLine
+        : (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true);
+    if (!online) return { allowed: false, reason: 'offline' };
+    if (!wifiOnly) return { allowed: true };
+    const conn = env.connection !== undefined
+        ? env.connection
+        : (typeof navigator !== 'undefined' ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection || null) : null);
+    if (conn) {
+        if (conn.type === 'none') return { allowed: false, reason: 'offline' };
+        if (conn.type && conn.type !== 'wifi' && conn.type !== 'ethernet') {
+            return { allowed: false, reason: 'wifi-only' };
+        }
+        if (conn.saveData) return { allowed: false, reason: 'wifi-only' };
+    }
+    return { allowed: true };
+}
+
+export function renderDrugGuideUpdateBox(opts = {}) {
+    const box = typeof document !== 'undefined' ? document.getElementById('drug-guide-update-box') : null;
+    if (!box) return null;
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('drugGuide', opts.store)) {
+        box.innerHTML = '';
+        return null;
+    }
+
+    const autoOn = isDrugGuideAutoUpdateEnabled(opts.store);
+    const wifiOnly = isDrugGuideWifiOnlyEnabled(opts.store);
+    const lastChecked = formatDrugGuideTimestamp(safeGet(DG_LAST_CHECKED_KEY, null, opts.store), lang);
+    const lastUpdated = formatDrugGuideTimestamp(safeGet(DG_LAST_UPDATED_KEY, null, opts.store), lang);
+    const hasPrev = opts.hasPrevious !== undefined ? !!opts.hasPrevious : dgUpdateState.hasPrevious;
+    const busy = dgUpdateState.checking || dgUpdateState.installing;
+
+    const pending = dgUpdateState.pendingUpdate;
+    const pendingHtml = pending ? `
+        <div class="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3 space-y-2 text-xs">
+            <div class="font-bold text-indigo-900 dark:text-indigo-200">${esc(t('drugGuideUpdateAvailable', { version: pending.version, date: pending.date || '—' }, lang))}</div>
+            <div class="flex justify-between gap-2 text-indigo-800 dark:text-indigo-300">
+                <span>${esc(t('drugGuideDownloadSizeLabel', {}, lang))}</span>
+                <span class="font-bold" dir="ltr">${esc(formatBytes(pending.bytes))}</span>
+            </div>
+            <button type="button" id="dg-install-update-btn" data-action="dg-install-update" ${busy ? 'disabled' : ''} class="w-full btn-primary">
+                ${esc(t(dgUpdateState.installing ? 'drugGuideInstalling' : 'drugGuideInstallUpdateBtn', {}, lang))}
+            </button>
+        </div>` : '';
+
+    const toneCls = dgUpdateState.statusTone === 'warn'
+        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+        : dgUpdateState.statusTone === 'ok'
+            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
+            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
+    const statusHtml = dgUpdateState.statusMessage
+        ? `<div id="dg-update-status" class="border rounded-2xl p-3 text-xs leading-relaxed ${toneCls}">${esc(dgUpdateState.statusMessage)}</div>`
+        : '';
+
+    const rollbackHtml = hasPrev ? `
+        <button type="button" id="dg-rollback-btn" data-action="dg-rollback" ${busy ? 'disabled' : ''} class="w-full btn-secondary">
+            ${esc(t('drugGuideRollbackBtn', {}, lang))}
+        </button>` : '';
+
+    box.innerHTML = `
+        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+            <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
+                <span class="font-bold text-slate-800 dark:text-slate-100">${esc(t('drugGuideAutoUpdateLabel', {}, lang))}</span>
+                <input type="checkbox" id="dg-auto-update-check" data-action="dg-toggle-auto-update" ${autoOn ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+            </label>
+            <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
+                <span class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideWifiOnlyLabel', {}, lang))}</span>
+                <input type="checkbox" id="dg-wifi-only-check" data-action="dg-toggle-wifi-only" ${wifiOnly ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+            </label>
+            <div class="pt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
+                <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-slate-800 dark:text-slate-100" dir="ltr">${esc(lastChecked)}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-slate-800 dark:text-slate-100" dir="ltr">${esc(lastUpdated)}</span></div>
+            </div>
+            <button type="button" id="dg-check-update-btn" data-action="dg-check-update" ${busy ? 'disabled' : ''} class="w-full btn-secondary">
+                ${esc(t(dgUpdateState.checking ? 'drugGuideChecking' : 'drugGuideCheckNowBtn', {}, lang))}
+            </button>
+        </div>
+        ${pendingHtml}
+        ${statusHtml}
+        ${rollbackHtml}
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${esc(t('drugGuideUpdatePrivacyNote', {}, lang))}</p>`;
+    return true;
+}
+
+export function toggleDrugGuideAutoUpdate(enabled, opts = {}) {
+    setDrugGuideAutoUpdate(!!enabled, opts.store);
+    renderDrugGuideUpdateBox(opts);
+    showToast(t('toastModuleUpdated'), '🔄');
+}
+
+export function toggleDrugGuideWifiOnly(enabled, opts = {}) {
+    setDrugGuideWifiOnly(!!enabled, opts.store);
+    renderDrugGuideUpdateBox(opts);
+    showToast(t('toastModuleUpdated'), '📶');
+}
+
+export async function checkDrugGuideUpdatesNow(opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('drugGuide', opts.store)) return null;
+
+    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    if (!net.allowed) {
+        const msgKey = net.reason === 'wifi-only' ? 'drugGuideUpdateWifiBlocked' : 'drugGuideUpdateFailedCalm';
+        dgUpdateState.statusTone = 'warn';
+        dgUpdateState.statusMessage = t(msgKey, {}, lang);
+        renderDrugGuideUpdateBox(opts);
+        showToast(dgUpdateState.statusMessage, '📶');
+        return { status: 'blocked', reason: net.reason };
+    }
+
+    dgUpdateState.checking = true;
+    dgUpdateState.statusMessage = t('drugGuideChecking', {}, lang);
+    dgUpdateState.statusTone = 'neutral';
+    renderDrugGuideUpdateBox(opts);
+
+    try {
+        if (!dgUpdateState.currentVersion || dgUpdateState.currentVersion === '0.0.0') {
+            try {
+                const g = await (opts.loader || loadDrugGuide)();
+                if (g?.meta?.version) dgUpdateState.currentVersion = g.meta.version;
+            } catch { /* fall back to 0.0.0 */ }
+        }
+        const res = await (opts.checkManifestFn || checkDrugGuideManifest)(dgUpdateState.currentVersion, opts.checkOpts);
+        if (res.status === 'up-to-date' || res.status === 'update-available') {
+            safeSet(DG_LAST_CHECKED_KEY, String(Date.now()), { store: opts.store });
+        }
+        if (res.status === 'update-available') {
+            dgUpdateState.pendingUpdate = res;
+            dgUpdateState.statusMessage = '';
+            dgUpdateState.statusTone = 'ok';
+        } else if (res.status === 'up-to-date') {
+            dgUpdateState.pendingUpdate = null;
+            dgUpdateState.statusMessage = t('drugGuideUpToDate', {}, lang);
+            dgUpdateState.statusTone = 'ok';
+            showToast(dgUpdateState.statusMessage, '✅');
+        } else if (res.status === 'disabled') {
+            dgUpdateState.pendingUpdate = null;
+            dgUpdateState.statusMessage = t('drugGuideUpdateDisabled', {}, lang);
+            dgUpdateState.statusTone = 'neutral';
+        } else if (res.status === 'rejected') {
+            dgUpdateState.pendingUpdate = null;
+            dgUpdateState.statusMessage = t('drugGuideUpdateRejected', {}, lang);
+            dgUpdateState.statusTone = 'warn';
+            showToast(dgUpdateState.statusMessage, '⚠️');
+        } else {
+            dgUpdateState.pendingUpdate = null;
+            dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
+            dgUpdateState.statusTone = 'warn';
+            showToast(dgUpdateState.statusMessage, '⚠️');
+        }
+        return res;
+    } finally {
+        dgUpdateState.checking = false;
+        renderDrugGuideUpdateBox(opts);
+    }
+}
+
+export async function installPendingDrugGuideUpdate(opts = {}) {
+    const lang = opts.lang || getLang();
+    const pending = opts.pending || dgUpdateState.pendingUpdate;
+    if (!pending || !pending.manifest) return null;
+
+    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    if (!net.allowed) {
+        const msgKey = net.reason === 'wifi-only' ? 'drugGuideUpdateWifiBlocked' : 'drugGuideUpdateFailedCalm';
+        dgUpdateState.statusTone = 'warn';
+        dgUpdateState.statusMessage = t(msgKey, {}, lang);
+        renderDrugGuideUpdateBox(opts);
+        showToast(dgUpdateState.statusMessage, '📶');
+        return { status: 'blocked', reason: net.reason };
+    }
+
+    dgUpdateState.installing = true;
+    dgUpdateState.statusMessage = t('drugGuideInstalling', {}, lang);
+    dgUpdateState.statusTone = 'neutral';
+    renderDrugGuideUpdateBox(opts);
+
+    try {
+        const res = await (opts.installFn || installDrugGuideUpdate)(pending.manifest, opts.installOpts);
+        if (res.status === 'updated') {
+            safeSet(DG_LAST_UPDATED_KEY, String(Date.now()), { store: opts.store });
+            dgUpdateState.pendingUpdate = null;
+            dgUpdateState.currentVersion = res.version;
+            dgUpdateState.statusMessage = t('drugGuideUpdateSuccess', { version: res.version }, lang);
+            dgUpdateState.statusTone = 'ok';
+            invalidateDrugGuideCache();
+            showToast(dgUpdateState.statusMessage, '✅');
+            await renderDrugGuideInfo(opts);
+        } else if (res.status === 'rejected') {
+            dgUpdateState.statusMessage = t('drugGuideUpdateRejected', {}, lang);
+            dgUpdateState.statusTone = 'warn';
+            showToast(dgUpdateState.statusMessage, '⚠️');
+        } else {
+            dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
+            dgUpdateState.statusTone = 'warn';
+            showToast(dgUpdateState.statusMessage, '⚠️');
+        }
+        return res;
+    } finally {
+        dgUpdateState.installing = false;
+        renderDrugGuideUpdateBox(opts);
+    }
+}
+
+export async function rollbackDrugGuideVersion(opts = {}) {
+    const lang = opts.lang || getLang();
+    const ok = await (opts.rollbackFn || rollbackDrugGuide)();
+    if (ok) {
+        invalidateDrugGuideCache();
+        dgUpdateState.pendingUpdate = null;
+        dgUpdateState.statusMessage = t('drugGuideRollbackDone', {}, lang);
+        dgUpdateState.statusTone = 'ok';
+        showToast(dgUpdateState.statusMessage, '↩️');
+        await renderDrugGuideInfo(opts);
+        return { ok: true };
+    }
+    dgUpdateState.hasPrevious = false;
+    dgUpdateState.statusMessage = t('drugGuideRollbackFailed', {}, lang);
+    dgUpdateState.statusTone = 'warn';
+    renderDrugGuideUpdateBox(opts);
+    showToast(dgUpdateState.statusMessage, '⚠️');
+    return { ok: false };
+}
+
+export async function maybeAutoUpdateDrugGuide(opts = {}) {
+    if (!isModuleEnabled('drugGuide', opts.store)) return { skipped: true, reason: 'module-off' };
+    if (!isDrugGuideAutoUpdateEnabled(opts.store)) return { skipped: true, reason: 'auto-off' };
+
+    const minIntervalMs = typeof opts.minIntervalMs === 'number' ? opts.minIntervalMs : 12 * 60 * 60 * 1000;
+    const lastCheckedMs = parseInt(String(safeGet(DG_LAST_CHECKED_KEY, null, opts.store) || '0'), 10) || 0;
+    const now = typeof opts.now === 'number' ? opts.now : Date.now();
+    if (lastCheckedMs > 0 && now - lastCheckedMs < minIntervalMs) {
+        return { skipped: true, reason: 'throttled' };
+    }
+
+    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    if (!net.allowed) return { skipped: true, reason: net.reason };
+
+    let currentVersion = dgUpdateState.currentVersion;
+    if (!currentVersion || currentVersion === '0.0.0') {
+        try {
+            const g = await (opts.loader || loadDrugGuide)();
+            if (g?.meta?.version) currentVersion = g.meta.version;
+        } catch {
+            currentVersion = '0.0.0';
+        }
+    }
+
+    const check = await (opts.checkManifestFn || checkDrugGuideManifest)(currentVersion, opts.checkOpts);
+    if (check.status === 'up-to-date' || check.status === 'update-available') {
+        safeSet(DG_LAST_CHECKED_KEY, String(now), { store: opts.store });
+    }
+    if (check.status !== 'update-available') return check;
+
+    const install = await (opts.installFn || installDrugGuideUpdate)(check.manifest, opts.installOpts);
+    const lang = opts.lang || getLang();
+    if (install.status === 'updated') {
+        safeSet(DG_LAST_UPDATED_KEY, String(now), { store: opts.store });
+        dgUpdateState.currentVersion = install.version;
+        dgUpdateState.pendingUpdate = null;
+        invalidateDrugGuideCache();
+        showToast(t('drugGuideUpdateSuccess', { version: install.version }, lang), '✅');
+        if (typeof document !== 'undefined' && !document.getElementById('sec-drugGuide')?.classList.contains('hidden')) {
+            await renderDrugGuideInfo(opts);
+        }
+    } else if (install.status === 'rejected' || install.status === 'error') {
+        showToast(t(install.status === 'rejected' ? 'drugGuideUpdateRejected' : 'drugGuideUpdateFailedCalm', {}, lang), '⚠️');
+    }
+    return install;
+}
+
 export async function renderDrugGuideInfo(opts = {}) {
     const box = typeof document !== 'undefined' ? document.getElementById('drug-guide-info-box') : null;
     if (!box) return null;
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('drugGuide', opts.store)) {
         box.innerHTML = '';
+        renderDrugGuideUpdateBox(opts);
         return null;
     }
     box.innerHTML = `<div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">${esc(t('drugGuideLoading', {}, lang))}</div>`;
@@ -302,6 +642,7 @@ export async function renderDrugGuideInfo(opts = {}) {
     if (!currentBox) return null;
     if (!isModuleEnabled('drugGuide', opts.store)) {
         currentBox.innerHTML = '';
+        renderDrugGuideUpdateBox(opts);
         return null;
     }
     const curLang = opts.lang || getLang();
@@ -310,9 +651,13 @@ export async function renderDrugGuideInfo(opts = {}) {
             <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                 ${esc(t('drugGuideUnavailable', {}, curLang))}
             </div>`;
+        dgUpdateState.hasPrevious = await (opts.hasPreviousFn || hasPreviousDrugGuide)();
+        renderDrugGuideUpdateBox(opts);
         return { available: false };
     }
     const meta = guide.meta;
+    dgUpdateState.currentVersion = meta.version;
+    dgUpdateState.hasPrevious = await (opts.hasPreviousFn || hasPreviousDrugGuide)();
     const edition = formatNomenclatureEdition(meta.nomenclature?.edition, curLang);
     const disclaimer = (meta.disclaimer && (meta.disclaimer[curLang] || meta.disclaimer.en || meta.disclaimer.ar)) || '';
     currentBox.innerHTML = `
@@ -325,6 +670,7 @@ export async function renderDrugGuideInfo(opts = {}) {
         </div>
         ${disclaimer ? `<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(disclaimer)}</div>` : ''}
         <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('drugGuideUnreviewedNotice', {}, curLang))}</p>`;
+    renderDrugGuideUpdateBox(opts);
     return { available: true, version: meta.version };
 }
 

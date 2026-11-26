@@ -34,6 +34,12 @@ export function resetDrugGuideViewState() {
     dgState.selectedStrength = '';
 }
 
+export function invalidateDrugGuideCache() {
+    dgState.guide = null;
+    dgState.loadError = false;
+    dgState.selectedDrug = null;
+}
+
 export function guessFormTypeFromLabel(rawForm, fallbackType = 'pill') {
     const s = String(rawForm || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
     if (!s) return MED_TYPES[fallbackType] ? fallbackType : 'pill';
