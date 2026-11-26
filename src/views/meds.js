@@ -4,10 +4,12 @@ import { ICONS } from '../lib/icons.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { daysBetween, esc, medIcon, readArr } from '../lib/storage.js';
 import { formatInvChips, isMedCourseEnded, slotLabel, uiState } from './shared.js';
+import { updateMedsScannerVisibility } from './scanner.js';
 
 export function updateMedsDrugGuideVisibility() {
     const entry = document.getElementById('meds-drug-guide-entry');
     if (entry) entry.classList.toggle('hidden', !isModuleEnabled('drugGuide'));
+    updateMedsScannerVisibility();
 }
 
 function updateMedsFilterButtons() {

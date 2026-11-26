@@ -127,6 +127,15 @@
                 <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
             </button>
         </div>
+        <div id="meds-scanner-entry" class="hidden">
+            <button type="button" data-action="open-scanner" class="w-full bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-start cursor-pointer min-h-[56px]">
+                <div class="space-y-0.5 min-w-0">
+                    <div class="font-black text-xs text-[var(--color-primary)] dark:text-indigo-300" data-i18n="scannerEntryTitle">📷 مسح علبة دواء</div>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="scannerEntryDesc">قراءة محلية على الجهاز (باركود GS1 أو تصوير العلبة) مع مراجعة إلزامية قبل الحفظ</p>
+                </div>
+                <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
+            </button>
+        </div>
         <div class="bg-white dark:bg-slate-900 p-3.5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
             <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="🔍 ابحث عن دواء بالاسم أو الجرعة..." class="w-full min-h-[48px] px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
             <div class="flex flex-wrap gap-1.5" role="group" aria-label="تصفية الأدوية" data-i18n-aria="ariaFilterMeds">
@@ -732,6 +741,47 @@
             <button type="button" data-action="close-emergency-card" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
         <div id="emergency-card-body" class="flex-1 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+</div>
+
+<!-- Modal: Pill Box Scanner Capture -->
+<div id="scanner-capture-modal" role="dialog" aria-modal="true" aria-labelledby="scanner-capture-title" aria-label="نافذة مسح علبة الدواء" data-i18n-aria="ariaScannerCaptureModal" class="fixed inset-0 bg-black/65 z-[52] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-3.5 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[88vh] overflow-y-auto">
+        <div class="flex justify-between items-center gap-2">
+            <h3 id="scanner-capture-title" class="font-black text-slate-900 dark:text-slate-100 text-base" data-i18n="scannerCaptureModalTitle">مسح علبة الدواء</h3>
+            <button type="button" data-action="close-scanner-capture" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
+        </div>
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed" data-i18n="scannerPrivacyNote">🔒 تتم قراءة الباركود والنص محلياً على جهازك فقط، ولا تُرفع أي صورة أو بيانات، وتُحذف الصورة المؤقتة فوراً بعد القراءة.</div>
+        <div id="scanner-capture-status" role="status" class="hidden p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/60 text-xs font-bold text-indigo-900 dark:text-indigo-200 text-center"></div>
+        <div class="space-y-2.5 pt-1">
+            <button type="button" data-action="scan-photo" class="w-full btn-primary" data-i18n="scannerCapturePhotoBtn">📸 تصوير العلبة (نص OCR + باركود)</button>
+            <button type="button" data-action="scan-barcode" class="w-full btn-secondary" data-i18n="scannerScanBarcodeBtn">▦ مسح الباركود السريع (GS1 / EAN)</button>
+            <button type="button" data-action="scan-pick-image" class="w-full btn-secondary" data-i18n="scannerPickImageBtn">🖼️ اختيار صورة من الجهاز</button>
+            <input type="file" id="scan-image-file" accept="image/*" capture="environment" data-action="scan-image-file" class="hidden">
+            <button type="button" data-action="scan-manual-entry" class="w-full btn-secondary" data-i18n="scannerManualEntryBtn">✍️ إدخال يدوي</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Mandatory Review Before Saving Scanned Medication -->
+<div id="scan-review-modal" role="dialog" aria-modal="true" aria-labelledby="scan-review-title" aria-label="مراجعة بيانات العلبة قبل الحفظ" data-i18n-aria="ariaScanReviewModal" class="fixed inset-0 bg-black/70 z-[53] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-3xl p-5 space-y-3 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col">
+        <div class="shrink-0 space-y-2.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div class="flex justify-between items-center gap-2">
+                <h3 id="scan-review-title" class="font-black text-slate-900 dark:text-slate-100 text-base" data-i18n="scanReviewTitle">راجع قبل الحفظ</h3>
+                <button type="button" data-action="close-scan-review" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
+            </div>
+            <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-black text-amber-900 dark:text-amber-200 leading-relaxed" role="alert" data-i18n="scanReviewWarning">⚠️ قد تكون القراءة خاطئة، قارن مع العلبة</div>
+        </div>
+        <div id="scan-review-body" class="flex-1 overflow-y-auto space-y-3 pe-0.5"></div>
+        <div class="shrink-0 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <button type="button" id="scan-confirm-btn" data-action="scan-confirm" class="w-full btn-primary" data-i18n="scanConfirmBtn">أؤكد صحة المعلومات</button>
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-action="scan-again" class="btn-secondary text-[11px] px-2" data-i18n="scanAgainBtn">مسح علبة أخرى</button>
+                <button type="button" data-action="scan-manual-entry" class="btn-secondary text-[11px] px-2" data-i18n="scanManualBtn">إدخال يدوي</button>
+                <button type="button" data-action="close-scan-review" class="btn-secondary text-[11px] px-2" data-i18n="cancel">إلغاء</button>
+            </div>
+        </div>
     </div>
 </div>
 

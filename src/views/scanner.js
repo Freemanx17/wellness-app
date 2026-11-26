@@ -1,0 +1,585 @@
+import { MED_TYPES } from '../lib/constants.js';
+import { describeDrug, loadDrugGuide } from '../lib/drugGuide.js';
+import { getDict, getLang, t } from '../lib/i18n.js';
+import { isModuleEnabled } from '../lib/modules.js';
+import { buildScanReviewDraft, parseGS1Barcode } from '../lib/scan.js';
+import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
+import { dgState } from './drugGuide.js';
+import { openAddFromScan, openAddModal, showCustomConfirm } from './modals.js';
+import { showToast } from './shared.js';
+
+const CAM_EXPLAINED_KEY = 'wellness_scanner_cam_explained';
+
+export const scanState = {
+    busy: false,
+    draft: null,
+    lastError: null
+};
+
+export function resetScanState() {
+    scanState.busy = false;
+    scanState.draft = null;
+    scanState.lastError = null;
+}
+
+export function getCapacitorScannerPlugins() {
+    const plugins = typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins;
+    return plugins || {};
+}
+
+export function updateMedsScannerVisibility(customStore) {
+    const entry = typeof document !== 'undefined' ? document.getElementById('meds-scanner-entry') : null;
+    if (!entry) return;
+    entry.classList.toggle('hidden', !isModuleEnabled('scanner', customStore));
+}
+
+export async function cleanupTempPhoto(filePath, plugins = getCapacitorScannerPlugins()) {
+    if (!filePath) return;
+    try {
+        if (typeof filePath === 'string' && filePath.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+            URL.revokeObjectURL(filePath);
+            return;
+        }
+        const FS = plugins && plugins.Filesystem;
+        if (FS && typeof FS.deleteFile === 'function') {
+            await FS.deleteFile({ path: filePath });
+        }
+    } catch {
+        // Best-effort cleanup of transient capture file
+    }
+}
+
+async function resolveLocalGuide(opts = {}) {
+    if (opts.guide) return opts.guide;
+    if (dgState.guide) return dgState.guide;
+    try {
+        const g = await (opts.guideLoader || loadDrugGuide)();
+        if (g && Array.isArray(g.drugs)) {
+            dgState.guide = g;
+            return g;
+        }
+    } catch {
+        // Scanner continues to work with GS1 + OCR + manual entry even if guide is unavailable
+    }
+    return null;
+}
+
+function askCameraRationale(lang) {
+    return new Promise((resolve) => {
+        if (typeof document === 'undefined' || !document.getElementById('custom-confirm-modal')) {
+            resolve(true);
+            return;
+        }
+        const modal = document.getElementById('custom-confirm-modal');
+        const cancelBtn = modal.querySelector('[data-action="cancel-confirm"]');
+        let settled = false;
+        const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
+            resolve(val);
+        };
+        const onCancel = () => finish(false);
+        if (cancelBtn) cancelBtn.addEventListener('click', onCancel, { once: true });
+
+        showCustomConfirm(
+            t('scannerCamRationaleTitle', {}, lang),
+            t('scannerCamRationaleBody', {}, lang),
+            () => finish(true),
+            t('scannerAllowCameraBtn', {}, lang),
+            false
+        );
+    });
+}
+
+export async function ensureCameraPermission(opts = {}) {
+    const lang = opts.lang || getLang();
+    const plugins = opts.plugins || getCapacitorScannerPlugins();
+    const cam = plugins.Camera || plugins.BarcodeScanner;
+    if (!cam || typeof cam.checkPermissions !== 'function') {
+        return { granted: true, fallbackWeb: true };
+    }
+
+    try {
+        const current = await cam.checkPermissions();
+        if (current && (current.camera === 'granted' || current.camera === 'limited')) {
+            safeSet(CAM_EXPLAINED_KEY, '1', { store: opts.store });
+            return { granted: true };
+        }
+    } catch {
+        // Proceed to rationale & request
+    }
+
+    if (safeGet(CAM_EXPLAINED_KEY, null, opts.store) !== '1') {
+        const accepted = await (opts.confirmFn ? opts.confirmFn() : askCameraRationale(lang));
+        if (!accepted) {
+            return { granted: false, cancelled: true };
+        }
+        safeSet(CAM_EXPLAINED_KEY, '1', { store: opts.store });
+    }
+
+    try {
+        const req = typeof cam.requestPermissions === 'function'
+            ? (cam === plugins.Camera ? await cam.requestPermissions({ permissions: ['camera'] }) : await cam.requestPermissions())
+            : { camera: 'granted' };
+        if (req && (req.camera === 'granted' || req.camera === 'limited')) {
+            return { granted: true };
+        }
+        showToast(t('scannerPermDenied', {}, lang), '📷');
+        return { granted: false, denied: true };
+    } catch {
+        showToast(t('scannerPermDenied', {}, lang), '📷');
+        return { granted: false, denied: true };
+    }
+}
+
+export function openScannerCapture(opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) {
+        showToast(t('scannerRequiresDrugGuide', {}, lang), 'ℹ️');
+        return false;
+    }
+    const modal = typeof document !== 'undefined' ? document.getElementById('scanner-capture-modal') : null;
+    if (modal) modal.classList.remove('hidden');
+    return true;
+}
+
+export function closeScannerCapture() {
+    const modal = typeof document !== 'undefined' ? document.getElementById('scanner-capture-modal') : null;
+    if (modal) modal.classList.add('hidden');
+}
+
+function setCaptureBusyUI(busy, lang = getLang()) {
+    scanState.busy = busy;
+    const statusEl = typeof document !== 'undefined' ? document.getElementById('scanner-capture-status') : null;
+    if (statusEl) {
+        statusEl.innerText = busy ? t('scannerProcessing', {}, lang) : '';
+        statusEl.classList.toggle('hidden', !busy);
+    }
+}
+
+function isUserCancelledError(err) {
+    const msg = String(err?.message || err || '').toLowerCase();
+    const code = String(err?.code || '').toLowerCase();
+    return msg.includes('cancel') || code.includes('camr-0006') || code.includes('camr-0020');
+}
+
+function isPermDeniedError(err) {
+    const msg = String(err?.message || err || '').toLowerCase();
+    const code = String(err?.code || '').toLowerCase();
+    return msg.includes('denied') || msg.includes('permission') || code.includes('camr-0003');
+}
+
+export async function runPhotoScan(opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) return null;
+    if (scanState.busy) return null;
+
+    const plugins = opts.plugins || getCapacitorScannerPlugins();
+    const Camera = plugins.Camera;
+    const BarcodeScanner = plugins.BarcodeScanner;
+    const TextRecognition = plugins.TextRecognition;
+
+    const perm = await ensureCameraPermission({ ...opts, plugins, lang });
+    if (!perm.granted) {
+        if (perm.denied && typeof document !== 'undefined') {
+            closeScannerCapture();
+        }
+        return { ok: false, reason: perm.cancelled ? 'cancelled' : 'permission-denied' };
+    }
+
+    if (!Camera || (typeof Camera.getPhoto !== 'function' && typeof Camera.takePhoto !== 'function')) {
+        if (typeof document !== 'undefined') {
+            const fileInp = document.getElementById('scan-image-file');
+            if (fileInp) {
+                fileInp.value = '';
+                fileInp.click();
+                return { ok: false, reason: 'web-file-picker' };
+            }
+        }
+        return { ok: false, reason: 'no-camera' };
+    }
+
+    setCaptureBusyUI(true, lang);
+    let tempPath = '';
+    try {
+        const photo = typeof Camera.getPhoto === 'function'
+            ? await Camera.getPhoto({
+                quality: 90,
+                allowEditing: false,
+                resultType: 'uri',
+                source: 'CAMERA',
+                saveToGallery: false,
+                correctOrientation: true
+            })
+            : await Camera.takePhoto({
+                quality: 90,
+                saveToGallery: false,
+                editable: 'no',
+                correctOrientation: true
+            });
+
+        tempPath = photo?.path || photo?.uri || photo?.webPath || '';
+        if (!tempPath) {
+            return { ok: false, reason: 'cancelled' };
+        }
+
+        let barcodes = [];
+        let ocrText = '';
+
+        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
+            try {
+                const bcRes = await BarcodeScanner.readBarcodesFromImage({ path: tempPath });
+                if (Array.isArray(bcRes?.barcodes)) {
+                    barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
+                }
+            } catch {
+                // Non-fatal: many medication boxes have no barcode or blurry barcode
+            }
+        }
+
+        if (TextRecognition && typeof TextRecognition.processImage === 'function') {
+            try {
+                const ocrRes = await TextRecognition.processImage({ path: tempPath });
+                ocrText = String(ocrRes?.text || '');
+            } catch {
+                // Non-fatal: continue with barcode or manual review
+            }
+        }
+
+        const guide = await resolveLocalGuide(opts);
+        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang });
+
+        closeScannerCapture();
+        if (!barcodes.length && !ocrText.trim()) {
+            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+        }
+        openScanReviewModal(draft, opts);
+        return { ok: true, draft };
+    } catch (err) {
+        if (isPermDeniedError(err)) {
+            showToast(t('scannerPermDenied', {}, lang), '📷');
+            return { ok: false, reason: 'permission-denied' };
+        }
+        if (isUserCancelledError(err)) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        await cleanupTempPhoto(tempPath, plugins);
+        setCaptureBusyUI(false, lang);
+    }
+}
+
+export async function runBarcodeScan(opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) return null;
+    if (scanState.busy) return null;
+
+    const plugins = opts.plugins || getCapacitorScannerPlugins();
+    const BarcodeScanner = plugins.BarcodeScanner;
+    if (!BarcodeScanner || typeof BarcodeScanner.scan !== 'function') {
+        showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
+        return { ok: false, reason: 'unsupported' };
+    }
+
+    setCaptureBusyUI(true, lang);
+    try {
+        if (typeof BarcodeScanner.isSupported === 'function') {
+            const sup = await BarcodeScanner.isSupported();
+            if (sup && sup.supported === false) {
+                showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
+                return { ok: false, reason: 'unsupported' };
+            }
+        }
+
+        if (typeof BarcodeScanner.isGoogleBarcodeScannerModuleAvailable === 'function') {
+            try {
+                const mod = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+                if (mod && mod.available === false && typeof BarcodeScanner.installGoogleBarcodeScannerModule === 'function') {
+                    await BarcodeScanner.installGoogleBarcodeScannerModule();
+                }
+            } catch {
+                // Continue and try scan() or fall back smoothly in catch
+            }
+        }
+
+        const res = await BarcodeScanner.scan();
+        const barcodes = Array.isArray(res?.barcodes) ? res.barcodes.map((b) => parseGS1Barcode(b)) : [];
+        if (!barcodes.length) {
+            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+            return { ok: false, reason: 'empty' };
+        }
+
+        const guide = await resolveLocalGuide(opts);
+        const draft = buildScanReviewDraft({ barcodes, ocrText: '', guide, lang });
+        closeScannerCapture();
+        openScanReviewModal(draft, opts);
+        return { ok: true, draft };
+    } catch (err) {
+        if (isPermDeniedError(err)) {
+            showToast(t('scannerPermDenied', {}, lang), '📷');
+            return { ok: false, reason: 'permission-denied' };
+        }
+        if (isUserCancelledError(err)) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        showToast(t('scannerModuleUnavailable', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        setCaptureBusyUI(false, lang);
+    }
+}
+
+export async function runImageFileScan(inputEl, opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) return null;
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return null;
+
+    const plugins = opts.plugins || getCapacitorScannerPlugins();
+    const BarcodeScanner = plugins.BarcodeScanner;
+    setCaptureBusyUI(true, lang);
+    let blobUrl = '';
+    try {
+        let barcodes = [];
+        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
+            try {
+                const res = await BarcodeScanner.readBarcodesFromImage({ blob: file });
+                if (Array.isArray(res?.barcodes)) {
+                    barcodes = res.barcodes.map((b) => parseGS1Barcode(b));
+                }
+            } catch {
+                // Non-fatal on web if plugin web bridge lacks BarcodeDetector
+            }
+        }
+        const guide = await resolveLocalGuide(opts);
+        const draft = buildScanReviewDraft({ barcodes, ocrText: '', guide, lang });
+        closeScannerCapture();
+        if (!barcodes.length) {
+            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+        }
+        openScanReviewModal(draft, opts);
+        return { ok: true, draft };
+    } finally {
+        if (blobUrl) await cleanupTempPhoto(blobUrl, plugins);
+        if (inputEl) inputEl.value = '';
+        setCaptureBusyUI(false, lang);
+    }
+}
+
+function sourceLabelKey(src) {
+    if (src === 'gs1') return 'scanSourceGs1';
+    if (src === 'guide') return 'scanSourceGuide';
+    if (src === 'ocr') return 'scanSourceOcr';
+    return 'scanSourceManual';
+}
+
+function confidenceLabelKey(conf) {
+    if (conf === 'high') return 'scanConfHigh';
+    if (conf === 'medium') return 'scanConfMedium';
+    return 'scanConfLow';
+}
+
+function fieldBoxClass(conf) {
+    if (conf === 'low') {
+        return 'p-3.5 rounded-2xl border-2 border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/25 space-y-1.5';
+    }
+    return 'p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-1.5';
+}
+
+function renderFieldMetaRow(fieldKey, field, lang) {
+    const srcText = t(sourceLabelKey(field.source), {}, lang);
+    const confText = t(confidenceLabelKey(field.confidence), {}, lang);
+    const confTone = field.confidence === 'high'
+        ? 'text-emerald-700 dark:text-emerald-300'
+        : field.confidence === 'medium'
+            ? 'text-slate-700 dark:text-slate-200'
+            : 'text-amber-900 dark:text-amber-200 font-black';
+    const lowHint = field.confidence === 'low'
+        ? `<p id="scan-low-hint-${fieldKey}" class="text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-snug">${esc(t('scanLowConfHint', {}, lang))}</p>`
+        : `<p id="scan-low-hint-${fieldKey}" class="hidden"></p>`;
+    return {
+        metaHtml: `<div id="scan-meta-${fieldKey}" class="flex items-center justify-between gap-2 text-[11px] flex-wrap"><span class="text-slate-600 dark:text-slate-300 font-semibold">${esc(srcText)}</span><span class="${confTone} font-bold">${esc(confText)}</span></div>`,
+        lowHint
+    };
+}
+
+export function renderScanReviewModal(opts = {}) {
+    const body = typeof document !== 'undefined' ? document.getElementById('scan-review-body') : null;
+    const draft = opts.draft || scanState.draft;
+    if (!body || !draft) return null;
+
+    const lang = opts.lang || getLang();
+    const dict = getDict(lang);
+    const f = draft.fields;
+
+    const buildFieldCard = (fieldKey, labelKey, inputHtml) => {
+        const field = f[fieldKey] || { value: '', source: 'manual', confidence: 'low' };
+        const { metaHtml, lowHint } = renderFieldMetaRow(fieldKey, field, lang);
+        return `
+            <div id="scan-card-${fieldKey}" class="${fieldBoxClass(field.confidence)}">
+                <div class="flex items-center justify-between gap-2">
+                    <label for="scan-rev-${fieldKey}" class="text-xs font-black text-slate-800 dark:text-slate-100">${esc(t(labelKey, {}, lang))}</label>
+                </div>
+                ${metaHtml}
+                ${inputHtml}
+                ${lowHint}
+            </div>`;
+    };
+
+    const typeOptions = Object.entries(MED_TYPES).map(([k, v]) =>
+        `<option value="${k}" ${f.type?.value === k ? 'selected' : ''}>${v[0]} ${esc((dict.medTypes && dict.medTypes[k]) || v[1])}</option>`
+    ).join('');
+
+    const nameCard = buildFieldCard(
+        'name',
+        'scanReviewNameLabel',
+        `<input type="text" id="scan-rev-name" data-scan-field="name" value="${esc(f.name?.value || '')}" placeholder="${esc(t('medNamePlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+    );
+
+    const strengthCard = buildFieldCard(
+        'strength',
+        'scanReviewStrengthLabel',
+        `<input type="text" id="scan-rev-strength" data-scan-field="strength" value="${esc(f.strength?.value || '')}" placeholder="${esc(t('medStrengthPlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+    );
+
+    const typeCard = buildFieldCard(
+        'type',
+        'scanReviewFormLabel',
+        `<select id="scan-rev-type" data-scan-field="type" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">${typeOptions}</select>`
+    );
+
+    const expiryCard = buildFieldCard(
+        'expiryDate',
+        'scanReviewExpiryLabel',
+        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+    );
+
+    const stockCard = buildFieldCard(
+        'stock',
+        'scanReviewStockLabel',
+        `<input type="number" id="scan-rev-stock" data-scan-field="stock" min="0" max="9999" value="${esc(f.stock?.value || '')}" placeholder="${esc(t('stockPlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+    );
+
+    let metaBoxHtml = '';
+    if (draft.meta?.lot || draft.meta?.gtin) {
+        metaBoxHtml = `
+            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-[11px] space-y-1 text-slate-600 dark:text-slate-300">
+                ${draft.meta.gtin ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewGtinLabel', {}, lang))}</span><span class="font-mono font-bold" dir="ltr">${esc(draft.meta.gtin.value)}</span></div>` : ''}
+                ${draft.meta.lot ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewLotLabel', {}, lang))}</span><span class="font-mono font-bold" dir="ltr">${esc(draft.meta.lot.value)}</span></div>` : ''}
+            </div>`;
+    }
+
+    let guideHtml = '';
+    if (draft.guideMatch && draft.guideMatch.description) {
+        const d = draft.guideMatch.description;
+        const notes = (d.notes || []).filter(Boolean);
+        guideHtml = `
+            <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5 text-xs">
+                <div class="font-black text-indigo-950 dark:text-indigo-200">${esc(t('scanGuideMatchTitle', {}, lang))}</div>
+                <div class="font-bold text-slate-900 dark:text-slate-100">${esc(d.title)}${d.inn ? ` <span class="text-slate-600 dark:text-slate-300 font-normal">(${esc(d.inn)})</span>` : ''}</div>
+                ${d.classLabel ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))} ${esc(d.classLabel)}</div>` : ''}
+                ${d.usesText ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideUsesLabel', {}, lang))} ${esc(d.usesText)}</div>` : ''}
+                ${notes.length ? `<div class="text-amber-900 dark:text-amber-200">${notes.map((n) => `• ${esc(n)}`).join('<br>')}</div>` : ''}
+                <p class="text-[11px] text-slate-600 dark:text-slate-300">${esc(t('scanGuideMatchSub', {}, lang))}</p>
+            </div>`;
+    }
+
+    const prescriptionNoticeHtml = `
+        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+            ${esc(t('scanPrescriptionNotice', {}, lang))}
+        </div>`;
+
+    body.innerHTML = nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml;
+    return draft;
+}
+
+export function openScanReviewModal(draft, opts = {}) {
+    scanState.draft = draft;
+    renderScanReviewModal({ ...opts, draft });
+    const modal = typeof document !== 'undefined' ? document.getElementById('scan-review-modal') : null;
+    if (modal) modal.classList.remove('hidden');
+}
+
+export function closeScanReviewModal() {
+    const modal = typeof document !== 'undefined' ? document.getElementById('scan-review-modal') : null;
+    if (modal) modal.classList.add('hidden');
+}
+
+export function updateScanField(fieldKey, value, opts = {}) {
+    if (!scanState.draft || !scanState.draft.fields) return null;
+    const f = scanState.draft.fields[fieldKey];
+    if (!f) return null;
+    f.value = String(value ?? '');
+    f.source = 'manual';
+    f.confidence = 'high';
+
+    if (typeof document !== 'undefined') {
+        const lang = opts.lang || getLang();
+        const card = document.getElementById(`scan-card-${fieldKey}`);
+        if (card) card.className = fieldBoxClass('high');
+        const metaEl = document.getElementById(`scan-meta-${fieldKey}`);
+        const { metaHtml } = renderFieldMetaRow(fieldKey, f, lang);
+        if (metaEl) metaEl.outerHTML = metaHtml;
+        const hintEl = document.getElementById(`scan-low-hint-${fieldKey}`);
+        if (hintEl) {
+            hintEl.className = 'hidden';
+            hintEl.innerText = '';
+        }
+    }
+    return f;
+}
+
+export function confirmScannedMed({ explicitConfirm = false } = {}, opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!explicitConfirm || !scanState.draft || !scanState.draft.fields) {
+        return null;
+    }
+
+    const f = scanState.draft.fields;
+    const readDomOrDraft = (key, fallback) => {
+        if (typeof document !== 'undefined') {
+            const el = document.getElementById(`scan-rev-${key}`);
+            if (el) return String(el.value || '');
+        }
+        return String(fallback || '');
+    };
+
+    const name = readDomOrDraft('name', f.name?.value).trim();
+    if (!name) {
+        showToast(t('scanEnterNameWarn', {}, lang), '⚠️');
+        if (typeof document !== 'undefined') document.getElementById('scan-rev-name')?.focus();
+        return null;
+    }
+
+    const strength = readDomOrDraft('strength', f.strength?.value).trim();
+    const rawType = readDomOrDraft('type', f.type?.value).trim();
+    const type = MED_TYPES[rawType] ? rawType : 'pill';
+    const rawExpiry = readDomOrDraft('expiryDate', f.expiryDate?.value).trim();
+    const expiryDate = isValidYMD(rawExpiry) ? rawExpiry : '';
+    const rawStock = readDomOrDraft('stock', f.stock?.value).trim();
+    const stock = rawStock !== '' && Number.isFinite(Number(rawStock))
+        ? String(Math.max(0, Math.round(Number(rawStock))))
+        : '';
+
+    const payload = { name, strength, type, expiryDate, stock };
+    closeScanReviewModal();
+
+    const addFn = opts.onConfirmAdd || openAddFromScan;
+    addFn(payload);
+    return payload;
+}
+
+export function scanAnotherBox(opts = {}) {
+    closeScanReviewModal();
+    openScannerCapture(opts);
+}
+
+export function openManualEntryFromScanner(opts = {}) {
+    closeScannerCapture();
+    closeScanReviewModal();
+    const openFn = opts.onManualAdd || openAddModal;
+    openFn();
+}

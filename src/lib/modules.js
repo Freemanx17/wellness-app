@@ -4,6 +4,7 @@ export const DEFAULT_MODULES = {
     water: false,
     metrics: false,
     drugGuide: false,
+    scanner: false,
     streak: true,
     weeklySummary: true,
     upcoming: true
@@ -41,12 +42,19 @@ export function getModules(customStore) {
 
 export function isModuleEnabled(key, customStore) {
     const mods = getModules(customStore);
+    if (key === 'scanner') return !!mods.scanner && !!mods.drugGuide;
     return !!mods[key];
 }
 
 export function setModuleEnabled(key, enabled, customStore) {
     if (!MODULE_KEYS.includes(key)) return getModules(customStore);
     const next = { ...getModules(customStore), [key]: !!enabled };
+    if (key === 'scanner' && enabled && !next.drugGuide) {
+        next.scanner = false;
+    }
+    if (key === 'drugGuide' && !enabled) {
+        next.scanner = false;
+    }
     safeSet('wellness_modules', JSON.stringify(next), { store: customStore });
     return next;
 }

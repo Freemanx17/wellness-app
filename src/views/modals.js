@@ -250,6 +250,34 @@ export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' }
     if (g('add-modal')) g('add-modal').classList.remove('hidden');
 }
 
+export function openAddFromScan({ name = '', type = 'pill', strength = '', expiryDate = '', stock = '' } = {}) {
+    initAddForm();
+    uiState.editingMedId = null;
+    const g = x => document.getElementById(x);
+    if (g('custom-name')) g('custom-name').value = String(name || '');
+    if (g('custom-dose')) g('custom-dose').value = '';
+    if (g('custom-strength')) g('custom-strength').value = String(strength || '');
+    if (g('custom-type')) g('custom-type').value = MED_TYPES[type] ? type : 'pill';
+    if (g('custom-expiry')) g('custom-expiry').value = isValidYMD(expiryDate) ? expiryDate : '';
+    if (g('custom-stock')) g('custom-stock').value = stock !== '' && stock !== null && stock !== undefined ? String(stock) : '';
+
+    // Never infer or prefill dose, repeat schedule, or intake times from the box
+    uiState.addSlots = [];
+    uiState.addTimes = {};
+    uiState.addDays = [];
+    renderAddSlots();
+    setAddMode(null);
+
+    const alertBox = g('add-guide-prescription-alert');
+    if (alertBox) {
+        alertBox.innerText = t('scanPrescriptionBanner');
+        alertBox.classList.remove('hidden');
+    }
+    if (g('add-modal-title')) g('add-modal-title').innerText = t('addMedModalTitle');
+    if (g('btn-save-med')) g('btn-save-med').innerText = t('saveAndAdd');
+    if (g('add-modal')) g('add-modal').classList.remove('hidden');
+}
+
 export function closeAddModal() {
     document.getElementById('add-modal').classList.add('hidden');
 }
@@ -1171,6 +1199,16 @@ export function closeTopModal() {
     const addModal = document.getElementById('add-modal');
     if (addModal && !addModal.classList.contains('hidden')) {
         closeAddModal();
+        return true;
+    }
+    const scanReviewModal = document.getElementById('scan-review-modal');
+    if (scanReviewModal && !scanReviewModal.classList.contains('hidden')) {
+        scanReviewModal.classList.add('hidden');
+        return true;
+    }
+    const scannerCaptureModal = document.getElementById('scanner-capture-modal');
+    if (scannerCaptureModal && !scannerCaptureModal.classList.contains('hidden')) {
+        scannerCaptureModal.classList.add('hidden');
         return true;
     }
     const dgDetailModal = document.getElementById('drug-guide-detail-modal');

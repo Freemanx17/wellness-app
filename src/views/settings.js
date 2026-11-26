@@ -247,19 +247,23 @@ export function renderModulesSettings() {
         ['water', 'modWaterTitle', 'modWaterDesc'],
         ['metrics', 'modMetricsTitle', 'modMetricsDesc'],
         ['drugGuide', 'modDrugGuideTitle', 'modDrugGuideDesc'],
+        ['scanner', 'modScannerTitle', 'modScannerDesc'],
         ['streak', 'modStreakTitle', 'modStreakDesc'],
         ['weeklySummary', 'modWeeklyTitle', 'modWeeklyDesc'],
         ['upcoming', 'modUpcomingTitle', 'modUpcomingDesc']
     ];
-    box.innerHTML = defs.map(([key, titleKey, descKey]) => `
-        <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 cursor-pointer min-h-[56px]">
-            <input type="checkbox" ${mods[key] ? 'checked' : ''} data-action="toggle-module" data-module-key="${key}" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
+    box.innerHTML = defs.map(([key, titleKey, descKey]) => {
+        const lockedByGuide = key === 'scanner' && !mods.drugGuide;
+        return `
+        <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 ${lockedByGuide ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} min-h-[56px]">
+            <input type="checkbox" ${mods[key] ? 'checked' : ''} ${lockedByGuide ? 'disabled' : ''} data-action="toggle-module" data-module-key="${key}" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
             <div class="space-y-0.5">
                 <div class="text-xs font-black text-slate-800 dark:text-slate-100">${esc(t(titleKey, {}, lang))}</div>
                 <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t(descKey, {}, lang))}</div>
+                ${lockedByGuide ? `<div class="text-[11px] font-bold text-amber-800 dark:text-amber-300 pt-0.5">${esc(t('scannerRequiresDrugGuide', {}, lang))}</div>` : ''}
             </div>
-        </label>
-    `).join('');
+        </label>`;
+    }).join('');
 }
 
 export function updateDrugGuideSectionVisibility() {
@@ -675,10 +679,16 @@ export async function renderDrugGuideInfo(opts = {}) {
 }
 
 export function toggleModule(key, enabled) {
+    if (key === 'scanner' && enabled && !isModuleEnabled('drugGuide')) {
+        renderModulesSettings();
+        showToast(t('scannerRequiresDrugGuide'), 'ℹ️');
+        return;
+    }
     setModuleEnabled(key, enabled);
     renderModulesSettings();
     updateDrugGuideSectionVisibility();
     if (uiShell.updateMedsDrugGuideVisibility) uiShell.updateMedsDrugGuideVisibility();
+    if (uiShell.updateMedsScannerVisibility) uiShell.updateMedsScannerVisibility();
     uiShell.fillTabs(uiState.currentView);
     uiShell.renderDailyView();
     showToast(t('toastModuleUpdated'), '🧩');

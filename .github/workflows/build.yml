@@ -69,7 +69,7 @@ jobs:
       - name: Add Android permissions & Android 15 edge-to-edge opt-out
         run: |
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for P in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED VIBRATE; do
+          for P in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED VIBRATE CAMERA; do
             grep -q "android.permission.$P" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" "$MANIFEST"
           done
           node -e '
@@ -113,7 +113,7 @@ jobs:
             const plugins = JSON.parse(fs.readFileSync(p, "utf8"));
             const pkgs = plugins.map(x => x.pkg);
             console.log("Synced Capacitor plugins:", pkgs);
-            for (const req of ["@capacitor/app", "@capacitor/filesystem", "@capacitor/local-notifications", "@capacitor/share", "@capacitor/splash-screen"]) {
+            for (const req of ["@capacitor/app", "@capacitor/camera", "@capacitor/filesystem", "@capacitor/local-notifications", "@capacitor/share", "@capacitor/splash-screen", "@capacitor-mlkit/barcode-scanning", "@capacitor-mlkit/text-recognition"]) {
               if (!pkgs.includes(req)) {
                 console.error("Missing Capacitor plugin in capacitor.plugins.json:", req);
                 process.exit(1);

@@ -40,6 +40,19 @@ import {
 } from '../views/daily.js';
 import { renderMedsList, setMedsFilter, updateMedsDrugGuideVisibility } from '../views/meds.js';
 import {
+    closeScannerCapture,
+    closeScanReviewModal,
+    confirmScannedMed,
+    openManualEntryFromScanner,
+    openScannerCapture,
+    runBarcodeScan,
+    runImageFileScan,
+    runPhotoScan,
+    scanAnotherBox,
+    updateMedsScannerVisibility,
+    updateScanField
+} from '../views/scanner.js';
+import {
     addProductToMeds,
     addSelectedDrugToMeds,
     closeDrugGuideDetail,
@@ -514,6 +527,7 @@ registerShellHandlers({
     focusWaterCard,
     focusApptCard,
     updateMedsDrugGuideVisibility,
+    updateMedsScannerVisibility,
     renderDrugGuideResults,
     renderDrugGuideDetail
 });
@@ -625,6 +639,15 @@ export function bindEvents() {
             case 'dg-check-update': checkDrugGuideUpdatesNow(); break;
             case 'dg-install-update': installPendingDrugGuideUpdate(); break;
             case 'dg-rollback': rollbackDrugGuideVersion(); break;
+            case 'open-scanner': openScannerCapture(); break;
+            case 'close-scanner-capture': closeScannerCapture(); break;
+            case 'scan-photo': runPhotoScan(); break;
+            case 'scan-barcode': runBarcodeScan(); break;
+            case 'scan-pick-image': document.getElementById('scan-image-file')?.click(); break;
+            case 'scan-manual-entry': openManualEntryFromScanner(); break;
+            case 'scan-confirm': confirmScannedMed({ explicitConfirm: true }); break;
+            case 'scan-again': scanAnotherBox(); break;
+            case 'close-scan-review': closeScanReviewModal(); break;
             default: break;
         }
     });
@@ -646,7 +669,19 @@ export function bindEvents() {
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
         else if (action === 'import-json-file') handleImportJsonFile(el);
+        else if (action === 'scan-image-file') runImageFileScan(el);
     });
+
+    const scanReviewModal = document.getElementById('scan-review-modal');
+    if (scanReviewModal) {
+        const onScanFieldEdit = (e) => {
+            const fieldEl = e.target && e.target.closest && e.target.closest('[data-scan-field]');
+            if (!fieldEl) return;
+            updateScanField(fieldEl.dataset.scanField, fieldEl.value);
+        };
+        scanReviewModal.addEventListener('input', onScanFieldEdit);
+        scanReviewModal.addEventListener('change', onScanFieldEdit);
+    }
 
     const medsSearchInput = document.getElementById('meds-search-input');
     if (medsSearchInput) {
@@ -730,6 +765,7 @@ export function initApp() {
     updateThemeButtons();
     updateDrugGuideSectionVisibility();
     updateMedsDrugGuideVisibility();
+    updateMedsScannerVisibility();
     renderDailyView();
     syncStateToInbox();
     showPinLockIfNeeded();
