@@ -210,19 +210,83 @@ export async function loadDrugGuide() {
  * Optional update. Returns { status: 'disabled'|'up-to-date'|'updated'|'rejected'|'error', version? }.
  * Never touches user data. Requires manifest signature + sha256 + internal checksum to all agree.
  */
-export async function checkForDrugGuideUpdate(currentVersion) {
-    if (!DRUG_GUIDE_MANIFEST_URL || !DRUG_GUIDE_PUBLIC_KEY) return { status: 'disabled' };
+export async function checkDrugGuideManifest(currentVersion, opts = {}) {
+    const manifestUrl = "manifestUrl" in opts ? opts.manifestUrl : DRUG_GUIDE_MANIFEST_URL;
+    const publicKey = "publicKey" in opts ? opts.publicKey : DRUG_GUIDE_PUBLIC_KEY;
+    const fetcher = opts.fetcher || fetchJSON;
+    if (!manifestUrl) return { status: "disabled", reason: "no-manifest-url" };
+    if (!publicKey) return { status: "disabled", reason: "no-public-key" };
     try {
-        const manifest = await fetchJSON(DRUG_GUIDE_MANIFEST_URL);
-        if (compareVersions(manifest.version, currentVersion) <= 0) return { status: 'up-to-date' };
-        if (!(await verifySignature(manifest))) return { status: 'rejected', reason: 'bad-signature' };
-        const base = new URL(manifest.url, DRUG_GUIDE_MANIFEST_URL).href;
-        const next = await fetchJSON(base);
-        if (next.meta?.version !== manifest.version) return { status: 'rejected', reason: 'version-mismatch' };
-        if (!(await verifyIntegrity(next, manifest.sha256))) return { status: 'rejected', reason: 'bad-checksum' };
-        await swapIn(next);
-        return { status: 'updated', version: next.meta.version };
+        const manifest = await fetcher(manifestUrl);
+        if (!manifest || typeof manifest.version !== "string") {
+            return { status: "error", reason: "invalid-manifest" };
+        }
+        if (compareVersions(manifest.version, currentVersion) <= 0) {
+            return { status: "up-to-date", version: manifest.version };
+        }
+        if (!(await verifySignature(manifest, publicKey))) {
+            return { status: "rejected", reason: "bad-signature" };
+        }
+        const resolvedUrl = manifest.url ? new URL(manifest.url, manifestUrl).href : "";
+        return {
+            status: "update-available",
+            version: manifest.version,
+            date: manifest.date ?? "",
+            bytes: manifest.bytes ?? manifest.size ?? 0,
+            url: resolvedUrl,
+            sha256: manifest.sha256 ?? "",
+            manifest,
+        };
     } catch (e) {
-        return { status: 'error', reason: String(e?.message || e) };
+        return { status: "error", reason: String(e?.message || e) };
     }
+}
+
+export async function hasPreviousDrugGuide() {
+    try {
+        const db = await openDB();
+        try {
+            const prev = await idbGet(db, "previous");
+            return Boolean(prev && await verifyIntegrity(prev));
+        } finally {
+            db.close();
+        }
+    } catch {
+        return false;
+    }
+}
+
+export async function installDrugGuideUpdate(manifest, opts = {}) {
+    const manifestUrl = "manifestUrl" in opts ? opts.manifestUrl : DRUG_GUIDE_MANIFEST_URL;
+    const publicKey = "publicKey" in opts ? opts.publicKey : DRUG_GUIDE_PUBLIC_KEY;
+    const fetcher = opts.fetcher || fetchJSON;
+    if (!manifest || !manifest.url) {
+        return { status: "rejected", reason: "missing-manifest" };
+    }
+    if (!publicKey) {
+        return { status: "rejected", reason: "no-public-key" };
+    }
+    if (!(await verifySignature(manifest, publicKey))) {
+        return { status: "rejected", reason: "bad-signature" };
+    }
+    try {
+        const targetUrl = manifestUrl ? new URL(manifest.url, manifestUrl).href : manifest.url;
+        const next = await fetcher(targetUrl);
+        if (next?.meta?.version !== manifest.version) {
+            return { status: "rejected", reason: "version-mismatch" };
+        }
+        if (!(await verifyIntegrity(next, manifest.sha256))) {
+            return { status: "rejected", reason: "bad-checksum" };
+        }
+        await swapIn(next);
+        return { status: "updated", version: next.meta.version, date: manifest.date ?? next.meta?.date ?? "" };
+    } catch (e) {
+        return { status: "error", reason: String(e?.message || e) };
+    }
+}
+
+export async function checkForDrugGuideUpdate(currentVersion, opts = {}) {
+    const check = await checkDrugGuideManifest(currentVersion, opts);
+    if (check.status !== "update-available") return check;
+    return installDrugGuideUpdate(check.manifest, opts);
 }
