@@ -571,7 +571,13 @@ const DICT = {
         scanAgainBtn: 'مسح علبة أخرى',
         scanManualBtn: 'إدخال يدوي',
         scanEnterNameWarn: 'أدخل اسم الدواء قبل التأكيد!',
-        scanPrescriptionBanner: 'تم تأكيد بيانات العلبة. أدخل الآن الجرعة والتكرار وأوقات التناول من وصفة طبيبك.'
+        scanPrescriptionBanner: 'تم تأكيد بيانات العلبة. أدخل الآن الجرعة والتكرار وأوقات التناول من وصفة طبيبك.',
+        scannerOcrLangHint: '💡 لقراءة النص بدقة، صوّر الواجهة الفرنسية/اللاتينية من العلبة؛ فقارئ النصوص المدمج يقرأ الحروف اللاتينية والأرقام فقط. كما يقرأ الباركود رقم GTIN/EAN وتاريخ الصلاحية (GS1) دون اسم الدواء، ويمكنك البحث عنه في الدليل المحلي بشاشة المراجعة.',
+        scannerArabicOcrWarn: '⚠️ يبدو أن الصورة على الواجهة العربية أو أن النص غير واضح؛ قارئ النصوص المدمج على الجهاز يدعم الحروف اللاتينية والأرقام فقط. أعد التصوير على الواجهة الفرنسية/اللاتينية للعلبة أو اختر الدواء من الدليل المحلي.',
+        scanEanOnlyHint: 'ℹ️ تم التقاط رمز الباركود (EAN/GTIN). هذا النوع من الباركود يحمل الرقم التسلسلي للمنتج فقط ولا يحتوي على اسم الدواء؛ اكتب الاسم أو اختره من الدليل المحلي أدناه.',
+        scanGuideLookupBtn: '🔎 الدليل',
+        scanGuideQuickPickTitle: 'اقتراحات من الدليل المحلي (اضغط للتعبئة)',
+        scanGuideQuickPickEmpty: 'لا توجد نتائج مطابقة في الدليل المحلي.'
     },
     fr: {
         appTitle: 'Wellness - Compagnon Médical',
@@ -1141,7 +1147,13 @@ const DICT = {
         scanAgainBtn: 'Scanner une autre boîte',
         scanManualBtn: 'Saisie manuelle',
         scanEnterNameWarn: 'Veuillez saisir le nom du médicament avant de confirmer !',
-        scanPrescriptionBanner: 'Données de la boîte confirmées. Saisissez maintenant la dose, la fréquence et les horaires de votre ordonnance.'
+        scanPrescriptionBanner: 'Données de la boîte confirmées. Saisissez maintenant la dose, la fréquence et les horaires de votre ordonnance.',
+        scannerOcrLangHint: '💡 Pour une lecture fiable, photographiez la face française/latine de la boîte (l’OCR local lit les caractères latins et chiffres uniquement). Le code-barres lit le GTIN/EAN et la date GS1 sans nom de médicament ; vous pourrez l’associer au guide local à l’étape suivante.',
+        scannerArabicOcrWarn: '⚠️ Le texte détecté semble illisible ou en alphabet arabe : l’OCR local intégré ne reconnaît que les caractères latins et les chiffres. Photographiez la face française/latine de la boîte ou recherchez dans le guide local.',
+        scanEanOnlyHint: 'ℹ️ Code-barres EAN/GTIN détecté. Ce code ne contient que l’identifiant du produit et pas le nom du médicament ; saisissez le nom ou choisissez-le dans le guide local ci-dessous.',
+        scanGuideLookupBtn: '🔎 Guide',
+        scanGuideQuickPickTitle: 'Suggestions du guide local (appuyez pour remplir)',
+        scanGuideQuickPickEmpty: 'Aucune correspondance dans le guide local.'
     },
     en: {
         appTitle: 'Wellness - Medication & Care Companion',
@@ -1711,7 +1723,13 @@ const DICT = {
         scanAgainBtn: 'Scan another box',
         scanManualBtn: 'Manual entry',
         scanEnterNameWarn: 'Please enter a medication name before confirming!',
-        scanPrescriptionBanner: 'Box details confirmed. Now enter dose, frequency, and intake times from your doctor’s prescription.'
+        scanPrescriptionBanner: 'Box details confirmed. Now enter dose, frequency, and intake times from your doctor’s prescription.',
+        scannerOcrLangHint: '💡 For accurate text reading, photograph the Latin/French side of the box (the built-in OCR reads Latin characters and numbers only). Quick barcode scan reads GTIN/EAN and GS1 expiry without a drug name; you can pick the drug from the local guide during review.',
+        scannerArabicOcrWarn: '⚠️ The captured text appears unreadable or non-Latin (the on-device OCR supports Latin letters and digits only). Retake on the French/Latin face of the box or pick the medication from the local guide.',
+        scanEanOnlyHint: 'ℹ️ EAN/GTIN barcode captured. Standard retail barcodes contain only a product code and not the drug name; type the name or pick it from the local guide below.',
+        scanGuideLookupBtn: '🔎 Guide',
+        scanGuideQuickPickTitle: 'Local Drug Guide matches (tap to fill)',
+        scanGuideQuickPickEmpty: 'No matching entries in the local drug guide.'
     }
 };
 

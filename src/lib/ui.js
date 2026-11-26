@@ -40,14 +40,18 @@ import {
 } from '../views/daily.js';
 import { renderMedsList, setMedsFilter, updateMedsDrugGuideVisibility } from '../views/meds.js';
 import {
+    applyScanGuideSuggestion,
     closeScannerCapture,
     closeScanReviewModal,
     confirmScannedMed,
+    lookupScanGuideFromInput,
     openManualEntryFromScanner,
     openScannerCapture,
+    renderScanGuideSuggestions,
     runBarcodeScan,
     runImageFileScan,
     runPhotoScan,
+    runPickImageScan,
     scanAnotherBox,
     updateMedsScannerVisibility,
     updateScanField
@@ -643,7 +647,9 @@ export function bindEvents() {
             case 'close-scanner-capture': closeScannerCapture(); break;
             case 'scan-photo': runPhotoScan(); break;
             case 'scan-barcode': runBarcodeScan(); break;
-            case 'scan-pick-image': document.getElementById('scan-image-file')?.click(); break;
+            case 'scan-pick-image': runPickImageScan(); break;
+            case 'scan-guide-lookup': lookupScanGuideFromInput(); break;
+            case 'scan-pick-guide-item': applyScanGuideSuggestion(el.dataset.drugId, el.dataset.productIndex); break;
             case 'scan-manual-entry': openManualEntryFromScanner(); break;
             case 'scan-confirm': confirmScannedMed({ explicitConfirm: true }); break;
             case 'scan-again': scanAnotherBox(); break;
@@ -678,6 +684,9 @@ export function bindEvents() {
             const fieldEl = e.target && e.target.closest && e.target.closest('[data-scan-field]');
             if (!fieldEl) return;
             updateScanField(fieldEl.dataset.scanField, fieldEl.value);
+            if (fieldEl.dataset.scanField === 'name') {
+                renderScanGuideSuggestions(fieldEl.value);
+            }
         };
         scanReviewModal.addEventListener('input', onScanFieldEdit);
         scanReviewModal.addEventListener('change', onScanFieldEdit);

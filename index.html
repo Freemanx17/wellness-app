@@ -752,12 +752,13 @@
             <button type="button" data-action="close-scanner-capture" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
         <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed" data-i18n="scannerPrivacyNote">🔒 تتم قراءة الباركود والنص محلياً على جهازك فقط، ولا تُرفع أي صورة أو بيانات، وتُحذف الصورة المؤقتة فوراً بعد القراءة.</div>
+        <div class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed" data-i18n="scannerOcrLangHint">💡 لقراءة النص بدقة، صوّر الواجهة الفرنسية/اللاتينية من العلبة؛ فقارئ النصوص المدمج يقرأ الحروف اللاتينية والأرقام فقط. كما يقرأ الباركود رقم GTIN/EAN وتاريخ الصلاحية (GS1) دون اسم الدواء، ويمكنك البحث عنه في الدليل المحلي بشاشة المراجعة.</div>
         <div id="scanner-capture-status" role="status" class="hidden p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/60 text-xs font-bold text-indigo-900 dark:text-indigo-200 text-center"></div>
         <div class="space-y-2.5 pt-1">
             <button type="button" data-action="scan-photo" class="w-full btn-primary" data-i18n="scannerCapturePhotoBtn">📸 تصوير العلبة (نص OCR + باركود)</button>
             <button type="button" data-action="scan-barcode" class="w-full btn-secondary" data-i18n="scannerScanBarcodeBtn">▦ مسح الباركود السريع (GS1 / EAN)</button>
             <button type="button" data-action="scan-pick-image" class="w-full btn-secondary" data-i18n="scannerPickImageBtn">🖼️ اختيار صورة من الجهاز</button>
-            <input type="file" id="scan-image-file" accept="image/*" capture="environment" data-action="scan-image-file" class="hidden">
+            <input type="file" id="scan-image-file" accept="image/*" data-action="scan-image-file" class="hidden">
             <button type="button" data-action="scan-manual-entry" class="w-full btn-secondary" data-i18n="scannerManualEntryBtn">✍️ إدخال يدوي</button>
         </div>
     </div>

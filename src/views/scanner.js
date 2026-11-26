@@ -1,8 +1,8 @@
 import { MED_TYPES } from '../lib/constants.js';
-import { describeDrug, loadDrugGuide } from '../lib/drugGuide.js';
+import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
-import { buildScanReviewDraft, parseGS1Barcode } from '../lib/scan.js';
+import { buildScanReviewDraft, extractPackStockFromText, guessMedTypeFromText, hasClinicalUnit, parseGS1Barcode } from '../lib/scan.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
 import { dgState } from './drugGuide.js';
 import { openAddFromScan, openAddModal, showCustomConfirm } from './modals.js';
@@ -33,11 +33,14 @@ export function updateMedsScannerVisibility(customStore) {
     entry.classList.toggle('hidden', !isModuleEnabled('scanner', customStore));
 }
 
-export async function cleanupTempPhoto(filePath, plugins = getCapacitorScannerPlugins()) {
+export async function cleanupTempPhoto(filePath, plugins = getCapacitorScannerPlugins(), { cacheOnly = false } = {}) {
     if (!filePath) return;
     try {
         if (typeof filePath === 'string' && filePath.startsWith('blob:') && typeof URL !== 'undefined' && URL.revokeObjectURL) {
             URL.revokeObjectURL(filePath);
+            return;
+        }
+        if (cacheOnly && (typeof filePath !== 'string' || !/\/cache\//i.test(filePath))) {
             return;
         }
         const FS = plugins && plugins.Filesystem;
@@ -251,7 +254,9 @@ export async function runPhotoScan(opts = {}) {
         const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang });
 
         closeScannerCapture();
-        if (!barcodes.length && !ocrText.trim()) {
+        if (draft.ocrWarning === 'non-latin') {
+            showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
+        } else if (!barcodes.length && !ocrText.trim()) {
             showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
         }
         openScanReviewModal(draft, opts);
@@ -328,6 +333,95 @@ export async function runBarcodeScan(opts = {}) {
         showToast(t('scannerModuleUnavailable', {}, lang), '⚠️');
         return { ok: false, reason: 'error' };
     } finally {
+        setCaptureBusyUI(false, lang);
+    }
+}
+
+export async function runPickImageScan(opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) return null;
+    if (scanState.busy) return null;
+
+    const plugins = opts.plugins || getCapacitorScannerPlugins();
+    const Camera = plugins.Camera;
+    const BarcodeScanner = plugins.BarcodeScanner;
+    const TextRecognition = plugins.TextRecognition;
+
+    if (!Camera || typeof Camera.getPhoto !== 'function') {
+        if (typeof document !== 'undefined') {
+            const fileInp = document.getElementById('scan-image-file');
+            if (fileInp) {
+                fileInp.value = '';
+                fileInp.click();
+                return { ok: false, reason: 'web-file-picker' };
+            }
+        }
+        return { ok: false, reason: 'no-gallery' };
+    }
+
+    setCaptureBusyUI(true, lang);
+    let tempPath = '';
+    try {
+        const photo = await Camera.getPhoto({
+            quality: 90,
+            allowEditing: false,
+            resultType: 'uri',
+            source: 'PHOTOS',
+            saveToGallery: false,
+            correctOrientation: true
+        });
+
+        tempPath = photo?.path || photo?.uri || photo?.webPath || '';
+        if (!tempPath) {
+            return { ok: false, reason: 'cancelled' };
+        }
+
+        let barcodes = [];
+        let ocrText = '';
+
+        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
+            try {
+                const bcRes = await BarcodeScanner.readBarcodesFromImage({ path: tempPath });
+                if (Array.isArray(bcRes?.barcodes)) {
+                    barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
+                }
+            } catch {
+                // Non-fatal
+            }
+        }
+
+        if (TextRecognition && typeof TextRecognition.processImage === 'function') {
+            try {
+                const ocrRes = await TextRecognition.processImage({ path: tempPath });
+                ocrText = String(ocrRes?.text || '');
+            } catch {
+                // Non-fatal
+            }
+        }
+
+        const guide = await resolveLocalGuide(opts);
+        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang });
+
+        closeScannerCapture();
+        if (draft.ocrWarning === 'non-latin') {
+            showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
+        } else if (!barcodes.length && !ocrText.trim()) {
+            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+        }
+        openScanReviewModal(draft, opts);
+        return { ok: true, draft };
+    } catch (err) {
+        if (isPermDeniedError(err)) {
+            showToast(t('scannerPermDenied', {}, lang), '🖼️');
+            return { ok: false, reason: 'permission-denied' };
+        }
+        if (isUserCancelledError(err)) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        await cleanupTempPhoto(tempPath, plugins, { cacheOnly: true });
         setCaptureBusyUI(false, lang);
     }
 }
@@ -436,7 +530,11 @@ export function renderScanReviewModal(opts = {}) {
     const nameCard = buildFieldCard(
         'name',
         'scanReviewNameLabel',
-        `<input type="text" id="scan-rev-name" data-scan-field="name" value="${esc(f.name?.value || '')}" placeholder="${esc(t('medNamePlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+        `<div class="flex gap-2 items-center">
+            <input type="text" id="scan-rev-name" data-scan-field="name" value="${esc(f.name?.value || '')}" placeholder="${esc(t('medNamePlaceholder', {}, lang))}" class="flex-1 min-w-0 min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+            <button type="button" id="scan-guide-lookup-btn" data-action="scan-guide-lookup" class="btn-secondary shrink-0 px-3 text-xs">${esc(t('scanGuideLookupBtn', {}, lang))}</button>
+        </div>
+        <div id="scan-guide-quick-results" class="hidden space-y-1.5 pt-1"></div>`
     );
 
     const strengthCard = buildFieldCard(
@@ -487,12 +585,20 @@ export function renderScanReviewModal(opts = {}) {
             </div>`;
     }
 
+    const nonLatinWarnHtml = draft.ocrWarning === 'non-latin'
+        ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed" role="alert">${esc(t('scannerArabicOcrWarn', {}, lang))}</div>`
+        : '';
+
+    const eanOnlyHintHtml = (!nonLatinWarnHtml && draft.parsedBarcodes?.length > 0 && !f.name?.value)
+        ? `<div id="scan-ean-hint" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">${esc(t('scanEanOnlyHint', {}, lang))}</div>`
+        : '';
+
     const prescriptionNoticeHtml = `
         <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml;
+    body.innerHTML = nonLatinWarnHtml + eanOnlyHintHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml;
     return draft;
 }
 
@@ -582,4 +688,146 @@ export function openManualEntryFromScanner(opts = {}) {
     closeScanReviewModal();
     const openFn = opts.onManualAdd || openAddModal;
     openFn();
+}
+
+export function buildScanGuideSuggestions(guide, query, lang = getLang()) {
+    const q = String(query || '').trim();
+    if (!guide || q.length < 2) return [];
+    const results = [];
+    const seen = new Set();
+
+    for (const hit of searchProducts(guide, q, 6)) {
+        const pIdx = (hit.drug.products || []).indexOf(hit.product);
+        const pd = describeProduct(guide, hit.product);
+        const desc = describeDrug(guide, hit.drug, lang);
+        const key = `${hit.drug.id}|${pd.brandName}|${pd.dosage}|${pd.form}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+            drugId: hit.drug.id,
+            productIndex: pIdx,
+            title: pd.brandName || desc.title,
+            sub: `${desc.title}${pd.dosage ? ` · ${pd.dosage}` : ''}${pd.form ? ` · ${pd.form}` : ''}`
+        });
+        if (results.length >= 6) return results;
+    }
+
+    for (const drug of searchDrugs(guide, q, 6)) {
+        const desc = describeDrug(guide, drug, lang);
+        const key = `${drug.id}|substance`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+            drugId: drug.id,
+            productIndex: -1,
+            title: desc.title,
+            sub: `${desc.inn || ''}${drug.brands?.[0] ? ` · ${drug.brands.slice(0, 2).join(', ')}` : ''}`.replace(/^\s*·\s*/, '')
+        });
+        if (results.length >= 6) break;
+    }
+    return results;
+}
+
+export function renderScanGuideSuggestions(query, { guide = dgState.guide, lang = getLang(), showEmpty = false } = {}) {
+    const box = typeof document !== 'undefined' ? document.getElementById('scan-guide-quick-results') : null;
+    if (!box) return [];
+    const q = String(query || '').trim();
+    if (!guide || q.length < 2) {
+        box.innerHTML = '';
+        box.classList.add('hidden');
+        return [];
+    }
+    const items = buildScanGuideSuggestions(guide, q, lang);
+    if (!items.length) {
+        if (!showEmpty) {
+            box.innerHTML = '';
+            box.classList.add('hidden');
+            return [];
+        }
+        box.innerHTML = `<p class="text-[11px] text-slate-600 dark:text-slate-300 px-1">${esc(t('scanGuideQuickPickEmpty', {}, lang))}</p>`;
+        box.classList.remove('hidden');
+        return [];
+    }
+    box.innerHTML = `
+        <div class="text-[11px] font-bold text-indigo-900 dark:text-indigo-200 px-1">${esc(t('scanGuideQuickPickTitle', {}, lang))}</div>
+        <div class="space-y-1 max-h-44 overflow-y-auto">
+            ${items.map((it) => `
+                <button type="button" data-action="scan-pick-guide-item" data-drug-id="${esc(it.drugId)}" data-product-index="${it.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400 transition-colors">
+                    <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(it.title)}</div>
+                    ${it.sub ? `<div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(it.sub)}</div>` : ''}
+                </button>`).join('')}
+        </div>`;
+    box.classList.remove('hidden');
+    return items;
+}
+
+export async function lookupScanGuideFromInput(opts = {}) {
+    const lang = opts.lang || getLang();
+    const input = typeof document !== 'undefined' ? document.getElementById('scan-rev-name') : null;
+    const query = String(input?.value || scanState.draft?.fields?.name?.value || '').trim();
+    const guide = await resolveLocalGuide(opts);
+    return renderScanGuideSuggestions(query, { guide, lang, showEmpty: true });
+}
+
+export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
+    const draft = scanState.draft;
+    const guide = opts.guide || dgState.guide;
+    const lang = opts.lang || getLang();
+    if (!draft || !draft.fields || !guide || !Array.isArray(guide.drugs)) return null;
+
+    const drug = guide.drugs.find((d) => d.id === drugId);
+    if (!drug) return null;
+
+    const pIdx = Number(productIndex);
+    const product = Number.isInteger(pIdx) && pIdx >= 0 && Array.isArray(drug.products) ? drug.products[pIdx] || null : null;
+    const description = describeDrug(guide, drug, lang);
+    const productDescription = product ? describeProduct(guide, product) : null;
+
+    draft.guideMatch = {
+        drug,
+        matchedProduct: product,
+        description,
+        productDescription,
+        score: 0.95,
+        confidence: 'high',
+        method: product ? 'brand' : 'substance'
+    };
+
+    const chosenName = productDescription?.brandName || description.title || drug.inn;
+    draft.fields.name = {
+        value: String(chosenName || ''),
+        source: 'guide',
+        confidence: 'high'
+    };
+
+    const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
+    const existingStrength = String(draft.fields.strength?.value || '').trim();
+    if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(existingStrength))) {
+        draft.fields.strength = {
+            value: guideDosage,
+            source: 'guide',
+            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low'
+        };
+    }
+
+    const guessedType = guessMedTypeFromText(productDescription?.form || '', drug.forms?.[0]?.type || draft.fields.type?.value || 'pill');
+    draft.fields.type = {
+        value: MED_TYPES[guessedType] ? guessedType : 'pill',
+        source: 'guide',
+        confidence: 'high'
+    };
+
+    if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
+        const packExtracted = extractPackStockFromText(productDescription.packaging);
+        if (packExtracted.value) {
+            draft.fields.stock = {
+                value: packExtracted.value,
+                source: 'guide',
+                confidence: 'low'
+            };
+        }
+    }
+
+    renderScanReviewModal({ ...opts, draft, lang });
+    return draft;
 }

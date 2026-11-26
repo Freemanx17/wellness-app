@@ -9,6 +9,7 @@ import {
     extractFromOcrText,
     extractPackStockFromText,
     extractStrengthFromText,
+    isLikelyOcrGibberishLine,
     matchScanWithGuide,
     parseGS1Barcode,
     parseGS1ExpiryYYMMDD
@@ -485,6 +486,148 @@ test('Permissions denial, temp photo cleanup in finally, and manual fallback wor
     }
 });
 
+test('Real-device regressions: CLOTASOL 0.05%/45g, ZANITRA 5mg/60, and Arabic ML Kit gibberish handling', () => {
+    const realGuide = JSON.parse(fs.readFileSync(path.resolve('assets/data/drug-guide.json'), 'utf8'));
+
+    // 1) CLOTASOL Crème 0.05% + 45g tube weight -> brand CLOTASOL beats clobetasol; 0.05% beats 45g & unitless 0,0005
+    const clotasolDraft = buildScanReviewDraft({
+        ocrText: 'CLOTASOL\nCrème\n0.05%\nTube de 45 g',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(clotasolDraft.fields.name.value, 'CLOTASOL');
+    assert.equal(clotasolDraft.fields.strength.value, '0.05%');
+    assert.equal(clotasolDraft.fields.type.value, 'ointment');
+    assert.equal(clotasolDraft.ocrWarning, null);
+
+    // Even when 45 g appears standalone without "Tube de" and INN clobetasol is also printed
+    const clotasolAlt = buildScanReviewDraft({
+        ocrText: 'CLOTASOL\nPropionate de clobétasol\nCrème 0.050 g\n45 g',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(clotasolAlt.fields.name.value, 'CLOTASOL');
+    assert.equal(clotasolAlt.fields.strength.value, '0.050 g');
+    assert.notEqual(clotasolAlt.fields.strength.value, '45 g');
+
+    // 2) ZANITRA® 5 mg Acide folique / 60 comprimés -> brand ZANITRA beats حمض الفوليك (even if Acide folique appears first)
+    const zanitraDraft = buildScanReviewDraft({
+        ocrText: 'Acide folique\nZANITRA® 5 mg\nBoîte de 60 comprimés',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(zanitraDraft.fields.name.value, 'ZANITRA');
+    assert.equal(zanitraDraft.fields.strength.value, '5MG');
+    assert.equal(zanitraDraft.fields.type.value, 'pill');
+    assert.equal(zanitraDraft.fields.stock.value, '60');
+
+    // 3) Arabic box OCR gibberish -> rejected cleanly, no gibberish name, no stray stock=50, no false injection guess
+    for (const badLine of ['le sgiyl 45 ¿', 'siJs;ligs', 'sisgJailigls']) {
+        assert.equal(isLikelyOcrGibberishLine(badLine), true, `Expected gibberish for ${badLine}`);
+        const badDraft = buildScanReviewDraft({
+            ocrText: `${badLine}\n50`,
+            guide: realGuide,
+            lang: 'ar'
+        });
+        assert.equal(badDraft.ocrWarning, 'non-latin');
+        assert.equal(badDraft.fields.name.value, '');
+        assert.equal(badDraft.fields.stock.value, '');
+        assert.equal(badDraft.fields.type.value, 'pill');
+        assert.equal(badDraft.guideMatch, null);
+    }
+});
+
+test('Gallery picker uses PHOTOS source without camera permission and EAN-13 + inline Guide lookup preserves GTIN', async () => {
+    const dom = installFakeDom([
+        'scanner-capture-modal',
+        'scanner-capture-status',
+        'scan-review-modal',
+        'scan-review-body',
+        'scan-rev-name',
+        'scan-guide-quick-results',
+        'toast-notification',
+        'toast-message',
+        'toast-icon'
+    ]);
+    const prevStore = globalThis.localStorage;
+    const store = createMemoryStore();
+    globalThis.localStorage = store;
+    setModuleEnabled('drugGuide', true, store);
+    setModuleEnabled('scanner', true, store);
+
+    try {
+        const {
+            applyScanGuideSuggestion,
+            lookupScanGuideFromInput,
+            resetScanState,
+            runPickImageScan,
+            scanState
+        } = await import('../src/views/scanner.js');
+
+        resetScanState();
+        const guide = makeGuideFixture();
+        let photoOptions = null;
+        let requestedCameraPerm = false;
+        const deletedPaths = [];
+
+        const pickRes = await runPickImageScan({
+            store,
+            lang: 'ar',
+            guide,
+            plugins: {
+                Camera: {
+                    requestPermissions: async () => { requestedCameraPerm = true; return { camera: 'denied' }; },
+                    getPhoto: async (opts) => {
+                        photoOptions = opts;
+                        return { path: 'file:///data/user/0/app/cache/picked_box.jpg' };
+                    }
+                },
+                BarcodeScanner: {
+                    readBarcodesFromImage: async () => ({ barcodes: [{ rawValue: '3400936211112', format: 'EAN_13' }] })
+                },
+                TextRecognition: {
+                    processImage: async () => ({ text: 'DOLIPRANE 500 mg\nBoîte de 16 comprimés' })
+                },
+                Filesystem: {
+                    deleteFile: async ({ path: p }) => { deletedPaths.push(p); }
+                }
+            }
+        });
+
+        assert.equal(requestedCameraPerm, false);
+        assert.equal(photoOptions.source, 'PHOTOS');
+        assert.equal(photoOptions.resultType, 'uri');
+        assert.equal(pickRes.ok, true);
+        assert.equal(pickRes.draft.fields.name.value, 'DOLIPRANE');
+        assert.deepEqual(deletedPaths, ['file:///data/user/0/app/cache/picked_box.jpg']);
+
+        // Simulate pure EAN-13 scan (no OCR name) -> hint + inline Drug Guide lookup
+        const eanDraft = buildScanReviewDraft({
+            barcodes: [parseGS1Barcode({ rawValue: '3400936211112', format: 'EAN_13' })],
+            ocrText: '',
+            guide,
+            lang: 'ar'
+        });
+        assert.equal(eanDraft.fields.name.value, '');
+        assert.equal(eanDraft.meta.gtin.value, '03400936211112');
+
+        scanState.draft = eanDraft;
+        dom.elements.get('scan-rev-name').value = 'DOL';
+        const items = await lookupScanGuideFromInput({ guide, lang: 'ar' });
+        assert.ok(items.length >= 1);
+        assert.equal(items[0].title, 'DOLIPRANE');
+
+        const updated = applyScanGuideSuggestion('d_para', 0, { guide, lang: 'ar' });
+        assert.equal(updated.fields.name.value, 'DOLIPRANE');
+        assert.equal(updated.fields.strength.value, '500 MG');
+        assert.equal(updated.meta.gtin.value, '03400936211112');
+        assert.equal('dose' in updated.fields, false);
+    } finally {
+        globalThis.localStorage = prevStore;
+        dom.restore();
+    }
+});
+
 test('All scanner i18n keys exist in ar/fr/en and index.html contains required scanner modals', () => {
     const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
     assert.ok(html.includes('id="meds-scanner-entry"'));
@@ -492,6 +635,10 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
     assert.ok(html.includes('id="scan-review-modal"'));
     assert.ok(html.includes('data-action="scan-confirm"'));
     assert.ok(html.includes('data-i18n="scanReviewWarning"'));
+    assert.ok(html.includes('id="scan-image-file"'));
+    // Gallery file input must NOT force capture="environment" (which opens camera instead of gallery)
+    const fileInputMatch = html.match(/<input[^>]*id="scan-image-file"[^>]*>/);
+    assert.ok(fileInputMatch && !fileInputMatch[0].includes('capture='));
 
     const keys = [
         'modScannerTitle',
@@ -500,12 +647,18 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
         'scannerEntryTitle',
         'scannerEntryDesc',
         'scannerPrivacyNote',
+        'scannerOcrLangHint',
+        'scannerArabicOcrWarn',
         'scannerCamRationaleTitle',
         'scannerCamRationaleBody',
         'scannerPermDenied',
         'scanReviewTitle',
         'scanReviewWarning',
         'scanLowConfHint',
+        'scanEanOnlyHint',
+        'scanGuideLookupBtn',
+        'scanGuideQuickPickTitle',
+        'scanGuideQuickPickEmpty',
         'scanConfirmBtn',
         'scanAgainBtn',
         'scanManualBtn',
