@@ -1,3 +1,4 @@
+import { markInboxReadByDedupeKey } from './inbox.js';
 import { daysBetween, getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from './storage.js';
 
 export const MEAL_MODES = ['any', 'before', 'after', 'with'];
@@ -60,6 +61,8 @@ export function applyDoseTaken(dateKey, medObj, taken, { takenAt, now = new Date
     if (!wasTaken && nextTaken) adjustMedStock(medObj.id, -1, store);
     else if (wasTaken && !nextTaken) adjustMedStock(medObj.id, 1, store);
 
+    if (nextTaken) markInboxReadByDedupeKey(`due_${dateKey}_${medKey}`, store);
+
     return nextTaken;
 }
 
@@ -91,6 +94,7 @@ export function applyDoseSkipped(dateKey, medObj, reason = 'other', { now = new 
     };
     logs[dateKey] = dayLogs;
     safeSet('wellness_dose_logs', JSON.stringify(logs), { store });
+    markInboxReadByDedupeKey(`due_${dateKey}_${medKey}`, store);
     return dayLogs[medKey];
 }
 

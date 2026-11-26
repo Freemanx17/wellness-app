@@ -301,6 +301,17 @@ select:focus-visible,
     animation: doseCheckPop 0.28s ease-out;
 }
 
+@keyframes notifCardPulse {
+    0% { box-shadow: 0 0 0 0 rgba(67, 56, 202, 0.55); }
+    50% { box-shadow: 0 0 0 6px rgba(67, 56, 202, 0.22); }
+    100% { box-shadow: 0 0 0 0 rgba(67, 56, 202, 0); }
+}
+.notif-highlight {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 2px;
+    animation: notifCardPulse 1.1s ease-out 2;
+}
+
 /* الحركات والوضع الهادئ */
 @keyframes pulse-soft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.16); } }
@@ -325,14 +336,15 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .logo-pulse, .heartbeat, .view-enter, .confetti-piece, .dose-just-checked { animation: none !important; }
+    .logo-pulse, .heartbeat, .view-enter, .confetti-piece, .dose-just-checked, .notif-highlight { animation: none !important; }
 }
 
 html.calm .logo-pulse,
 html.calm .heartbeat,
 html.calm .confetti-piece,
 html.calm .view-enter,
-html.calm .dose-just-checked {
+html.calm .dose-just-checked,
+html.calm .notif-highlight {
     animation: none !important;
 }
 html.calm * {

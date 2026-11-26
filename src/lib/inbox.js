@@ -53,6 +53,21 @@ export function markInboxRead(id, customStore) {
     return changed;
 }
 
+export function markInboxReadByDedupeKey(dedupeKey, customStore) {
+    if (!dedupeKey) return false;
+    const list = getInbox(customStore);
+    let changed = false;
+    const next = list.map(item => {
+        if (item.dedupeKey === dedupeKey && !item.read) {
+            changed = true;
+            return { ...item, read: true };
+        }
+        return item;
+    });
+    if (changed) safeSet('wellness_inbox', JSON.stringify(next), { store: customStore });
+    return changed;
+}
+
 export function markAllInboxRead(customStore) {
     const list = getInbox(customStore);
     if (!list.some(item => !item.read)) return false;

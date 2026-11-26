@@ -27,7 +27,7 @@ import {
     markAllInboxRead,
     markInboxRead
 } from '../lib/inbox.js';
-import { enableNotifications, fetchDeliveredNotifications } from '../lib/notifications.js';
+import { enableNotifications, fetchDeliveredNotifications, isDoseResolved } from '../lib/notifications.js';
 import { getMedProfile, hasMedProfileData } from '../lib/profile.js';
 import { apptDateTime, getAppointments, getMedsForDate } from '../lib/schedule.js';
 import {
@@ -211,6 +211,7 @@ export function skipDoseFromModal() {
     closeDetailModal();
     showToast(t('toastDoseSkipped'), '⏭️');
     uiShell.renderDailyView();
+    updateInboxBadge();
 }
 
 export function openAddModal() {
@@ -803,18 +804,26 @@ function inboxDedupeKey(item = {}) {
         return `due_${extra.dateKey}_${extra.medKey}`;
     }
     if (extra.type === 'appt' && extra.apptId) {
+        if (extra.stage) return `appt_${extra.stage}_${extra.dateKey || ''}_${extra.apptId}`;
         return `appt_${extra.dateKey || ''}_${extra.apptId}`;
     }
     if (extra.type === 'water' && extra.dateKey) {
+        if (extra.slotMin !== undefined) return `water_${extra.dateKey}_${extra.slotMin}`;
         return `water_${extra.dateKey}_${Math.floor((item.at || Date.now()) / 3600000)}`;
     }
     return `notif_${item.id || ''}_${String(item.title || '').trim()}_${String(item.body || '').trim()}`;
 }
 
 function inboxTargetFromExtra(extra = {}) {
-    if (extra.type === 'appt') return { view: 'appointments' };
-    if (extra.type === 'inventory') return { view: 'meds' };
-    if (extra.type === 'water') return { view: 'daily', dateKey: extra.dateKey || '' };
+    if (extra.type === 'appt') {
+        return { view: 'appointments', apptId: extra.apptId || '', dateKey: extra.dateKey || '' };
+    }
+    if (extra.type === 'inventory') {
+        return { view: 'meds', medId: extra.medId || '' };
+    }
+    if (extra.type === 'water') {
+        return { view: 'daily', dateKey: extra.dateKey || '', kind: 'water' };
+    }
     if (extra.dateKey || extra.medId || extra.medKey) {
         return {
             view: 'daily',
@@ -843,6 +852,16 @@ export function updateInboxBadge() {
 export function recordNotificationToInbox(item, opts = {}) {
     if (!item) return null;
     const extra = item.extra || {};
+    const store = opts.store;
+    if (extra.type === 'med') {
+        if (extra.dateKey && extra.medKey && isDoseResolved(extra.dateKey, extra.medKey, store)) return null;
+        const meds = readArr('customMeds', store);
+        const resolvedId = extra.medId || (extra.medKey ? resolveMedIdFromKey(extra.medKey, meds) : '');
+        if (resolvedId && !meds.some(m => m && m.id === resolvedId)) return null;
+    }
+    if (extra.type === 'appt' && extra.apptId) {
+        if (!getAppointments(store).some(a => a && a.id === extra.apptId)) return null;
+    }
     const title = String(item.title || '').trim();
     const body = String(item.body || '').trim();
     if (!title && !body) return null;
@@ -856,7 +875,7 @@ export function recordNotificationToInbox(item, opts = {}) {
         body,
         createdAt,
         target: inboxTargetFromExtra(extra)
-    });
+    }, store);
     if (!opts.silentBadge) updateInboxBadge();
     return entry;
 }
@@ -904,7 +923,7 @@ export async function syncStateToInbox() {
             if (state[medKey]) return;
             const meta = getDoseMeta(todayKey, medKey);
             if (meta && meta.status === 'skipped') return;
-            if (!m.time) return;
+            if (!m.time || !isValidHHMM(m.time)) return;
             const [h, mi] = m.time.split(':').map(Number);
             if ((h * 60 + mi) > nowMins) return;
             pushIfNew({
@@ -918,16 +937,19 @@ export async function syncStateToInbox() {
     }
 
     getAppointments().forEach(a => {
+        if (!isValidYMD(a.date)) return;
         const dt = apptDateTime(a);
+        if (Number.isNaN(dt.getTime())) return;
         const isToday = a.date === todayKey && dt >= now;
         const isTomorrow = a.date === tomorrowKey;
         if (!isToday && !isTomorrow) return;
+        const stage = isToday ? 'today' : 'tomorrow';
         pushIfNew({
-            dedupeKey: `appt_${a.date}_${a.id}`,
+            dedupeKey: `appt_${stage}_${a.date}_${a.id}`,
             type: 'appt',
             title: t(isToday ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang),
             body: `${a.note || t('defaultApptName', {}, lang)} — ${a.time}`,
-            target: { view: 'appointments' }
+            target: { view: 'appointments', apptId: a.id, dateKey: a.date }
         });
     });
 
@@ -1031,25 +1053,61 @@ export function closeInboxModal() {
     document.getElementById('inbox-modal')?.classList.add('hidden');
 }
 
-export function openInboxEntry(id) {
-    const item = getInbox().find(x => x.id === id);
-    if (!item) return;
-    markInboxRead(id);
-    updateInboxBadge();
+export function navigateNotificationTarget(target) {
     closeInboxModal();
+    closeDetailModal();
 
-    const target = item.target;
-    if (!target || !target.view) return;
+    if (!target || !target.view) {
+        uiShell.switchView?.('daily');
+        return;
+    }
+
+    if (target.view === 'appointments') {
+        uiShell.switchView?.('appointments');
+        if (target.apptId) {
+            const exists = getAppointments().some(a => a && a.id === target.apptId);
+            if (exists) {
+                uiShell.focusApptCard?.(target.apptId);
+            } else {
+                showToast(t('notifApptNotFound'), 'ℹ️');
+            }
+        }
+        return;
+    }
+
     if (target.view === 'daily') {
         if (isValidYMD(target.dateKey)) {
             const [yy, mm, dd] = target.dateKey.split('-').map(Number);
             uiState.currentDate = new Date(yy, mm - 1, dd);
         }
-        uiShell.switchView('daily');
-        if (target.medId) openDetailModal(target.medId, target.medKey || null);
+        uiShell.switchView?.('daily');
+
+        if (target.kind === 'water') {
+            uiShell.focusWaterCard?.();
+            return;
+        }
+
+        if (target.medKey || target.medId) {
+            const meds = readArr('customMeds');
+            const resolvedId = target.medId || resolveMedIdFromKey(target.medKey, meds);
+            const medExists = resolvedId ? meds.some(m => m && m.id === resolvedId) : false;
+            const focused = uiShell.focusDoseCard?.({ medId: resolvedId || target.medId, medKey: target.medKey || '' });
+            if (!focused && !medExists) {
+                showToast(t('notifMedNotFound'), 'ℹ️');
+            }
+        }
         return;
     }
-    uiShell.switchView(target.view);
+
+    uiShell.switchView?.(target.view);
+}
+
+export function openInboxEntry(id) {
+    const item = getInbox().find(x => x.id === id);
+    if (!item) return;
+    markInboxRead(id);
+    updateInboxBadge();
+    navigateNotificationTarget(item.target);
 }
 
 export function deleteSingleInboxEntry(id) {

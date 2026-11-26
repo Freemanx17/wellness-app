@@ -13,13 +13,15 @@ import {
     syncReminders,
     testNotification
 } from './notifications.js';
-import { esc, isFutureDate, isValidYMD, readArr, resolveMedIdFromKey, safeGet } from './storage.js';
+import { esc, isFutureDate, isValidYMD, readArr, readJSON, resolveMedIdFromKey, safeGet } from './storage.js';
 import { clearBackupBoxes, registerShellHandlers, showToast, uiState } from '../views/shared.js';
 import {
     adjustWater,
     changeDay,
     checkNotifyHealth,
     completeSlotDoses,
+    focusDoseCard,
+    focusWaterCard,
     goToMissedDay,
     goToToday,
     renderDailyView,
@@ -56,6 +58,7 @@ import {
     deleteNote,
     editAppointment,
     editNote,
+    focusApptCard,
     initApptView,
     initMetricsView,
     initNotesView,
@@ -134,6 +137,7 @@ import {
     isPinLockVisible,
     markAllInboxEntriesRead,
     markNotificationInboxRead,
+    navigateNotificationTarget,
     openAddModal,
     openBackupPassModal,
     openDetailModal,
@@ -302,6 +306,7 @@ function fillTabs(v) {
 
 export function switchView(viewName) {
     if (viewName === 'drug-guide' && !isModuleEnabled('drugGuide')) viewName = 'meds';
+    if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
     uiState.currentView = viewName;
     clearBackupBoxes();
     ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'drug-guide'].forEach(v => {
@@ -309,6 +314,7 @@ export function switchView(viewName) {
         if (el) el.classList.add('hidden');
     });
     const shown = document.getElementById(`view-${viewName}`);
+    if (!shown) return;
     shown.classList.remove('hidden');
     shown.classList.remove('view-enter');
     void shown.offsetWidth;
@@ -341,6 +347,7 @@ export function handleAppResume() {
     updateInventoryAlert();
     renderUpcoming();
     syncStateToInbox();
+    checkDueWeb(showToast, recordNotificationToInbox);
     maybeAutoUpdateDrugGuide().catch(() => {});
     if (uiState.backgroundAt && Date.now() - uiState.backgroundAt > 60000) {
         showPinLockIfNeeded();
@@ -348,42 +355,77 @@ export function handleAppResume() {
     uiState.backgroundAt = 0;
 }
 
-function handleNotificationAction(actionId, extra = {}, notif = {}) {
+export function handleNotificationAction(actionId, extra = {}, notif = {}) {
     const dateKey = extra.dateKey;
     const medKey = extra.medKey;
     markNotificationInboxRead(notif, extra);
+    closeInboxModal();
+    closeDetailModal();
+
     if (actionId === 'snooze10') {
+        const meds = readArr('customMeds');
+        const resolvedId = extra.medId || (medKey ? resolveMedIdFromKey(medKey, meds) : '');
+        if (resolvedId && !meds.some(m => m && m.id === resolvedId)) {
+            switchView('daily');
+            showToast(t('notifMedNotFound'), 'ℹ️');
+            return;
+        }
         scheduleSnoozeReminder(extra, 10, showToast);
         return;
     }
-    if (actionId === 'taken' && dateKey && medKey) {
+
+    if (actionId === 'taken' && isValidYMD(dateKey) && medKey) {
         const [yy, mm, dd] = dateKey.split('-').map(Number);
         const target = new Date(yy, mm - 1, dd);
         if (isFutureDate(target)) return;
-        uiState.currentDate = target;
-        if (extra.confirm) {
+        const meds = readArr('customMeds');
+        const resolvedId = extra.medId || resolveMedIdFromKey(medKey, meds);
+        if (!resolvedId || !meds.some(m => m && m.id === resolvedId)) {
+            uiState.currentDate = target;
             switchView('daily');
-            toggleMed(medKey);
+            showToast(t('notifMedNotFound'), 'ℹ️');
             return;
         }
-        applyDoseTaken(dateKey, { id: extra.medId || resolveMedIdFromKey(medKey, readArr('customMeds')), key: medKey }, true);
-        renderDailyView();
+        uiState.currentDate = target;
+        if (extra.confirm) {
+            const savedState = readJSON(`meds_${dateKey}`, {});
+            switchView('daily');
+            if (!savedState[medKey]) {
+                toggleMed(medKey);
+            } else {
+                focusDoseCard({ medId: resolvedId, medKey });
+            }
+            return;
+        }
+        applyDoseTaken(dateKey, { id: resolvedId, key: medKey }, true);
+        uiState.lastCheckedKey = medKey;
+        switchView('daily');
+        focusDoseCard({ medId: resolvedId, medKey });
+        updateInboxBadge();
         showToast(t('confirmDoseYes'), '✅');
         return;
     }
+
     if (extra.type === 'appt') {
-        switchView('appointments');
+        navigateNotificationTarget({ view: 'appointments', apptId: extra.apptId || '', dateKey: dateKey || '' });
         return;
     }
     if (extra.type === 'inventory') {
-        switchView('meds');
+        navigateNotificationTarget({ view: 'meds', medId: extra.medId || '' });
         return;
     }
-    if (isValidYMD(dateKey)) {
-        const [yy, mm, dd] = dateKey.split('-').map(Number);
-        uiState.currentDate = new Date(yy, mm - 1, dd);
-        switchView('daily');
-        if (extra.medId) openDetailModal(extra.medId, medKey || null);
+    if (extra.type === 'water') {
+        navigateNotificationTarget({ view: 'daily', dateKey: isValidYMD(dateKey) ? dateKey : '', kind: 'water' });
+        return;
+    }
+    if (extra.type === 'med' || isValidYMD(dateKey) || extra.medId || medKey) {
+        const meds = readArr('customMeds');
+        navigateNotificationTarget({
+            view: 'daily',
+            dateKey: isValidYMD(dateKey) ? dateKey : '',
+            medId: extra.medId || (medKey ? resolveMedIdFromKey(medKey, meds) : ''),
+            medKey: medKey || ''
+        });
     }
 }
 
@@ -468,6 +510,9 @@ registerShellHandlers({
     renderEmergencyCardBody,
     showPinLockIfNeeded,
     toggleMed,
+    focusDoseCard,
+    focusWaterCard,
+    focusApptCard,
     updateMedsDrugGuideVisibility,
     renderDrugGuideResults,
     renderDrugGuideDetail

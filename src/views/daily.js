@@ -32,7 +32,7 @@ import {
     safeGet,
     safeSet
 } from '../lib/storage.js';
-import { formatInvChips, showToast, uiShell, uiState } from './shared.js';
+import { applyHighlightEffect, formatInvChips, showToast, uiShell, uiState } from './shared.js';
 
 const CELEBRATION_EXTRA = {
     fr: [
@@ -689,6 +689,7 @@ export function renderDailyView() {
         const wrap = document.createElement('div');
         wrap.className = 'dose-swipe-wrap';
         wrap.dataset.medKey = medKey;
+        wrap.dataset.medId = med.id;
         wrap.dataset.locked = disabledAttr ? '1' : '0';
 
         const warningHtml = med.warning
@@ -775,6 +776,41 @@ function applyToggle(medId) {
     const after = dayStats(uiState.currentDate);
     uiState.celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
     renderDailyView();
+    uiShell.updateInboxBadge?.();
+}
+
+export function focusDoseCard({ medId = '', medKey = '' } = {}) {
+    const container = document.getElementById('medications-container');
+    if (!container) return false;
+    const wraps = Array.from(container.querySelectorAll('.dose-swipe-wrap'));
+    let wrap = medKey ? wraps.find(el => el.dataset && el.dataset.medKey === medKey) : null;
+    if (!wrap && medId) wrap = wraps.find(el => el.dataset && el.dataset.medId === medId);
+    if (!wrap) return false;
+    const card = wrap.querySelector?.('.dose-swipe-card') || wrap;
+    if (typeof wrap.scrollIntoView === 'function') {
+        try {
+            wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+            wrap.scrollIntoView();
+        }
+    }
+    applyHighlightEffect(card);
+    return true;
+}
+
+export function focusWaterCard() {
+    const box = document.getElementById('water-card');
+    if (!box || box.classList?.contains('hidden')) return false;
+    const card = box.firstElementChild || box;
+    if (typeof card.scrollIntoView === 'function') {
+        try {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+            card.scrollIntoView();
+        }
+    }
+    applyHighlightEffect(card);
+    return true;
 }
 
 export function toggleMed(medId) {
@@ -842,6 +878,7 @@ export function completeSlotDoses(slotOrder) {
     const after = dayStats(uiState.currentDate);
     uiState.celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
     renderDailyView();
+    uiShell.updateInboxBadge?.();
     const msg = hasSensitivePending
         ? `${t('toastSlotCompleted', {}, lang)} ${t('toastSlotSkippedSensitive', {}, lang)}`
         : t('toastSlotCompleted', {}, lang);

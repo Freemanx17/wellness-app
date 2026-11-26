@@ -34,7 +34,9 @@ export const uiState = {
     metricsFilter: 'all',
     pinCountdownTimer: null,
     pinVerifying: false,
-    pendingEncryptedBackupText: ''
+    pendingEncryptedBackupText: '',
+    highlightTimer: null,
+    highlightedEl: null
 };
 
 if (typeof document !== 'undefined') {
@@ -56,6 +58,26 @@ export function showToast(message, icon = '✨') {
     toast.classList.remove('hidden');
     if (uiState.toastTimer) clearTimeout(uiState.toastTimer);
     uiState.toastTimer = setTimeout(() => { toast.classList.add('hidden'); }, 3000);
+}
+
+export function applyHighlightEffect(el, durationMs = 3000) {
+    if (!el) return;
+    if (uiState.highlightTimer) {
+        clearTimeout(uiState.highlightTimer);
+        uiState.highlightTimer = null;
+    }
+    if (uiState.highlightedEl && uiState.highlightedEl !== el) {
+        uiState.highlightedEl.classList?.remove('notif-highlight');
+    }
+    el.classList?.remove('notif-highlight');
+    void el.offsetWidth;
+    el.classList?.add('notif-highlight');
+    uiState.highlightedEl = el;
+    uiState.highlightTimer = setTimeout(() => {
+        el.classList?.remove('notif-highlight');
+        if (uiState.highlightedEl === el) uiState.highlightedEl = null;
+        uiState.highlightTimer = null;
+    }, durationMs);
 }
 
 export function slotLabel(sl) {

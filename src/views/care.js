@@ -10,7 +10,7 @@ import {
 } from '../lib/modules.js';
 import { apptDateTime, getAppointments } from '../lib/schedule.js';
 import { dayLabel, daysBetween, esc, fmtKey, getDateKey, readArr, relDays, safeSet } from '../lib/storage.js';
-import { showToast, uiShell, uiState } from './shared.js';
+import { showToast, uiShell, uiState, applyHighlightEffect } from './shared.js';
 
 export function initNotesView() {
     document.getElementById('note-date-input').value = getDateKey(uiState.currentDate);
@@ -182,7 +182,7 @@ export function renderApptList() {
     const item = (x, isPast) => {
         const rel = isPast ? '' : `<span class="text-xs font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-md">${esc(relDays(daysBetween(todayKey, x.dt), lang))}</span>`;
         return `
-            <div class="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex justify-between items-start gap-3 ${isPast ? 'opacity-65' : ''}">
+            <div data-appt-id="${esc(x.a.id)}" class="bg-slate-50 dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 flex justify-between items-start gap-3 ${isPast ? 'opacity-65' : ''}">
                 <div class="flex-1 cursor-pointer space-y-1" role="button" tabindex="0" data-action="edit-appt" data-id="${esc(x.a.id)}">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="text-xs font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc(dayLabel(x.dt, dict.dayNames))}/${x.dt.getFullYear()} • ${esc(x.a.time)}</span>
@@ -205,6 +205,24 @@ export function renderApptList() {
     if (upcoming.length) html += `<h4 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider">${esc(t('upcomingAppts', {}, lang))}</h4>` + upcoming.map(x => item(x, false)).join('');
     if (past.length) html += `<h4 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider pt-2">${esc(t('pastAppts', {}, lang))}</h4>` + past.map(x => item(x, true)).join('');
     container.innerHTML = html;
+}
+
+export function focusApptCard(apptId) {
+    if (!apptId) return false;
+    const container = document.getElementById('appt-list-container');
+    if (!container) return false;
+    const cards = Array.from(container.querySelectorAll('[data-appt-id]'));
+    const card = cards.find(el => el.dataset && el.dataset.apptId === apptId);
+    if (!card) return false;
+    if (typeof card.scrollIntoView === 'function') {
+        try {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+            card.scrollIntoView();
+        }
+    }
+    applyHighlightEffect(card);
+    return true;
 }
 
 export function initMetricsView() {
