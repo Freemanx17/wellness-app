@@ -179,6 +179,7 @@ import {
     showPinLockIfNeeded,
     skipDoseFromModal,
     submitBackupPassModal,
+    syncExpiryDateEmptyState,
     syncStateToInbox,
     unlockWithPin,
     updateInboxBadge,
@@ -284,9 +285,20 @@ function injectStaticIcons() {
     });
 }
 
-function openSettings(section) {
-    switchView('settings');
+export function openSettings(section) {
+    switchView('settings', { preserveScroll: true });
+    if (!section) return;
     toggleSection(section, true);
+    const scrollTarget = () => {
+        const header = document.querySelector(`[data-action="toggle-section"][data-section="${section}"]`)
+            || document.getElementById('sec-' + section);
+        header?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    };
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(scrollTarget);
+    } else {
+        scrollTarget();
+    }
 }
 
 function updateNav(v) {
@@ -325,7 +337,7 @@ function fillTabs(v) {
         tabsByGroup[g].map(([id, label]) => `<button type="button" data-action="switch-view" data-view="${id}" class="flex-1 min-h-[48px] rounded-xl text-xs font-bold ${id === v ? 'bg-[var(--color-primary)] text-white' : 'text-slate-600 dark:text-slate-300'}">${esc(label)}</button>`).join('') + '</div>';
 }
 
-export function switchView(viewName) {
+export function switchView(viewName, opts = {}) {
     if (viewName === 'drug-guide' && !isModuleEnabled('drugGuide')) viewName = 'meds';
     if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
     uiState.currentView = viewName;
@@ -353,6 +365,14 @@ export function switchView(viewName) {
     fillTabs(viewName);
     updateNav(viewName);
     if (viewName === 'appointments') initApptView();
+    if (!opts?.preserveScroll) {
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+            window.scrollTo(0, 0);
+        }
+        if (document.documentElement) {
+            document.documentElement.scrollTop = 0;
+        }
+    }
 }
 
 export function handleAppPause() {
@@ -544,8 +564,26 @@ export function bindEvents() {
     if (document._wellnessEventsBound) return;
     document._wellnessEventsBound = true;
 
+    const MODAL_BACKDROP_CLOSE = {
+        'custom-confirm-modal': cancelCustomConfirm,
+        'drug-guide-detail-modal': closeDrugGuideDetail,
+        'add-modal': closeAddModal,
+        'detail-modal': closeDetailModal,
+        'setup-modal': closeSetup,
+        'backup-pass-modal': closeBackupPassModal,
+        'inbox-modal': closeInboxModal,
+        'emergency-modal': closeEmergencyCard,
+        'scanner-capture-modal': closeScannerCapture,
+        'scan-review-modal': closeScanReviewModal
+    };
+
     document.addEventListener('click', (e) => {
-        const el = e.target.closest('[data-action]');
+        if (e.target && e.target.id && MODAL_BACKDROP_CLOSE[e.target.id] && !e.target.classList?.contains('hidden')) {
+            if (isPinLockVisible()) return;
+            MODAL_BACKDROP_CLOSE[e.target.id]();
+            return;
+        }
+        const el = e.target.closest?.('[data-action]');
         if (!el) return;
         const action = el.dataset.action;
         if (isPinLockVisible() && action !== 'unlock-pin') return;
@@ -713,6 +751,12 @@ export function bindEvents() {
         dgSearchInput.addEventListener('input', (e) => {
             handleDrugGuideSearchInput(e.target.value || '');
         });
+    }
+
+    const customExpiryInput = document.getElementById('custom-expiry');
+    if (customExpiryInput) {
+        customExpiryInput.addEventListener('input', syncExpiryDateEmptyState);
+        customExpiryInput.addEventListener('change', syncExpiryDateEmptyState);
     }
 
     document.addEventListener('keydown', (e) => {

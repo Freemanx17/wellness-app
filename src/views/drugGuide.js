@@ -3,6 +3,7 @@ import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProduc
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
+import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc } from '../lib/storage.js';
 import { openAddFromDrugGuide } from './modals.js';
 
@@ -258,15 +259,13 @@ export function openDrugGuideDetail(drugId, opts = {}) {
     dgState.selectedStrength = drug.forms?.[0]?.strengths?.[0] || '';
 
     renderDrugGuideDetail(opts);
-    const modal = typeof document !== 'undefined' ? document.getElementById('drug-guide-detail-modal') : null;
-    if (modal) modal.classList.remove('hidden');
+    openModal('drug-guide-detail-modal');
     return drug;
 }
 
 export function closeDrugGuideDetail() {
     dgState.selectedDrug = null;
-    const modal = typeof document !== 'undefined' ? document.getElementById('drug-guide-detail-modal') : null;
-    if (modal) modal.classList.add('hidden');
+    closeModal('drug-guide-detail-modal');
 }
 
 export function addSelectedDrugToMeds(opts = {}) {

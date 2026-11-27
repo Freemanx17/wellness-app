@@ -17,7 +17,7 @@
 
 <!-- Custom Confirm Modal -->
 <div id="custom-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" class="fixed inset-0 z-[65] hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 text-center">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 text-center max-h-[90vh] overflow-y-auto modal-scroll overscroll-contain">
         <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-lg font-bold" aria-hidden="true">⚠️</div>
         <h3 id="confirm-title" class="font-black text-base text-slate-800 dark:text-slate-100" data-i18n="confirmDefaultTitle">تأكيد الإجراء</h3>
         <p id="confirm-text" class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="confirmDefaultText">هل أنت متأكد من رغبتك في المتابعة؟</p>
@@ -549,84 +549,131 @@
                 <button type="button" data-action="dg-close-detail" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target shrink-0 rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
             </div>
         </div>
-        <div id="dg-detail-body" class="flex-1 overflow-y-auto space-y-3.5 pe-0.5"></div>
+        <div id="dg-detail-body" class="flex-1 overflow-y-auto modal-scroll overscroll-contain space-y-3.5 pe-0.5"></div>
     </div>
 </div>
 
 <!-- Modal: Add Custom Med -->
 <div id="add-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
-        <div class="flex justify-between items-center">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col gap-3">
+        <div class="shrink-0 flex justify-between items-center border-b border-slate-200 dark:border-slate-800 pb-3">
             <h3 id="add-modal-title" class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="addMedModalTitle">إضافة دواء جديد</h3>
             <button type="button" data-action="close-add-modal" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
-        <input type="text" id="custom-name" data-i18n-placeholder="medNamePlaceholder" placeholder="اسم الدواء" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <select id="custom-type" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
-        <input type="text" id="custom-strength" data-i18n-placeholder="medStrengthPlaceholder" placeholder="التركيز (مثال: 500 mg)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <div id="add-guide-prescription-alert" role="status" class="hidden bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed" data-i18n="drugGuideEnterDoseAlert">أدخل الجرعة من وصفة طبيبك</div>
-        <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        <div class="space-y-2"><label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="slotsLabel">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label><div id="add-slots-box" class="flex flex-wrap gap-1.5"></div><div id="add-times-box" class="space-y-1.5"></div><p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="slotsHint">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p></div>
-        <div class="space-y-2">
-            <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="repeatLabel">التكرار:</label>
-            <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily" data-i18n="modeDaily">يومياً</button>
-                <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days" data-i18n="modeDays">أيام محددة</button>
-                <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly" data-i18n="modeMonthly">شهرياً</button>
-                <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval" data-i18n="modeInterval">كل عدة أيام</button>
+
+        <div id="add-modal-body" class="flex-1 overflow-y-auto modal-scroll overscroll-contain space-y-4 pe-0.5">
+            <!-- Section: Basic -->
+            <div class="space-y-3">
+                <h4 class="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400" data-i18n="addSecBasic">الأساسي</h4>
+                <div class="space-y-1.5">
+                    <label for="custom-name" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="medNameLabel">اسم الدواء:</label>
+                    <input type="text" id="custom-name" data-i18n-placeholder="medNamePlaceholder" placeholder="اسم الدواء" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                </div>
+                <div class="space-y-1.5">
+                    <label for="custom-type" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="medTypeLabel">النوع / الشكل:</label>
+                    <select id="custom-type" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
+                </div>
+                <div id="add-guide-prescription-alert" role="status" class="hidden bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed" data-i18n="drugGuideEnterDoseAlert">أدخل الجرعة من وصفة طبيبك</div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="space-y-1.5 min-w-0">
+                        <label for="custom-strength" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="medStrengthLabel">التركيز (اختياري):</label>
+                        <input type="text" id="custom-strength" data-i18n-placeholder="medStrengthPlaceholder" placeholder="التركيز (مثال: 500 mg)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                    </div>
+                    <div class="space-y-1.5 min-w-0">
+                        <label for="custom-dose" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="doseLabel">الجرعة:</label>
+                        <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                    </div>
+                </div>
             </div>
-            <div id="add-days-box" class="hidden flex flex-wrap gap-1.5"></div>
-            <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" data-i18n-placeholder="monthDayPlaceholder" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
-            <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" data-i18n-placeholder="everyDaysPlaceholder" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
-        </div>
 
-        <div class="space-y-2">
-            <label for="custom-duration" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="durationLabel">المدة:</label>
-            <select id="custom-duration" data-action="duration-change" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-                <option value="0" data-i18n="durContinuous">بدون مدة (مستمر)</option>
-                <option value="7" data-i18n="dur7">أسبوع (7 أيام)</option>
-                <option value="14" data-i18n="dur14">أسبوعان (14 يوماً)</option>
-                <option value="30" data-i18n="dur30">شهر (30 يوماً)</option>
-                <option value="60" data-i18n="dur60">شهران (60 يوماً)</option>
-                <option value="90" data-i18n="dur90">3 أشهر (90 يوماً)</option>
-                <option value="custom" data-i18n="durCustom">عدد أيام مخصص</option>
-            </select>
-            <input type="number" id="custom-duration-days" min="1" max="365" data-i18n-placeholder="durDaysPlaceholder" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        </div>
+            <!-- Section: Schedule -->
+            <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <h4 class="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400" data-i18n="addSecSchedule">الجدولة</h4>
+                <div class="space-y-2">
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="slotsLabel">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label>
+                    <div id="add-slots-box" class="grid grid-cols-3 gap-1.5"></div>
+                    <div id="add-times-box" class="space-y-1.5"></div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400" data-i18n="slotsHint">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="repeatLabel">التكرار:</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily" data-i18n="modeDaily">يومياً</button>
+                        <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days" data-i18n="modeDays">أيام محددة</button>
+                        <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly" data-i18n="modeMonthly">شهرياً</button>
+                        <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval" data-i18n="modeInterval">كل عدة أيام</button>
+                    </div>
+                    <div id="add-days-box" class="hidden flex flex-wrap gap-1.5"></div>
+                    <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" data-i18n-placeholder="monthDayPlaceholder" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+                    <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" data-i18n-placeholder="everyDaysPlaceholder" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></div>
+                </div>
 
-        <div class="space-y-2">
-            <label for="custom-start" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="startDateLabel">تاريخ البدء:</label>
-            <input type="date" id="custom-start" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
-        </div>
+                <div class="space-y-2">
+                    <label for="custom-duration" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="durationLabel">المدة:</label>
+                    <select id="custom-duration" data-action="duration-change" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                        <option value="0" data-i18n="durContinuous">بدون مدة (مستمر)</option>
+                        <option value="7" data-i18n="dur7">أسبوع (7 أيام)</option>
+                        <option value="14" data-i18n="dur14">أسبوعان (14 يوماً)</option>
+                        <option value="30" data-i18n="dur30">شهر (30 يوماً)</option>
+                        <option value="60" data-i18n="dur60">شهران (60 يوماً)</option>
+                        <option value="90" data-i18n="dur90">3 أشهر (90 يوماً)</option>
+                        <option value="custom" data-i18n="durCustom">عدد أيام مخصص</option>
+                    </select>
+                    <input type="number" id="custom-duration-days" min="1" max="365" data-i18n-placeholder="durDaysPlaceholder" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                </div>
 
-        <div class="space-y-2">
-            <label for="custom-meal" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="mealLabel">علاقة الجرعة بالطعام:</label>
-            <select id="custom-meal" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
-        </div>
-
-        <div class="flex gap-2">
-            <div class="flex-1 space-y-1.5">
-                <label for="custom-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="stockLabel">المخزون المتوفر (اختياري):</label>
-                <input type="number" id="custom-stock" min="0" max="9999" data-i18n-placeholder="stockPlaceholder" placeholder="مثال: 30" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                <div class="space-y-2">
+                    <label for="custom-start" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="startDateLabel">تاريخ البدء:</label>
+                    <input type="date" id="custom-start" class="date-time-field">
+                </div>
             </div>
-            <div class="w-28 space-y-1.5">
-                <label for="custom-low-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="lowStockLabel">تنبيه النفاد عند:</label>
-                <input type="number" id="custom-low-stock" min="0" max="999" value="5" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+
+            <!-- Section: Stock & Alerts -->
+            <div class="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <h4 class="text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400" data-i18n="addSecStock">المخزون والتنبيه</h4>
+                <div class="flex gap-2">
+                    <div class="flex-1 space-y-1.5 min-w-0">
+                        <label for="custom-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="stockLabel">المخزون المتوفر (اختياري):</label>
+                        <input type="number" id="custom-stock" min="0" max="9999" data-i18n-placeholder="stockPlaceholder" placeholder="مثال: 30" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                    </div>
+                    <div class="w-28 space-y-1.5 shrink-0">
+                        <label for="custom-low-stock" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="lowStockLabel">تنبيه النفاد عند:</label>
+                        <input type="number" id="custom-low-stock" min="0" max="999" value="5" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                    </div>
+                </div>
             </div>
+
+            <!-- Section: Advanced (Collapsed by default) -->
+            <details id="add-advanced-section" class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 p-3">
+                <summary class="cursor-pointer select-none text-xs font-black text-slate-700 dark:text-slate-200 flex items-center justify-between" data-i18n="addSecAdvanced">متقدم</summary>
+                <div class="mt-3 space-y-3">
+                    <div class="space-y-1.5">
+                        <label for="custom-meal" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="mealLabel">علاقة الجرعة بالطعام:</label>
+                        <select id="custom-meal" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"></select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="custom-expiry" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="expiryLabel">تاريخ الانتهاء (اختياري):</label>
+                        <div id="custom-expiry-wrap" class="date-field-wrap" data-empty="true">
+                            <input type="date" id="custom-expiry" class="date-time-field">
+                            <span class="date-empty-placeholder" data-i18n="pickDatePlaceholder">اختر تاريخاً</span>
+                        </div>
+                    </div>
+
+                    <label class="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-h-[48px] py-1"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-5 h-5 shrink-0"><span data-i18n="sensitiveDoseCheck">جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
+                </div>
+            </details>
         </div>
 
-        <div class="space-y-1.5">
-            <label for="custom-expiry" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="expiryLabel">تاريخ الانتهاء (اختياري):</label>
-            <input type="date" id="custom-expiry" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+        <div class="shrink-0 pt-3 border-t border-slate-200 dark:border-slate-800">
+            <button id="btn-save-med" type="button" data-action="save-med" class="w-full btn-primary" data-i18n="saveAndAdd">حفظ وإضافة</button>
         </div>
-
-        <label class="flex items-start gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed min-h-[48px] py-1"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-5 h-5 shrink-0"><span data-i18n="sensitiveDoseCheck">جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
-        <button id="btn-save-med" type="button" data-action="save-med" class="w-full btn-primary" data-i18n="saveAndAdd">حفظ وإضافة</button>
     </div>
 </div>
 
 <!-- Modal Details Window -->
 <div id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto modal-scroll overscroll-contain">
         <div class="flex justify-between items-center">
             <h3 id="modal-title" class="font-black text-base text-slate-800 dark:text-slate-100">اسم الدواء</h3>
             <button type="button" data-action="close-detail-modal" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
@@ -679,12 +726,12 @@
 
 <!-- Modal: First-run Setup Wizard -->
 <div id="setup-modal" role="dialog" aria-modal="true" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div id="setup-card" class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center"></div>
+    <div id="setup-card" class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center max-h-[90vh] overflow-y-auto modal-scroll overscroll-contain"></div>
 </div>
 
 <!-- Modal: App PIN Lock -->
 <div id="pin-lock-overlay" role="dialog" aria-modal="true" aria-labelledby="pin-lock-title" class="fixed inset-0 bg-slate-950/90 z-[70] hidden flex items-center justify-center p-4 backdrop-blur-md">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-6 space-y-4 shadow-2xl border border-slate-200 dark:border-slate-800 text-center max-h-[90vh] overflow-y-auto modal-scroll overscroll-contain">
         <div class="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-[var(--color-primary)] dark:text-indigo-300 flex items-center justify-center mx-auto text-xl" aria-hidden="true">🔐</div>
         <h3 id="pin-lock-title" class="font-black text-base text-slate-900 dark:text-slate-100" data-i18n="pinLockTitle">قفل الخصوصية البسيط</h3>
         <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="pinLockDesc">أدخل رمز PIN الخاص بك للمتابعة.</p>
@@ -697,7 +744,7 @@
 
 <!-- Modal: Encrypted Backup Password Prompt -->
 <div id="backup-pass-modal" role="dialog" aria-modal="true" aria-labelledby="backup-pass-title" class="fixed inset-0 bg-black/65 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-5 space-y-3.5 shadow-2xl border border-slate-200 dark:border-slate-800">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-xs rounded-3xl p-5 space-y-3.5 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] overflow-y-auto modal-scroll overscroll-contain">
         <div class="flex justify-between items-center gap-2">
             <h3 id="backup-pass-title" class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="backupPassModalTitle">ملف نسخة احتياطية مشفّر</h3>
             <button type="button" data-action="close-backup-pass" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
@@ -723,10 +770,10 @@
             <button type="button" data-action="close-inbox" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
         <div class="flex gap-2">
-            <button type="button" id="inbox-mark-all-btn" data-action="inbox-mark-all" class="flex-1 btn-secondary" data-i18n="inboxMarkAllRead">✓ تحديد الكل كمقروء</button>
-            <button type="button" id="inbox-clear-all-btn" data-action="inbox-clear-all" class="btn-danger" data-i18n="inboxClearAll">🗑️ مسح الكل</button>
+            <button type="button" id="inbox-mark-all-btn" data-action="inbox-mark-all" class="flex-1 btn-primary" data-i18n="inboxMarkAllRead">✓ تحديد الكل كمقروء</button>
+            <button type="button" id="inbox-clear-all-btn" data-action="inbox-clear-all" class="btn-secondary" data-i18n="inboxClearAll">🗑️ مسح الكل</button>
         </div>
-        <div id="inbox-list" class="flex-1 overflow-y-auto space-y-2.5 pe-0.5"></div>
+        <div id="inbox-list" class="flex-1 overflow-y-auto modal-scroll overscroll-contain space-y-2.5 pe-0.5"></div>
         <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center leading-relaxed" data-i18n="inboxCapNote">يحتفظ الصندوق بآخر 50 إشعاراً ويُحذف الأقدم تلقائياً عند الامتلاء.</p>
     </div>
 </div>
@@ -741,13 +788,13 @@
             </h3>
             <button type="button" data-action="close-emergency-card" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
         </div>
-        <div id="emergency-card-body" class="flex-1 overflow-y-auto space-y-3 text-xs"></div>
+        <div id="emergency-card-body" class="flex-1 overflow-y-auto modal-scroll overscroll-contain space-y-3 text-xs"></div>
     </div>
 </div>
 
 <!-- Modal: Pill Box Scanner Capture -->
 <div id="scanner-capture-modal" role="dialog" aria-modal="true" aria-labelledby="scanner-capture-title" aria-label="نافذة مسح علبة الدواء" data-i18n-aria="ariaScannerCaptureModal" class="fixed inset-0 bg-black/65 z-[52] hidden flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-3.5 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[88vh] overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 space-y-3.5 shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[88vh] overflow-y-auto modal-scroll overscroll-contain">
         <div class="flex justify-between items-center gap-2">
             <h3 id="scanner-capture-title" class="font-black text-slate-900 dark:text-slate-100 text-base" data-i18n="scannerCaptureModalTitle">مسح علبة الدواء</h3>
             <button type="button" data-action="close-scanner-capture" aria-label="إغلاق" data-i18n-aria="ariaClose" class="touch-target rounded-2xl flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold">✕</button>
@@ -783,7 +830,7 @@
             </div>
             <div class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-black text-amber-900 dark:text-amber-200 leading-relaxed" role="alert" data-i18n="scanReviewWarning">⚠️ قد تكون القراءة خاطئة، قارن مع العلبة</div>
         </div>
-        <div id="scan-review-body" class="flex-1 overflow-y-auto space-y-3 pe-0.5"></div>
+        <div id="scan-review-body" class="flex-1 overflow-y-auto modal-scroll overscroll-contain space-y-3 pe-0.5"></div>
         <div class="shrink-0 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
             <button type="button" id="scan-confirm-btn" data-action="scan-confirm" class="w-full btn-primary" data-i18n="scanConfirmBtn">أؤكد صحة المعلومات</button>
             <div class="grid grid-cols-3 gap-2">

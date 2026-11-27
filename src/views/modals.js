@@ -50,7 +50,16 @@ import {
     safeSet,
     setStartDate
 } from '../lib/storage.js';
+import { closeModal, openModal } from '../lib/scrollLock.js';
 import { formatInvChips, isMedCourseEnded, showToast, slotLabel, uiShell, uiState } from './shared.js';
+
+export function syncExpiryDateEmptyState() {
+    const inp = typeof document !== 'undefined' ? document.getElementById('custom-expiry') : null;
+    const wrap = typeof document !== 'undefined' ? document.getElementById('custom-expiry-wrap') : null;
+    if (wrap && wrap.dataset) {
+        wrap.dataset.empty = inp && String(inp.value || '').trim() ? 'false' : 'true';
+    }
+}
 
 export function showCustomConfirm(title, text, onYesCallback, yesLabel = t('confirmYesDelete'), danger = true) {
     document.getElementById('confirm-title').innerText = title;
@@ -58,7 +67,7 @@ export function showCustomConfirm(title, text, onYesCallback, yesLabel = t('conf
     const yesBtn = document.getElementById('confirm-yes-btn');
     yesBtn.innerText = yesLabel;
     yesBtn.className = danger ? 'flex-1 btn-danger btn-danger-solid' : 'flex-1 btn-primary';
-    document.getElementById('custom-confirm-modal').classList.remove('hidden');
+    openModal('custom-confirm-modal');
     yesBtn.onclick = function () {
         closeCustomConfirm();
         onYesCallback();
@@ -66,7 +75,7 @@ export function showCustomConfirm(title, text, onYesCallback, yesLabel = t('conf
 }
 
 export function closeCustomConfirm() {
-    document.getElementById('custom-confirm-modal').classList.add('hidden');
+    closeModal('custom-confirm-modal');
 }
 
 export function cancelCustomConfirm() {
@@ -168,7 +177,7 @@ export function openDetailModal(medId, medKey = null) {
     editBtn.classList.remove('hidden');
     editBtn.onclick = () => openEditMed(med.id);
 
-    document.getElementById('detail-modal').classList.remove('hidden');
+    openModal('detail-modal');
 }
 
 export function refillMedFromModal() {
@@ -190,7 +199,7 @@ export function refillMedFromModal() {
 
 export function closeDetailModal() {
     uiState.detailContext = null;
-    document.getElementById('detail-modal').classList.add('hidden');
+    closeModal('detail-modal');
 }
 
 export function saveDoseTakenTimeFromModal() {
@@ -221,7 +230,7 @@ export function openAddModal() {
     if (alertBox) alertBox.classList.add('hidden');
     document.getElementById('add-modal-title').innerText = t('addMedModalTitle');
     document.getElementById('btn-save-med').innerText = t('saveAndAdd');
-    document.getElementById('add-modal').classList.remove('hidden');
+    openModal('add-modal');
 }
 
 export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' } = {}) {
@@ -247,7 +256,7 @@ export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' }
     }
     if (g('add-modal-title')) g('add-modal-title').innerText = t('addMedModalTitle');
     if (g('btn-save-med')) g('btn-save-med').innerText = t('saveAndAdd');
-    if (g('add-modal')) g('add-modal').classList.remove('hidden');
+    openModal('add-modal');
 }
 
 export function openAddFromScan({ name = '', type = 'pill', strength = '', expiryDate = '', stock = '' } = {}) {
@@ -259,6 +268,7 @@ export function openAddFromScan({ name = '', type = 'pill', strength = '', expir
     if (g('custom-strength')) g('custom-strength').value = String(strength || '');
     if (g('custom-type')) g('custom-type').value = MED_TYPES[type] ? type : 'pill';
     if (g('custom-expiry')) g('custom-expiry').value = isValidYMD(expiryDate) ? expiryDate : '';
+    syncExpiryDateEmptyState();
     if (g('custom-stock')) g('custom-stock').value = stock !== '' && stock !== null && stock !== undefined ? String(stock) : '';
 
     // Never infer or prefill dose, repeat schedule, or intake times from the box
@@ -275,11 +285,11 @@ export function openAddFromScan({ name = '', type = 'pill', strength = '', expir
     }
     if (g('add-modal-title')) g('add-modal-title').innerText = t('addMedModalTitle');
     if (g('btn-save-med')) g('btn-save-med').innerText = t('saveAndAdd');
-    if (g('add-modal')) g('add-modal').classList.remove('hidden');
+    openModal('add-modal');
 }
 
 export function closeAddModal() {
-    document.getElementById('add-modal').classList.add('hidden');
+    closeModal('add-modal');
 }
 
 export function openEditMed(id) {
@@ -313,10 +323,11 @@ export function openEditMed(id) {
     g('custom-stock').value = typeof m.stock === 'number' && Number.isFinite(m.stock) ? String(m.stock) : '';
     g('custom-low-stock').value = typeof m.lowStockAt === 'number' && Number.isFinite(m.lowStockAt) ? String(m.lowStockAt) : '5';
     g('custom-expiry').value = m.expiryDate || '';
+    syncExpiryDateEmptyState();
     g('custom-confirm').checked = !!m.confirm;
     g('add-modal-title').innerText = t('editMedModalTitle');
     g('btn-save-med').innerText = t('saveChanges');
-    g('add-modal').classList.remove('hidden');
+    openModal('add-modal');
 }
 
 function initAddForm() {
@@ -349,7 +360,15 @@ function initAddForm() {
     document.getElementById('custom-stock').value = '';
     document.getElementById('custom-low-stock').value = '5';
     document.getElementById('custom-expiry').value = '';
+    syncExpiryDateEmptyState();
     document.getElementById('custom-confirm').checked = false;
+    const advSec = document.getElementById('add-advanced-section');
+    if (advSec) {
+        advSec.open = false;
+        advSec.removeAttribute?.('open');
+    }
+    const bodyEl = document.getElementById('add-modal-body');
+    if (bodyEl) bodyEl.scrollTop = 0;
     uiState.addDays = [];
     uiState.addSlots = [1];
     uiState.addTimes = {};
@@ -398,7 +417,7 @@ function renderAddSlots() {
         const b = document.createElement('button');
         b.type = 'button';
         b.innerText = ({ 1: '🌅 ', 2: '☀️ ', 3: '🌙 ' })[sl] + slotLabel(sl);
-        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' !px-3 !py-2';
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' w-full !px-1.5 !py-2 !text-[11px] text-center leading-tight';
         b.setAttribute('aria-pressed', String(active));
         b.addEventListener('click', () => {
             uiState.addSlots = uiState.addSlots.includes(sl) ? uiState.addSlots.filter(x => x !== sl) : [...uiState.addSlots, sl];
@@ -417,7 +436,7 @@ function renderAddSlots() {
         const inp = document.createElement('input');
         inp.type = 'time';
         inp.value = uiState.addTimes[sl] || DEFAULT_TIMES[sl];
-        inp.className = 'min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-slate-50 dark:bg-slate-800';
+        inp.className = 'date-time-field !w-auto min-w-[120px] !py-2 !rounded-xl';
         inp.addEventListener('input', () => { uiState.addTimes[sl] = inp.value; });
         row.appendChild(lab);
         row.appendChild(inp);
@@ -570,12 +589,12 @@ export function deleteCustomMed(id, name) {
 
 export function openSetup() {
     renderSetup(0);
-    document.getElementById('setup-modal').classList.remove('hidden');
+    openModal('setup-modal');
 }
 
 export function closeSetup() {
     safeSet('wellness_setup_done', '1');
-    document.getElementById('setup-modal').classList.add('hidden');
+    closeModal('setup-modal');
     uiShell.checkNotifyHealth();
 }
 
@@ -659,11 +678,11 @@ export function renderEmergencyCardBody() {
 
 export function openEmergencyCard() {
     renderEmergencyCardBody();
-    document.getElementById('emergency-modal')?.classList.remove('hidden');
+    openModal('emergency-modal');
 }
 
 export function closeEmergencyCard() {
-    document.getElementById('emergency-modal')?.classList.add('hidden');
+    closeModal('emergency-modal');
 }
 
 export function openBackupPassModal(rawText, showWrongErr = false) {
@@ -674,7 +693,7 @@ export function openBackupPassModal(rawText, showWrongErr = false) {
     if (!modal || !inp) return;
     inp.value = '';
     if (err) err.classList.toggle('hidden', !showWrongErr);
-    modal.classList.remove('hidden');
+    openModal(modal);
     setTimeout(() => inp.focus(), 60);
 }
 
@@ -684,7 +703,7 @@ export function closeBackupPassModal() {
     const err = document.getElementById('backup-decrypt-err');
     if (inp) inp.value = '';
     if (err) err.classList.add('hidden');
-    document.getElementById('backup-pass-modal')?.classList.add('hidden');
+    closeModal('backup-pass-modal');
 }
 
 export async function submitBackupPassModal() {
@@ -782,7 +801,7 @@ export function showPinLockIfNeeded() {
     if (!overlay || !inp) return;
     inp.value = '';
     if (err) err.classList.add('hidden');
-    overlay.classList.remove('hidden');
+    openModal(overlay);
     refreshPinLockoutUI();
     if (!inp.disabled) setTimeout(() => inp.focus(), 80);
 }
@@ -792,7 +811,7 @@ export async function unlockWithPin() {
     const stored = safeGet('wellness_pin_hash');
     if (!stored) {
         stopPinCountdown();
-        document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+        closeModal('pin-lock-overlay');
         return;
     }
     const lockState = getPinLockoutState();
@@ -808,7 +827,7 @@ export async function unlockWithPin() {
         if (res.valid) {
             await resetPinLockout();
             stopPinCountdown();
-            document.getElementById('pin-lock-overlay')?.classList.add('hidden');
+            closeModal('pin-lock-overlay');
             if (inp) inp.value = '';
             if (err) err.classList.add('hidden');
         } else {
@@ -1021,6 +1040,12 @@ function inboxTypeIcon(type) {
     return '🔔';
 }
 
+function cleanInboxTitle(title) {
+    const raw = String(title || '').trim();
+    const cleaned = raw.replace(/^(?:💊|🩺|💧|📦|🔔|⏰)\s*/u, '').trim();
+    return cleaned || raw;
+}
+
 export function renderInboxList() {
     const box = document.getElementById('inbox-list');
     if (!box) return;
@@ -1058,7 +1083,7 @@ export function renderInboxList() {
                         <div class="flex items-center gap-1.5 min-w-0">
                             ${dot}
                             <span aria-hidden="true">${inboxTypeIcon(item.type)}</span>
-                            <span class="text-xs font-black text-slate-800 dark:text-slate-100 truncate">${esc(item.title)}</span>
+                            <span class="text-xs font-black text-slate-800 dark:text-slate-100 truncate">${esc(cleanInboxTitle(item.title))}</span>
                         </div>
                         <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">${esc(formatInboxTime(item.createdAt, lang))}</span>
                     </div>
@@ -1074,11 +1099,11 @@ export function renderInboxList() {
 export async function openInboxModal() {
     await syncStateToInbox();
     renderInboxList();
-    document.getElementById('inbox-modal')?.classList.remove('hidden');
+    openModal('inbox-modal');
 }
 
 export function closeInboxModal() {
-    document.getElementById('inbox-modal')?.classList.add('hidden');
+    closeModal('inbox-modal');
 }
 
 export function navigateNotificationTarget(target) {
@@ -1203,17 +1228,17 @@ export function closeTopModal() {
     }
     const scanReviewModal = document.getElementById('scan-review-modal');
     if (scanReviewModal && !scanReviewModal.classList.contains('hidden')) {
-        scanReviewModal.classList.add('hidden');
+        closeModal(scanReviewModal);
         return true;
     }
     const scannerCaptureModal = document.getElementById('scanner-capture-modal');
     if (scannerCaptureModal && !scannerCaptureModal.classList.contains('hidden')) {
-        scannerCaptureModal.classList.add('hidden');
+        closeModal(scannerCaptureModal);
         return true;
     }
     const dgDetailModal = document.getElementById('drug-guide-detail-modal');
     if (dgDetailModal && !dgDetailModal.classList.contains('hidden')) {
-        dgDetailModal.classList.add('hidden');
+        closeModal(dgDetailModal);
         return true;
     }
     const setupModal = document.getElementById('setup-modal');

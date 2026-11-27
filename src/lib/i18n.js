@@ -595,7 +595,14 @@ const DICT = {
         scanDiagScoreLabel: 'الدرجة:',
         scanDiagReasonLabel: 'سبب القبول:',
         scanDiagOcrLabel: 'نص OCR الخام:',
-        drugGuideIdentityOnlyNotice: 'لا يوجد وصف لهذه المادة في الدليل (هوية فقط من النوميكلاتور). تحقق من الاسم والتركيز مع العلبة. الدليل لا يحدد الجرعة.'
+        drugGuideIdentityOnlyNotice: 'لا يوجد وصف لهذه المادة في الدليل (هوية فقط من النوميكلاتور). تحقق من الاسم والتركيز مع العلبة. الدليل لا يحدد الجرعة.',
+        medNameLabel: 'اسم الدواء:',
+        medTypeLabel: 'النوع / الشكل:',
+        addSecBasic: 'الأساسي',
+        addSecSchedule: 'الجدولة',
+        addSecStock: 'المخزون والتنبيه',
+        addSecAdvanced: 'متقدم',
+        pickDatePlaceholder: 'اختر تاريخاً'
     },
     fr: {
         appTitle: 'Wellness - Compagnon Médical',
@@ -1189,7 +1196,14 @@ const DICT = {
         scanDiagScoreLabel: 'Score :',
         scanDiagReasonLabel: 'Motif :',
         scanDiagOcrLabel: 'Texte OCR brut :',
-        drugGuideIdentityOnlyNotice: 'Aucune description disponible pour cette substance dans le guide (identité seule issue de la nomenclature). Vérifiez le nom et le dosage sur la boîte. Le guide ne fixe pas la posologie.'
+        drugGuideIdentityOnlyNotice: 'Aucune description disponible pour cette substance dans le guide (identité seule issue de la nomenclature). Vérifiez le nom et le dosage sur la boîte. Le guide ne fixe pas la posologie.',
+        medNameLabel: 'Nom du médicament :',
+        medTypeLabel: 'Type / Forme :',
+        addSecBasic: 'Informations de base',
+        addSecSchedule: 'Planification',
+        addSecStock: 'Stock & alerte',
+        addSecAdvanced: 'Options avancées',
+        pickDatePlaceholder: 'Choisir une date'
     },
     en: {
         appTitle: 'Wellness - Medication & Care Companion',
@@ -1783,7 +1797,14 @@ const DICT = {
         scanDiagScoreLabel: 'Score:',
         scanDiagReasonLabel: 'Reason:',
         scanDiagOcrLabel: 'Raw OCR text:',
-        drugGuideIdentityOnlyNotice: 'No description is available for this substance in the guide (nomenclature identity only). Verify the name and strength against the box. The guide never specifies dosage.'
+        drugGuideIdentityOnlyNotice: 'No description is available for this substance in the guide (nomenclature identity only). Verify the name and strength against the box. The guide never specifies dosage.',
+        medNameLabel: 'Medication name:',
+        medTypeLabel: 'Type / Form:',
+        addSecBasic: 'Basic Info',
+        addSecSchedule: 'Schedule',
+        addSecStock: 'Stock & Alerts',
+        addSecAdvanced: 'Advanced',
+        pickDatePlaceholder: 'Pick a date'
     }
 };
 

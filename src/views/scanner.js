@@ -4,6 +4,7 @@ import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { buildScanReviewDraft, extractPackStockFromText, guessMedTypeFromText, hasClinicalUnit, parseGS1Barcode } from '../lib/scan.js';
 import { findByRegistration, parseRegistrationCandidates, REGISTRATION_EXAMPLES } from '../lib/scanReg.js';
+import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
 import { dgState } from './drugGuide.js';
 import { openAddFromScan, openAddModal, showCustomConfirm } from './modals.js';
@@ -159,14 +160,12 @@ export function openScannerCapture(opts = {}) {
         showToast(t('scannerRequiresDrugGuide', {}, lang), 'ℹ️');
         return false;
     }
-    const modal = typeof document !== 'undefined' ? document.getElementById('scanner-capture-modal') : null;
-    if (modal) modal.classList.remove('hidden');
+    if (typeof document !== 'undefined') openModal('scanner-capture-modal');
     return true;
 }
 
 export function closeScannerCapture() {
-    const modal = typeof document !== 'undefined' ? document.getElementById('scanner-capture-modal') : null;
-    if (modal) modal.classList.add('hidden');
+    if (typeof document !== 'undefined') closeModal('scanner-capture-modal');
 }
 
 function setCaptureBusyUI(busy, lang = getLang()) {
@@ -703,13 +702,11 @@ export function renderScanReviewModal(opts = {}) {
 export function openScanReviewModal(draft, opts = {}) {
     scanState.draft = draft;
     renderScanReviewModal({ ...opts, draft });
-    const modal = typeof document !== 'undefined' ? document.getElementById('scan-review-modal') : null;
-    if (modal) modal.classList.remove('hidden');
+    if (typeof document !== 'undefined') openModal('scan-review-modal');
 }
 
 export function closeScanReviewModal() {
-    const modal = typeof document !== 'undefined' ? document.getElementById('scan-review-modal') : null;
-    if (modal) modal.classList.add('hidden');
+    if (typeof document !== 'undefined') closeModal('scan-review-modal');
 }
 
 export function updateScanField(fieldKey, value, opts = {}) {

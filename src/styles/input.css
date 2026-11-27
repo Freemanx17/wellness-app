@@ -108,6 +108,11 @@ html {
     overscroll-behavior: none;
 }
 
+html.modal-open,
+html.modal-open body {
+    overflow: hidden;
+}
+
 body {
     font-family: 'Tajawal', sans-serif;
     font-size: 0.875rem;
@@ -248,6 +253,67 @@ html.high-contrast .brand-title {
     .header-backdrop {
         background-color: var(--bg-app);
         padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* التمرير داخل النوافذ وحساب ارتفاع الرأس المثبّت */
+    .modal-scroll {
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .settings-accordion-card,
+    [data-action="toggle-section"] {
+        scroll-margin-top: calc(5.5rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* توحيد حقول التاريخ والوقت مع دعم RTL */
+    .date-time-field {
+        width: 100%;
+        min-height: 48px;
+        padding: 0.75rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 1rem;
+        font-size: 0.75rem;
+        line-height: 1.25;
+        background-color: var(--bg-subtle);
+        color: var(--text-main);
+        text-align: start;
+        display: flex;
+        align-items: center;
+    }
+    html[dir="rtl"] .date-time-field {
+        text-align: right;
+    }
+    .date-time-field::-webkit-calendar-picker-indicator {
+        opacity: 0.85;
+        cursor: pointer;
+    }
+    html.dark .date-time-field::-webkit-calendar-picker-indicator {
+        filter: invert(1);
+    }
+
+    .date-field-wrap {
+        position: relative;
+        display: block;
+    }
+    .date-field-wrap[data-empty="true"] input[type="date"] {
+        color: transparent;
+    }
+    .date-field-wrap[data-empty="true"] input[type="date"]::-webkit-datetime-edit {
+        color: transparent;
+    }
+    .date-field-wrap .date-empty-placeholder {
+        display: none;
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0.85rem;
+        align-items: center;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        pointer-events: none;
+    }
+    .date-field-wrap[data-empty="true"] .date-empty-placeholder {
+        display: flex;
     }
 }
 
