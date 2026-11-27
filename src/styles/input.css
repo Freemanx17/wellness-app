@@ -356,9 +356,15 @@ html.high-contrast .brand-title {
         border-radius: 1rem;
         background-color: var(--bg-subtle);
         border: 1px solid var(--border-subtle);
+        overflow-x: auto;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    .segmented::-webkit-scrollbar {
+        display: none;
     }
     .segmented-btn {
-        flex: 1 1 0%;
+        flex: 1 0 auto;
         min-height: 48px;
         padding: 0.5rem 0.75rem;
         border-radius: 0.75rem;
@@ -588,11 +594,6 @@ html.high-contrast .brand-title {
         padding-top: calc(0.25rem + env(safe-area-inset-top, 0px));
     }
 
-    /* مسافة سفلية كافية فوق شريط التنقل والزر العائم */
-    .main-safe-bottom {
-        padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px));
-    }
-
     /* إخفاء شريط التمرير مع بقاء التمرير الجانبي */
     .no-scrollbar {
         -ms-overflow-style: none;
@@ -606,15 +607,24 @@ html.high-contrast .brand-title {
     .dose-circle-check {
         appearance: none;
         -webkit-appearance: none;
+        margin: 0;
         width: 26px;
         height: 26px;
         border-radius: 9999px;
-        border: 2px solid var(--border-subtle);
+        border: 2px solid #94a3b8;
         background-color: var(--bg-surface);
-        display: inline-grid;
-        place-content: center;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
         transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
         flex-shrink: 0;
+    }
+    html.dark .dose-circle-check {
+        border-color: rgba(148, 163, 184, 0.55);
+    }
+    html.high-contrast .dose-circle-check {
+        border-color: var(--text-main);
     }
     .dose-circle-check::before {
         content: "";
@@ -636,14 +646,17 @@ html.high-contrast .brand-title {
         transform: scale(0.92);
     }
 
-    /* قسم المزيد القابل للطي */
-    #daily-more-section > summary {
+    /* قسم المزيد والجدول الأسبوعي القابل للطي */
+    #daily-more-section > summary,
+    #weekly-accordion details > summary {
         list-style: none;
     }
-    #daily-more-section > summary::-webkit-details-marker {
+    #daily-more-section > summary::-webkit-details-marker,
+    #weekly-accordion details > summary::-webkit-details-marker {
         display: none;
     }
-    #daily-more-section[open] #daily-more-chev {
+    #daily-more-section[open] #daily-more-chev,
+    #weekly-accordion details[open] .weekly-chev {
         transform: rotate(180deg);
     }
 
@@ -709,6 +722,13 @@ html.high-contrast .brand-title {
     }
 }
 
+@layer utilities {
+    /* مسافة سفلية كافية فوق شريط التنقل والزر العائم في كل الشاشات */
+    .main-safe-bottom {
+        padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 /* التركيز بلوحة المفاتيح */
 button:focus-visible,
 input:focus-visible,
@@ -723,7 +743,7 @@ select:focus-visible,
 .dose-swipe-wrap {
     position: relative;
     overflow: hidden;
-    border-radius: 1.5rem;
+    border-radius: 1rem;
 }
 .dose-swipe-bg {
     position: absolute;

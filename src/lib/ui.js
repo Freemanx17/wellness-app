@@ -75,6 +75,9 @@ import {
 } from '../views/drugGuide.js';
 import { changeMonth, renderCalendar, renderWeeklyAccordion } from '../views/calendar.js';
 import {
+    closeApptSheet,
+    closeMetricSheet,
+    closeNoteSheet,
     deleteAppointment,
     deleteMetric,
     deleteNote,
@@ -84,6 +87,9 @@ import {
     initApptView,
     initMetricsView,
     initNotesView,
+    openApptSheet,
+    openMetricSheet,
+    openNoteSheet,
     renderApptList,
     renderMetricsList,
     renderNotesList,
@@ -285,6 +291,22 @@ function injectStaticIcons() {
     if (moreIco) moreIco.innerHTML = ICONS.layers;
     const moreChev = document.getElementById('daily-more-chev');
     if (moreChev) moreChev.innerHTML = ICONS.chevronDown;
+    const medsGuideIco = document.getElementById('meds-guide-icon');
+    if (medsGuideIco) medsGuideIco.innerHTML = ICONS.book;
+    const medsScanIco = document.getElementById('meds-scanner-icon');
+    if (medsScanIco) medsScanIco.innerHTML = ICONS.camera;
+    const medsSearchIco = document.getElementById('meds-search-icon');
+    if (medsSearchIco) medsSearchIco.innerHTML = ICONS.search;
+    const calPrevIco = document.getElementById('cal-prev-icon');
+    if (calPrevIco) calPrevIco.innerHTML = ICONS.chevronLeft;
+    const calNextIco = document.getElementById('cal-next-icon');
+    if (calNextIco) calNextIco.innerHTML = ICONS.chevronRight;
+    const apptCloseIco = document.getElementById('appt-close-icon');
+    if (apptCloseIco) apptCloseIco.innerHTML = ICONS.close;
+    const noteCloseIco = document.getElementById('note-close-icon');
+    if (noteCloseIco) noteCloseIco.innerHTML = ICONS.close;
+    const metricCloseIco = document.getElementById('metric-close-icon');
+    if (metricCloseIco) metricCloseIco.innerHTML = ICONS.close;
     const navIcons = {
         'nav-daily': ICONS.home,
         'nav-meds': ICONS.pill,
@@ -299,6 +321,19 @@ function injectStaticIcons() {
 }
 
 export function openSettings(section) {
+    if ((section === 'stats' || section === 'report') && document.getElementById('view-reports')) {
+        switchView('reports', { preserveScroll: true });
+        const targetId = section === 'report' ? 'reports-doctor-card' : 'reports-stats-card';
+        const scrollReports = () => {
+            document.getElementById(targetId)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(scrollReports);
+        } else {
+            scrollReports();
+        }
+        return;
+    }
     switchView('settings', { preserveScroll: true });
     if (!section) return;
     toggleSection(section, true);
@@ -316,7 +351,7 @@ export function openSettings(section) {
 
 function updateNav(v) {
     const ids = ['daily', 'meds', 'monthly', 'appointments', 'settings'];
-    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments', 'drug-guide': 'meds' };
+    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments', reports: 'appointments', 'drug-guide': 'meds' };
     const active = map[v] || v;
     ids.forEach(id => {
         const el = document.getElementById('nav-' + id);
@@ -342,12 +377,14 @@ function fillTabs(v) {
     if (!slot) return;
     const careTabs = [['appointments', t('tabAppointments')], ['notes', t('tabNotes')]];
     if (isModuleEnabled('metrics')) careTabs.push(['metrics', t('tabMetrics')]);
+    careTabs.push(['reports', t('tabReports')]);
     const tabsByGroup = {
         cal: [['monthly', t('tabMonthly')], ['weekly', t('tabWeekly')]],
         care: careTabs
     };
-    slot.innerHTML = '<div class="flex gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800">' +
-        tabsByGroup[g].map(([id, label]) => `<button type="button" data-action="switch-view" data-view="${id}" class="flex-1 min-h-[48px] rounded-xl text-xs font-bold ${id === v ? 'bg-[var(--color-primary)] text-white' : 'text-slate-600 dark:text-slate-300'}">${esc(label)}</button>`).join('') + '</div>';
+    slot.innerHTML = '<div class="segmented" role="tablist">' +
+        tabsByGroup[g].map(([id, label]) => `<button type="button" role="tab" aria-selected="${String(id === v)}" data-action="switch-view" data-view="${id}" class="segmented-btn${id === v ? ' is-active' : ''}">${esc(label)}</button>`).join('') +
+        '</div>';
 }
 
 export function switchView(viewName, opts = {}) {
@@ -355,7 +392,7 @@ export function switchView(viewName, opts = {}) {
     if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
     uiState.currentView = viewName;
     clearBackupBoxes();
-    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'drug-guide'].forEach(v => {
+    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'reports', 'drug-guide'].forEach(v => {
         const el = document.getElementById(`view-${v}`);
         if (el) el.classList.add('hidden');
     });
@@ -374,6 +411,10 @@ export function switchView(viewName, opts = {}) {
     if (viewName === 'notes') initNotesView();
     if (viewName === 'meds') renderMedsList();
     if (viewName === 'metrics') initMetricsView();
+    if (viewName === 'reports') {
+        renderStats();
+        updateReportEditUI();
+    }
     if (viewName === 'drug-guide') initDrugGuideView();
     fillTabs(viewName);
     updateNav(viewName);
@@ -587,7 +628,10 @@ export function bindEvents() {
         'inbox-modal': closeInboxModal,
         'emergency-modal': closeEmergencyCard,
         'scanner-capture-modal': closeScannerCapture,
-        'scan-review-modal': closeScanReviewModal
+        'scan-review-modal': closeScanReviewModal,
+        'appt-form-modal': closeApptSheet,
+        'note-form-modal': closeNoteSheet,
+        'metric-form-modal': closeMetricSheet
     };
 
     document.addEventListener('click', (e) => {
@@ -635,14 +679,20 @@ export function bindEvents() {
                 switchView('daily');
                 break;
             }
+            case 'open-note-sheet': openNoteSheet(); break;
+            case 'close-note-sheet': closeNoteSheet(); break;
             case 'save-note': saveStructuredNote(); break;
             case 'reset-note': resetNoteForm(); break;
             case 'edit-note': editNote(el.dataset.id); break;
             case 'delete-note': deleteNote(el.dataset.id); break;
+            case 'open-appt-sheet': openApptSheet(); break;
+            case 'close-appt-sheet': closeApptSheet(); break;
             case 'save-appt': saveAppointment(); break;
             case 'reset-appt': resetApptForm(); break;
             case 'edit-appt': editAppointment(el.dataset.id); break;
             case 'delete-appt': deleteAppointment(el.dataset.id); break;
+            case 'open-metric-sheet': openMetricSheet(); break;
+            case 'close-metric-sheet': closeMetricSheet(); break;
             case 'toggle-section': toggleSection(el.dataset.section); break;
             case 'test-notify': testNotification(showToast); break;
             case 'open-setup': openSetup(); break;

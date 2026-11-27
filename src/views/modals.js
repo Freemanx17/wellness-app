@@ -1216,6 +1216,21 @@ export function closeTopModal() {
         closeInboxModal();
         return true;
     }
+    const apptFormModal = document.getElementById('appt-form-modal');
+    if (apptFormModal && !apptFormModal.classList.contains('hidden')) {
+        closeModal(apptFormModal);
+        return true;
+    }
+    const noteFormModal = document.getElementById('note-form-modal');
+    if (noteFormModal && !noteFormModal.classList.contains('hidden')) {
+        closeModal(noteFormModal);
+        return true;
+    }
+    const metricFormModal = document.getElementById('metric-form-modal');
+    if (metricFormModal && !metricFormModal.classList.contains('hidden')) {
+        closeModal(metricFormModal);
+        return true;
+    }
     const detailModal = document.getElementById('detail-modal');
     if (detailModal && !detailModal.classList.contains('hidden')) {
         closeDetailModal();

@@ -1,5 +1,6 @@
 import { CHIP_ORDER } from '../lib/constants.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
+import { ICONS } from '../lib/icons.js';
 import { getMedsForDate, getMedsForWeekday } from '../lib/schedule.js';
 import { esc, getDateKey, getStartDate, medIcon, readArr, readJSON } from '../lib/storage.js';
 import { uiState } from './shared.js';
@@ -22,7 +23,8 @@ export function renderCalendar() {
     const todayKey = getDateKey(new Date());
     const startDate = getStartDate();
 
-    document.getElementById('calendar-month-year').innerText = `${dict.monthNames[month]} ${year}`;
+    const titleEl = document.getElementById('calendar-month-year');
+    if (titleEl) titleEl.innerText = `${dict.monthNames[month]} ${year}`;
 
     for (let i = 0; i < firstDayIndex; i++) {
         grid.appendChild(document.createElement('div'));
@@ -48,13 +50,13 @@ export function renderCalendar() {
 
         const cell = document.createElement('button');
         cell.type = 'button';
-        cell.className = `min-h-[48px] rounded-2xl flex flex-col items-center justify-center text-xs font-bold border transition cursor-pointer ${isToday ? 'border-[var(--color-primary)] bg-indigo-50 dark:bg-indigo-950/40 text-[var(--color-primary)] dark:text-indigo-300' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-slate-800 dark:text-slate-100 hover:border-[var(--color-primary)]'}`;
+        cell.className = `min-h-[48px] rounded-xl flex flex-col items-center justify-center t-caption font-bold tabular-nums border transition cursor-pointer ${isToday ? 'border-[var(--color-primary)] bg-indigo-50 dark:bg-indigo-950/40 text-[var(--color-primary-text)] dark:text-indigo-300 font-black' : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-main)] hover:border-[var(--color-primary)]'}`;
         cell.dataset.action = 'select-calendar-day';
         cell.dataset.dateKey = key;
         cell.setAttribute('aria-label', `${d} ${dict.monthNames[month]}`);
         cell.innerHTML = `
-            <span>${d}</span>
-            <span class="w-2.5 h-2.5 rounded-full mt-1 ${dotClass}${ring}" aria-hidden="true"></span>
+            <span class="tabular-nums">${d}</span>
+            <span class="w-2 h-2 rounded-full mt-1 ${dotClass}${ring}" aria-hidden="true"></span>
         `;
         grid.appendChild(cell);
     }
@@ -66,19 +68,39 @@ export function renderWeeklyAccordion() {
     container.innerHTML = '';
     const lang = getLang();
     const dict = getDict(lang);
+    const todayDow = new Date().getDay();
 
     CHIP_ORDER.forEach(dow => {
         const meds = getMedsForWeekday(dow);
+        const isToday = dow === todayDow;
 
-        const item = document.createElement('div');
-        item.className = 'bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm';
+        const item = document.createElement('details');
+        if (isToday) item.open = true;
+        item.className = `card overflow-hidden${isToday ? ' ring-1 ring-[var(--color-primary)]/40' : ''}`;
+        const rowsHtml = meds.length
+            ? meds.map(m => `
+                <div class="flex items-center justify-between gap-3 py-1.5 text-[var(--text-main)]">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="shrink-0" aria-hidden="true">${medIcon(m)}</span>
+                        <span class="t-body font-bold truncate"><bdi>${esc(m.name)}</bdi></span>
+                    </div>
+                    <span class="t-caption font-semibold text-[var(--color-primary-text)] dark:text-indigo-300 shrink-0 tabular-nums"><bdi>${esc(m.timeStr)} · ${esc(m.dose)}</bdi></span>
+                </div>`).join('')
+            : `<p class="t-caption py-1">${esc(t('noMedsDayShort', {}, lang))}</p>`;
+
         item.innerHTML = `
-            <div class="flex justify-between items-center font-bold text-xs text-slate-800 dark:text-slate-100">
-                <span>📅 ${esc(dict.dayNames[dow])}</span>
-                <span class="text-[var(--color-primary)] dark:text-indigo-300 text-xs font-bold">${esc(t('medsCountLabel', { n: meds.length }, lang))}</span>
-            </div>
-            <div class="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-                ${meds.map(m => `<div class="text-xs flex justify-between gap-2 text-slate-700 dark:text-slate-200"><span>${medIcon(m)} ${esc(m.name)}</span><span class="text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(m.timeStr)} - ${esc(m.dose)}</span></div>`).join('')}
+            <summary class="list-row justify-between select-none list-none cursor-pointer">
+                <span class="flex items-center gap-2 min-w-0">
+                    <span class="t-heading">${esc(dict.dayNames[dow])}</span>
+                    ${isToday ? `<span class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary-text)] dark:text-indigo-300 t-caption font-bold shrink-0">${esc(t('todayTag', {}, lang))}</span>` : ''}
+                </span>
+                <span class="flex items-center gap-2 shrink-0">
+                    <span class="t-caption font-bold text-[var(--color-primary-text)] dark:text-indigo-300 tabular-nums">${esc(t('medsCountLabel', { n: meds.length }, lang))}</span>
+                    <span class="weekly-chev inline-flex text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true">${ICONS.chevronDown}</span>
+                </span>
+            </summary>
+            <div class="px-4 pb-3.5 pt-2 border-t border-[var(--border-subtle)] space-y-1">
+                ${rowsHtml}
             </div>
         `;
         container.appendChild(item);
@@ -86,8 +108,9 @@ export function renderWeeklyAccordion() {
 
     readArr('customMeds').filter(m => m.schedule && (m.schedule.type === 'monthly' || m.schedule.type === 'interval')).forEach(m => {
         const note = document.createElement('div');
-        note.className = 'bg-indigo-50 dark:bg-indigo-950/30 rounded-3xl border border-indigo-200 dark:border-indigo-800/50 p-4 text-xs font-bold text-indigo-800 dark:text-indigo-200';
-        note.innerText = `${medIcon(m)} ${m.name}: ${m.desc}`;
+        note.className = 'card p-4 bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/50 t-caption font-bold text-indigo-800 dark:text-indigo-200 flex items-center gap-2';
+        note.innerHTML = `<span class="shrink-0" aria-hidden="true">${medIcon(m)}</span><span><bdi>${esc(m.name)}</bdi>: ${esc(m.desc || '')}</span>`;
         container.appendChild(note);
     });
 }
+

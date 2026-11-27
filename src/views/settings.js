@@ -184,17 +184,18 @@ export function setAppLang(lang) {
     if (uiState.currentView === 'notes') uiShell.renderNotesList();
     if (uiState.currentView === 'appointments') uiShell.renderApptList();
     if (uiState.currentView === 'metrics') uiShell.initMetricsView();
+    if (uiState.currentView === 'reports') { updateReportEditUI(); renderStats(); }
     if (uiState.currentView === 'drug-guide' && uiShell.renderDrugGuideResults) uiShell.renderDrugGuideResults();
     if (!document.getElementById('drug-guide-detail-modal')?.classList.contains('hidden') && uiShell.renderDrugGuideDetail) uiShell.renderDrugGuideDetail();
-    if (!document.getElementById('sec-modules').classList.contains('hidden')) renderModulesSettings();
+    if (!document.getElementById('sec-modules')?.classList.contains('hidden')) renderModulesSettings();
     if (!document.getElementById('sec-drugGuide')?.classList.contains('hidden')) renderDrugGuideInfo();
-    if (!document.getElementById('sec-profile').classList.contains('hidden')) renderProfileSettings();
-    if (!document.getElementById('sec-security').classList.contains('hidden')) renderSecuritySettings();
-    if (!document.getElementById('sec-report').classList.contains('hidden')) updateReportEditUI();
-    if (!document.getElementById('sec-guide').classList.contains('hidden')) renderGuide();
-    if (!document.getElementById('sec-notify').classList.contains('hidden')) renderNotifyStatus();
-    if (!document.getElementById('sec-stats').classList.contains('hidden')) renderStats();
-    if (!document.getElementById('sec-hijri').classList.contains('hidden')) updateHijriModal();
+    if (!document.getElementById('sec-profile')?.classList.contains('hidden')) renderProfileSettings();
+    if (!document.getElementById('sec-security')?.classList.contains('hidden')) renderSecuritySettings();
+    if (!document.getElementById('sec-report')?.classList.contains('hidden')) updateReportEditUI();
+    if (!document.getElementById('sec-guide')?.classList.contains('hidden')) renderGuide();
+    if (!document.getElementById('sec-notify')?.classList.contains('hidden')) renderNotifyStatus();
+    if (!document.getElementById('sec-stats')?.classList.contains('hidden')) renderStats();
+    if (!document.getElementById('sec-hijri')?.classList.contains('hidden')) updateHijriModal();
     uiShell.checkNotifyHealth();
     showToast(t('toastLangChanged'), '🌐');
 }
@@ -720,7 +721,7 @@ export function renderStats() {
     const dict = getDict(lang);
     const st = computeStats(parseInt(document.getElementById('stats-days')?.value || '30', 10) || 30);
     if (!st.T) {
-        box.innerHTML = `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400">${esc(t('noEnoughData', {}, lang))}</div>`;
+        box.innerHTML = `<div class="p-4 text-center t-caption">${esc(t('noEnoughData', {}, lang))}</div>`;
         return;
     }
     const col = x => !x.t ? 'bg-slate-200 dark:bg-slate-700' : x.d === x.t ? 'bg-emerald-600' : x.d / x.t >= 0.5 ? 'bg-amber-500' : 'bg-rose-500';
@@ -728,10 +729,10 @@ export function renderStats() {
     const bestD = days.reduce((a, b) => (b.p > a.p ? b : a), days[0]);
     const worstD = days.reduce((a, b) => (b.p < a.p ? b : a), days[0]);
     box.innerHTML = `
-        <div class="flex items-end justify-between"><span class="calli text-4xl text-[var(--color-primary)] dark:text-indigo-300">${pctOf(st.D, st.T)}%</span><span class="text-xs text-slate-600 dark:text-slate-300">${esc(t('dosesOfTotal', { d: st.D, t: st.T }, lang))}${st.best >= 2 ? ' • ' + esc(t('longestStreak', {}, lang)) + ' ' + esc(daysWord(st.best, lang)) : ''}</span></div>
+        <div class="flex items-end justify-between gap-2"><span class="calli text-4xl text-[var(--color-primary-text)] dark:text-indigo-300 tabular-nums">${pctOf(st.D, st.T)}%</span><span class="t-caption tabular-nums text-end">${esc(t('dosesOfTotal', { d: st.D, t: st.T }, lang))}${st.best >= 2 ? ' • ' + esc(t('longestStreak', {}, lang)) + ' ' + esc(daysWord(st.best, lang)) : ''}</span></div>
         <div class="flex items-end gap-0.5 h-12">${st.per.map(x => `<div class="flex-1 rounded-sm ${col(x)}" style="height:${6 + Math.round(36 * (x.t ? x.d / x.t : 0))}px"></div>`).join('')}</div>
-        <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${bestD ? `${esc(t('bestDayLabel', {}, lang))} <b>${esc(dict.dayNames[bestD.i])}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>${esc(t('worstDayLabel', {}, lang))} <b>${esc(dict.dayNames[worstD.i])}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
-        <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between text-xs text-slate-700 dark:text-slate-200"><span>${m.icon} ${esc(m.name)}</span><span>${pctOf(m.d, m.t)}%</span></div><div class="h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden"><div class="h-2.5 rounded-full bg-[var(--color-primary)]" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
+        <div class="t-caption leading-relaxed tabular-nums">${bestD ? `${esc(t('bestDayLabel', {}, lang))} <b>${esc(dict.dayNames[bestD.i])}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>${esc(t('worstDayLabel', {}, lang))} <b>${esc(dict.dayNames[worstD.i])}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
+        <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between gap-2 t-caption font-semibold text-[var(--text-main)]"><span class="truncate"><bdi>${m.icon} ${esc(m.name)}</bdi></span><span class="tabular-nums shrink-0">${pctOf(m.d, m.t)}%</span></div><div class="h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden mt-1"><div class="h-2.5 rounded-full bg-[var(--color-primary)]" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
 }
 
 export function updateReportEditUI() {

@@ -49,6 +49,13 @@ export function updateMedsScannerVisibility(customStore) {
     const entry = typeof document !== 'undefined' ? document.getElementById('meds-scanner-entry') : null;
     if (!entry) return;
     entry.classList.toggle('hidden', !isModuleEnabled('scanner', customStore));
+    const row = document.getElementById('meds-tools-row');
+    if (row) {
+        const guideEntry = document.getElementById('meds-drug-guide-entry');
+        const guideHidden = !guideEntry || guideEntry.classList.contains('hidden');
+        const scanHidden = entry.classList.contains('hidden');
+        row.classList.toggle('hidden', guideHidden && scanHidden);
+    }
 }
 
 export async function cleanupTempPhoto(filePath, plugins = getCapacitorScannerPlugins(), { cacheOnly = false } = {}) {

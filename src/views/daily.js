@@ -213,14 +213,14 @@ function renderWeeklySummary() {
     const pct = Math.round((done / total) * 100);
     const mood = pct >= 90 ? t('moodGreat', {}, lang) : pct >= 70 ? t('moodGood', {}, lang) : t('moodKeepGoing', {}, lang);
     const missedPart = missed ? t('missedCountPart', { n: missed }, lang) : '';
-    box.innerHTML = `<div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-        <div class="flex justify-between items-center gap-2"><h3 class="font-black text-xs text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))} <button type="button" data-action="open-settings" data-section="stats" class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-bold ms-2 min-h-[36px] px-1 underline">${esc(t('detailsLink', {}, lang))}</button></h3><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300">${pct}%</span></div>
+    box.innerHTML = `<div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-3">
+        <div class="flex justify-between items-center gap-2"><h3 class="font-extrabold t-body text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))} <button type="button" data-action="open-settings" data-section="stats" class="t-caption text-[var(--color-primary)] dark:text-indigo-300 font-bold ms-2 min-h-[36px] px-1 underline">${esc(t('detailsLink', {}, lang))}</button></h3><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300">${pct}%</span></div>
         <div class="flex items-end justify-between gap-1.5 h-16">${cols.map(c => {
             const p = c.st.total ? c.st.done / c.st.total : 0;
             const color = !c.st.total ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-600' : c.i === 0 ? 'bg-amber-500' : 'bg-rose-500';
-            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="text-xs text-slate-500 dark:text-slate-300">${esc(dict.daysShort[c.d.getDay()])}</span></div>`;
+            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="t-caption text-slate-500 dark:text-slate-300">${esc(dict.daysShort[c.d.getDay()])}</span></div>`;
         }).join('')}</div>
-        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('weeklySummaryLine', { done, total, missed: missedPart, mood }, lang))}</p></div>`;
+        <p class="t-caption text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('weeklySummaryLine', { done, total, missed: missedPart, mood }, lang))}</p></div>`;
 }
 
 export function renderUpcoming() {
@@ -275,16 +275,16 @@ export function renderUpcoming() {
     });
 
     box.innerHTML = `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <h3 class="font-black text-xs text-slate-800 dark:text-slate-100">${esc(t('upcomingTitle', {}, lang))}</h3>
-            <div class="bg-indigo-50 dark:bg-indigo-950/40 rounded-2xl p-3 text-xs leading-relaxed">
+        <div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-2.5">
+            <h3 class="font-extrabold t-body text-slate-800 dark:text-slate-100">${esc(t('upcomingTitle', {}, lang))}</h3>
+            <div class="bg-indigo-50 dark:bg-indigo-950/40 rounded-xl p-2.5 t-caption leading-relaxed">
                 <span class="font-black text-[var(--color-primary)] dark:text-indigo-300">${esc(t('tomorrowPrefix', { day: dict.dayNames[tomorrow.getDay()] }, lang))}</span>
                 <span class="text-slate-700 dark:text-slate-200"> ${tomorrowText}</span>
             </div>
             ${rows.map(r => `
-                <div class="flex justify-between items-center gap-3 text-xs">
-                    <span class="font-bold text-slate-700 dark:text-slate-200">${r.icon} ${esc(r.label)}</span>
-                    <span class="text-[var(--color-primary)] dark:text-indigo-300 font-medium text-end">${esc(r.right)}</span>
+                <div class="flex justify-between items-center gap-3 t-caption">
+                    <span class="font-bold text-slate-700 dark:text-slate-200 min-w-0 truncate">${r.icon} <bdi>${esc(r.label)}</bdi></span>
+                    <span class="text-[var(--color-primary)] dark:text-indigo-300 font-medium text-end shrink-0 tabular-nums">${esc(r.right)}</span>
                 </div>`).join('')}
         </div>`;
 }
@@ -428,15 +428,15 @@ export function renderWaterCard() {
 
     box.classList.remove('hidden');
     box.innerHTML = `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-3">
             <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-100">
+                <div class="flex items-center gap-2 t-body font-extrabold text-slate-800 dark:text-slate-100">
                     <span class="text-sky-600 dark:text-sky-400" aria-hidden="true">${ICONS.droplet}</span>
                     <span>${esc(t('waterCardTitle', {}, lang))}</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-black text-sky-700 dark:text-sky-300">${ml} / ${cfg.goalMl} ml (${pct}%)</span>
-                    <button type="button" data-action="toggle-water-cfg" class="btn-secondary !min-h-[40px] !py-1.5 !px-3 text-xs">${esc(t('waterSettingsBtn', {}, lang))}</button>
+                    <span class="t-caption font-black text-sky-700 dark:text-sky-300 tabular-nums">${ml} / ${cfg.goalMl} ml (${pct}%)</span>
+                    <button type="button" data-action="toggle-water-cfg" class="btn-secondary !min-h-[40px] !py-1.5 !px-3 t-caption">${esc(t('waterSettingsBtn', {}, lang))}</button>
                 </div>
             </div>
             <div class="w-full bg-slate-200 dark:bg-white/10 h-3 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
@@ -520,20 +520,20 @@ function renderMetricsCard() {
     const list = getHealthMetrics().slice(0, 2);
     box.classList.remove('hidden');
     box.innerHTML = `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 text-xs font-black text-slate-800 dark:text-slate-100">
+                <div class="flex items-center gap-2 t-body font-extrabold text-slate-800 dark:text-slate-100">
                     <span class="text-[var(--color-primary)] dark:text-indigo-300" aria-hidden="true">${ICONS.heartPulse}</span>
                     <span>${esc(t('metricsCardTitle', {}, lang))}</span>
                 </div>
-                <button type="button" data-action="switch-view" data-view="metrics" class="text-xs font-bold text-[var(--color-primary)] dark:text-indigo-300 underline min-h-[36px] px-1">${esc(t('openMetricsBtn', {}, lang))}</button>
+                <button type="button" data-action="switch-view" data-view="metrics" class="t-caption font-bold text-[var(--color-primary)] dark:text-indigo-300 underline min-h-[36px] px-1">${esc(t('openMetricsBtn', {}, lang))}</button>
             </div>
             ${list.length ? list.map(m => `
-                <div class="flex justify-between items-center text-xs bg-slate-50 dark:bg-slate-800/70 rounded-2xl px-3 py-2">
-                    <span class="font-bold text-slate-700 dark:text-slate-200">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
-                    <span class="font-black text-[var(--color-primary)] dark:text-indigo-300">${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')} · ${esc(fmtKey(m.date))}</span>
+                <div class="flex justify-between items-center gap-2 t-caption bg-white dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-slate-200/70 dark:border-slate-700/50">
+                    <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
+                    <span class="font-black text-[var(--color-primary)] dark:text-indigo-300 shrink-0 tabular-nums">${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')} · ${esc(fmtKey(m.date))}</span>
                 </div>
-            `).join('') : `<p class="text-xs text-slate-600 dark:text-slate-300">${esc(t('noMetricsLatest', {}, lang))}</p>`}
+            `).join('') : `<p class="t-caption text-slate-600 dark:text-slate-300">${esc(t('noMetricsLatest', {}, lang))}</p>`}
         </div>
     `;
 }
@@ -624,8 +624,8 @@ export function renderNextDoseCard(now = new Date()) {
                             <span aria-hidden="true" class="text-slate-400">·</span>
                             <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(timeLabel)}</span>
                         </div>
-                        <p class="t-title text-slate-900 dark:text-slate-100 truncate">${esc(firstMed.name)}${extraCount}</p>
-                        <p class="t-body text-slate-600 dark:text-slate-300 truncate">${esc(firstMed.dose)} · <span class="tabular-nums">${esc(chosen.timeStr)}</span></p>
+                        <p class="t-title text-slate-900 dark:text-slate-100 truncate"><bdi>${esc(firstMed.name)}</bdi>${extraCount}</p>
+                        <p class="t-body text-slate-600 dark:text-slate-300 truncate">${firstMed.dose ? `<bdi>${esc(firstMed.dose)}</bdi> · ` : ''}<span class="tabular-nums">${esc(chosen.timeStr)}</span></p>
                     </div>
                 </div>
                 <button type="button" data-action="complete-slot" data-slot="${chosen.order}" class="btn-primary shrink-0 px-4">${esc(t('nextDoseMarkTaken', {}, lang))}</button>
@@ -653,8 +653,8 @@ export function renderNextDoseCard(now = new Date()) {
                         <span aria-hidden="true" class="text-slate-400">·</span>
                         <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(t('nextDoseTomorrowAt', { time: firstT.timeStr }, lang))}</span>
                     </div>
-                    <p class="t-title text-slate-900 dark:text-slate-100 truncate">${esc(firstT.name)}${extraCount}</p>
-                    <p class="t-body text-slate-600 dark:text-slate-300 truncate">${esc(firstT.dose)}</p>
+                    <p class="t-title text-slate-900 dark:text-slate-100 truncate"><bdi>${esc(firstT.name)}</bdi>${extraCount}</p>
+                    ${firstT.dose ? `<p class="t-body text-slate-600 dark:text-slate-300 truncate"><bdi>${esc(firstT.dose)}</bdi></p>` : ''}
                 </div>
             </div>
         `;
@@ -853,23 +853,25 @@ export function renderDailyView() {
             container.appendChild(head);
         }
 
-        const secondaryParts = [med.timeStr];
+        const metaParts = [med.timeStr];
         if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
-            secondaryParts.push(dict.mealModes[med.meal]);
+            metaParts.push(dict.mealModes[med.meal]);
         }
         if (med.durationDays) {
             const idx = daysBetween(med.startDate, cur) + 1;
-            secondaryParts.push(lang === 'ar'
+            metaParts.push(lang === 'ar'
                 ? `اليوم ${idx} من ${med.durationDays}`
                 : `${idx}/${med.durationDays}`);
         }
+        const metaLine = metaParts.filter(Boolean).join(' · ');
+
+        let statusBadgeHtml = '';
         if (isChecked && doseMeta && doseMeta.takenAt) {
-            secondaryParts.push(`✓ ${t('takenAtBadge', { time: doseMeta.takenAt }, lang)}`);
+            statusBadgeHtml = `<span class="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md tabular-nums shrink-0">✓ ${esc(t('takenAtBadge', { time: doseMeta.takenAt }, lang))}</span>`;
         } else if (isSkipped) {
             const reasonTxt = (dict.skipReasons && dict.skipReasons[doseMeta.reason]) || doseMeta.reason || '';
-            secondaryParts.push(`⏭️ ${t('skippedBadge', { reason: reasonTxt }, lang)}`);
+            statusBadgeHtml = `<span class="inline-flex items-center gap-1 font-bold text-slate-700 dark:text-slate-300 bg-slate-200 dark:bg-slate-800 px-2 py-0.5 rounded-md shrink-0">⏭️ ${esc(t('skippedBadge', { reason: reasonTxt }, lang))}</span>`;
         }
-        const secondaryLine = secondaryParts.filter(Boolean).join(' · ');
 
         // في الشاشة الرئيسية: نعرض شارة المخزون/الصلاحية فقط عند اقتراب النفاد أو انتهاء الصلاحية
         const invDaily = { ...inv, hasStock: inv.isOut || inv.isLow };
@@ -892,7 +894,7 @@ export function renderDailyView() {
             ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 t-caption font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
             : '';
         const badgesHtml = invChips
-            ? `<div class="flex flex-wrap gap-1.5 ps-11">${invChips}</div>`
+            ? `<div class="flex flex-wrap gap-1.5">${invChips}</div>`
             : '';
 
         wrap.innerHTML = `
@@ -901,18 +903,26 @@ export function renderDailyView() {
                 <span>${esc(swipeActionLabel)}</span>
             </div>
             <div class="dose-swipe-card ${justPopClass} p-3.5 rounded-2xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] shadow-sm'}">
-                <div class="flex items-center justify-between gap-2">
-                    <label class="touch-target flex items-center justify-center cursor-pointer shrink-0 -ms-2">
-                        <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="${esc(med.name)}" data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="dose-circle-check cursor-pointer ${disabledClasses}">
-                    </label>
+                <div class="flex items-center justify-between gap-2.5">
                     <div class="flex items-center gap-3 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
                         <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(med)}</div>
-                        <div class="min-w-0 flex-1">
-                            <h4 class="t-body font-bold text-slate-900 dark:text-slate-100 truncate ${isChecked ? 'line-through text-slate-500 dark:text-slate-400' : ''}">${esc(med.name)}${med.dose ? ` <span class="font-medium text-slate-500 dark:text-slate-400">· ${esc(med.dose)}</span>` : ''}</h4>
-                            <p class="t-caption text-slate-500 dark:text-slate-300 truncate">${esc(secondaryLine)}</p>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                            <div class="flex items-baseline gap-1.5 min-w-0">
+                                <h4 class="t-body font-bold truncate ${isChecked ? 'text-emerald-950 dark:text-emerald-100' : 'text-slate-900 dark:text-slate-100'}"><bdi>${esc(med.name)}</bdi></h4>
+                                ${med.dose ? `<span class="t-caption font-semibold text-slate-600 dark:text-slate-300 truncate max-w-[42%] shrink-0"><bdi>${esc(med.dose)}</bdi></span>` : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 t-caption text-slate-600 dark:text-slate-300">
+                                <span class="tabular-nums">${esc(metaLine)}</span>
+                                ${statusBadgeHtml}
+                            </div>
                         </div>
                     </div>
-                    ${isLockedPast ? `<span class="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true">${ICONS.lock}</span>` : ''}
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${isLockedPast ? `<span class="text-slate-500 dark:text-slate-400" aria-hidden="true">${ICONS.lock}</span>` : ''}
+                        <label class="touch-target flex items-center justify-center cursor-pointer -me-1.5">
+                            <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="${esc(med.name)}" data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="dose-circle-check cursor-pointer ${disabledClasses}">
+                        </label>
+                    </div>
                 </div>
                 ${badgesHtml}
                 ${warningHtml}

@@ -254,7 +254,28 @@ test('D2: renderNextDoseCard, 7-day strip, slim progress, depleted-only stock ch
         env.elems.get('daily-more-section').open = false;
         assert.equal(focusWaterCard(), true);
         assert.equal(env.elems.get('daily-more-section').open, true);
+
+        // 10. Checked daily dose rows preserve readable <bdi> name without line-through and show takenAt badge
+        renderDailyView();
+        const checkedWraps = env.elems.get('medications-container').children.filter(c => String(c.className || '').includes('dose-swipe-wrap'));
+        assert.equal(checkedWraps[0].innerHTML.includes('line-through'), false);
+        assert.ok(checkedWraps[0].innerHTML.includes('<bdi>باراسيتامول</bdi>'));
+        assert.ok(checkedWraps[0].innerHTML.includes('✓ '));
     } finally {
         env.restore();
     }
+});
+
+test('D2 regression: main-safe-bottom lives in @layer utilities without p-4 override and swipe wrapper matches 1rem radius', () => {
+    const html = fs.readFileSync('index.html', 'utf8');
+    const mainMatch = html.match(/<main\b[^>]*>/);
+    assert.ok(mainMatch, '<main> tag missing');
+    assert.ok(mainMatch[0].includes('main-safe-bottom'));
+    assert.equal(/\bp-4\b/.test(mainMatch[0]), false, '<main> must not use p-4 which overrides main-safe-bottom');
+    assert.ok(/\bpx-4\b/.test(mainMatch[0]) && /\bpt-4\b/.test(mainMatch[0]));
+
+    const css = fs.readFileSync('src/styles/input.css', 'utf8');
+    const utilBlock = css.slice(css.indexOf('@layer utilities'));
+    assert.ok(utilBlock.includes('.main-safe-bottom'), '.main-safe-bottom must be in @layer utilities');
+    assert.match(css, /\.dose-swipe-wrap\s*\{[^}]*border-radius:\s*1rem/);
 });

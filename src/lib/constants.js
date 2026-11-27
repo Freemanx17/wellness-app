@@ -20,7 +20,7 @@ export const FONT_SCALES = { 1: 1, 2: 1.15, 3: 1.3 };
 
 export const SECTIONS = ['modules', 'drugGuide', 'profile', 'security', 'motion', 'notify', 'battery', 'stats', 'report', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'];
 
-export const TAB_GROUPS = { monthly: 'cal', weekly: 'cal', appointments: 'care', notes: 'care', metrics: 'care' };
+export const TAB_GROUPS = { monthly: 'cal', weekly: 'cal', appointments: 'care', notes: 'care', metrics: 'care', reports: 'care' };
 
 export const CELEBRATION_MSGS = [
     'أحسنت! أتممت جرعات اليوم كاملة 🎉',

@@ -52,7 +52,7 @@
 </header>
 
 <!-- Main Container -->
-<main class="flex-1 max-w-md w-full mx-auto p-4 main-safe-bottom space-y-4">
+<main class="flex-1 max-w-md w-full mx-auto px-4 pt-4 main-safe-bottom space-y-4">
 
     <!-- Banners (visible in all views) -->
     <div id="appt-alert" class="hidden space-y-2" aria-live="polite"></div>
@@ -145,103 +145,81 @@
 
     <!-- VIEW 2: MEDS LIST -->
     <section id="view-meds" class="hidden space-y-4" aria-label="أدويتي" data-i18n-aria="ariaMedsView">
-        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
-            <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" data-i18n="myMedsTitle">أدويتي</h2>
-            <button type="button" data-action="open-add-modal" class="btn-primary" data-i18n="addMedBtn">➕ إضافة دواء</button>
+        <div class="section-title px-1">
+            <h2 class="t-heading" data-i18n="myMedsTitle">أدويتي</h2>
         </div>
-        <div id="meds-drug-guide-entry" class="hidden">
-            <button type="button" data-action="open-drug-guide" class="w-full bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-start cursor-pointer min-h-[56px]">
-                <div class="space-y-0.5 min-w-0">
-                    <div class="font-black text-xs text-[var(--color-primary)] dark:text-indigo-300" data-i18n="openDrugGuideBtn">🔍 فتح دليل الأدوية</div>
-                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="drugGuideEntryDesc">بحث محلي بالمادة الفعالة أو الاسم التجاري أو رقم التسجيل</p>
-                </div>
-                <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
-            </button>
-        </div>
-        <div id="meds-scanner-entry" class="hidden">
-            <button type="button" data-action="open-scanner" class="w-full bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 text-start cursor-pointer min-h-[56px]">
-                <div class="space-y-0.5 min-w-0">
-                    <div class="font-black text-xs text-[var(--color-primary)] dark:text-indigo-300" data-i18n="scannerEntryTitle">📷 مسح علبة دواء</div>
-                    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="scannerEntryDesc">قراءة محلية على الجهاز (باركود GS1 أو تصوير العلبة) مع مراجعة إلزامية قبل الحفظ</p>
-                </div>
-                <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
-            </button>
-        </div>
-        <div class="bg-white dark:bg-slate-900 p-3.5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-2.5">
-            <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="🔍 ابحث عن دواء بالاسم أو الجرعة..." class="w-full min-h-[48px] px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-            <div class="flex flex-wrap gap-1.5" role="group" aria-label="تصفية الأدوية" data-i18n-aria="ariaFilterMeds">
-                <button type="button" id="meds-filter-all" data-action="set-meds-filter" data-filter="all" aria-pressed="true" class="btn-primary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterAll">الكل</button>
-                <button type="button" id="meds-filter-active" data-action="set-meds-filter" data-filter="active" aria-pressed="false" class="btn-secondary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterActive">النشطة</button>
-                <button type="button" id="meds-filter-alerts" data-action="set-meds-filter" data-filter="alerts" aria-pressed="false" class="btn-secondary text-xs px-3 py-1.5 min-h-[38px]" data-i18n="filterAlerts">تنبيه مخزون/صلاحية</button>
+        <div id="meds-tools-row" class="hidden flex items-stretch gap-2">
+            <div id="meds-drug-guide-entry" class="hidden flex-1 min-w-0">
+                <button type="button" data-action="open-drug-guide" class="w-full h-full btn-secondary !px-3.5 text-start">
+                    <span id="meds-guide-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
+                    <span class="t-body font-bold truncate" data-i18n="drugGuideTitle">دليل الأدوية</span>
+                </button>
+            </div>
+            <div id="meds-scanner-entry" class="hidden flex-1 min-w-0">
+                <button type="button" data-action="open-scanner" class="w-full h-full btn-secondary !px-3.5 text-start">
+                    <span id="meds-scanner-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
+                    <span class="t-body font-bold truncate" data-i18n="scannerCompactBtn">مسح علبة دواء</span>
+                </button>
             </div>
         </div>
-        <div id="meds-list" class="space-y-3"></div>
+        <div class="card p-3 space-y-2.5">
+            <div class="relative flex items-center">
+                <span id="meds-search-icon" class="absolute start-3.5 text-slate-400 pointer-events-none flex items-center" aria-hidden="true"></span>
+                <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="ابحث عن دواء بالاسم أو الجرعة..." class="field !ps-10">
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="تصفية الأدوية" data-i18n-aria="ariaFilterMeds">
+                <button type="button" id="meds-filter-all" data-action="set-meds-filter" data-filter="all" aria-pressed="true" class="chip is-active" data-i18n="filterAll">الكل</button>
+                <button type="button" id="meds-filter-active" data-action="set-meds-filter" data-filter="active" aria-pressed="false" class="chip" data-i18n="filterActive">النشطة</button>
+                <button type="button" id="meds-filter-alerts" data-action="set-meds-filter" data-filter="alerts" aria-pressed="false" class="chip" data-i18n="filterAlerts">تنبيه مخزون/صلاحية</button>
+            </div>
+        </div>
+        <div id="meds-list" class="space-y-2.5"></div>
     </section>
 
     <!-- VIEW 3: WEEKLY ACCORDION -->
     <section id="view-weekly" class="hidden space-y-4" aria-label="الجدول الأسبوعي" data-i18n-aria="ariaWeeklyView">
         <div class="tabs-slot"></div>
-        <div class="flex justify-between items-center bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 gap-3">
-            <h2 class="font-black text-slate-800 dark:text-slate-100 text-sm" data-i18n="weeklyScheduleTitle">الجدول الأسبوعي المجدول</h2>
-            <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backHome">رجوع للرئيسية</button>
+        <div class="section-title px-1">
+            <h2 class="t-title" data-i18n="weeklyScheduleTitle">الجدول الأسبوعي المجدول</h2>
         </div>
-        <div id="weekly-accordion" class="space-y-2"></div>
+        <div id="weekly-accordion" class="space-y-2.5"></div>
     </section>
 
     <!-- VIEW 4: MONTHLY CALENDAR -->
     <section id="view-monthly" class="hidden space-y-4" aria-label="التقويم الشهري" data-i18n-aria="ariaMonthlyView">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-4">
-            <div class="flex justify-between items-center gap-3">
-                <h2 class="font-black text-slate-800 dark:text-slate-100 text-base" id="calendar-month-year">نوفمبر 2026</h2>
-                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backHome">رجوع للرئيسية</button>
-            </div>
+        <div class="card p-4 space-y-4">
             <div class="flex items-center justify-between gap-2">
-                <button type="button" data-action="change-month" data-delta="-1" class="btn-secondary flex-1" data-i18n="prevMonth">❮ الشهر السابق</button>
-                <button type="button" data-action="change-month" data-delta="1" class="btn-secondary flex-1" data-i18n="nextMonth">الشهر التالي ❯</button>
+                <button type="button" data-action="change-month" data-delta="-1" aria-label="الشهر السابق" data-i18n-aria="prevMonth" class="icon-btn shrink-0">
+                    <span id="cal-prev-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
+                </button>
+                <h2 class="t-title text-center" id="calendar-month-year">نوفمبر 2026</h2>
+                <button type="button" data-action="change-month" data-delta="1" aria-label="الشهر التالي" data-i18n-aria="nextMonth" class="icon-btn shrink-0">
+                    <span id="cal-next-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
+                </button>
             </div>
-            <div id="calendar-weekdays" class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 dark:text-slate-300 mb-2">
+            <div id="calendar-weekdays" class="grid grid-cols-7 gap-1 text-center t-caption font-bold mb-1">
                 <div>أحد</div><div>إثنين</div><div>ثلاثاء</div><div>أربعاء</div><div>خميس</div><div>جمعة</div><div>سبت</div>
             </div>
-            <div id="calendar-grid" class="grid grid-cols-7 gap-2 text-center text-xs"></div>
-            <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-400 inline-block"></span> <span data-i18n="legendScheduled">مجدول</span></div>
-                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> <span data-i18n="legendDone">مكتمل</span></div>
-                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600 inline-block"></span> <span data-i18n="legendMissed">فاتتك جرعة</span></div>
-                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> <span data-i18n="legendToday">اليوم (قيد التنفيذ)</span></div>
-                <div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-slate-400 inline-block ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-900"></span> <span data-i18n="legendMonthly">يوم دواء شهري</span></div>
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 text-center"></div>
+            <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span><span data-i18n="legendScheduled">مجدول</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span><span data-i18n="legendDone">مكتمل</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span><span data-i18n="legendMissed">فاتتك جرعة</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span><span data-i18n="legendToday">اليوم (قيد التنفيذ)</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-900"></span><span data-i18n="legendMonthly">يوم دواء شهري</span></span>
             </div>
         </div>
     </section>
 
-    <!-- VIEW 5: NOTES MANAGEMENT -->
+    <!-- VIEW 5: NOTES MANAGEMENT (List-first) -->
     <section id="view-notes" class="hidden space-y-4" aria-label="الملاحظات الصحية" data-i18n-aria="ariaNotesView">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center gap-3">
-                <h2 id="note-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addNoteTitle">إضافة ملاحظة جديدة</h2>
-                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
-            </div>
-
-            <div class="space-y-3">
-                <div>
-                    <label for="note-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="noteDateLabel">تاريخ الملاحظة:</label>
-                    <input type="date" id="note-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                </div>
-                <div>
-                    <label for="note-text-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="noteTextLabel">نص الملاحظة أو العرض الجانبي:</label>
-                    <textarea id="note-text-input" rows="4" data-i18n-placeholder="notePlaceholder" class="w-full p-3.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100" placeholder="اكتب التفاصيل الصحية هنا..."></textarea>
-                </div>
-            </div>
-
-            <div class="flex gap-2">
-                <button type="button" data-action="save-note" id="btn-save-note" class="flex-1 btn-primary" data-i18n="saveNote">حفظ الملاحظة</button>
-                <button type="button" data-action="reset-note" id="btn-cancel-edit" class="hidden btn-secondary" data-i18n="cancel">إلغاء</button>
-            </div>
+        <div class="flex items-center justify-between gap-3 px-1">
+            <h2 class="t-title" data-i18n="savedNotesHeader">سجل الملاحظات المحفوظة</h2>
+            <button type="button" data-action="open-note-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedNotesHeader">سجل الملاحظات المحفوظة</h3>
+        <div class="card p-4 space-y-3">
             <div id="notes-list-container" class="space-y-2.5"></div>
         </div>
     </section>
@@ -350,25 +328,6 @@
             </div>
         </div>
         <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="stats" aria-expanded="false" aria-controls="sec-stats" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secStats">📊 إحصاءات الالتزام</span><span id="chev-stats" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
-            <div id="sec-stats" class="hidden px-4 pb-4 space-y-3"><select id="stats-days" data-action="stats-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select><div id="stats-box" class="space-y-3"></div></div>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="report" aria-expanded="false" aria-controls="sec-report" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secReport">📋 تقرير الطبيب</span><span id="chev-report" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
-            <div id="sec-report" class="hidden px-4 pb-4 space-y-3">
-                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p>
-                <select id="report-days" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800"><option value="7" data-i18n="stats7">آخر 7 أيام</option><option value="30" selected data-i18n="stats30">آخر 30 يوماً</option><option value="90" data-i18n="stats90">آخر 90 يوماً</option></select>
-                <button type="button" data-action="make-report" class="w-full btn-primary" data-i18n="makeReportBtn">إنشاء التقرير</button>
-                <textarea id="report-box" rows="9" readonly data-i18n-placeholder="reportPlaceholder" class="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea>
-                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed" data-i18n="reportEditHint">التقرير محمي من التعديل العرضي. اضغط زر التعديل إذا أردت إضافة ملاحظة قبل النسخ أو المشاركة.</p>
-                <button type="button" id="btn-toggle-report-edit" data-action="toggle-report-edit" class="w-full btn-secondary" data-i18n="reportEditBtn">✏️ تعديل / إضافة ملاحظة للتقرير</button>
-                <div class="flex gap-2">
-                    <button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button>
-                    <button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
             <button type="button" data-action="toggle-section" data-section="motion" aria-expanded="false" aria-controls="sec-motion" class="w-full min-h-[52px] flex items-center justify-between p-4 text-sm font-black text-slate-800 dark:text-slate-100"><span data-i18n="secMotion">🎞️ الحركة والأداء</span><span id="chev-motion" class="text-slate-500 transition-transform duration-300" aria-hidden="true">⌄</span></button>
             <div id="sec-motion" class="hidden px-4 pb-4 space-y-3">
                 <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="motionDesc">الحركات المستمرة والتمويه تستهلك المعالج الرسومي والبطارية أثناء فتح التطبيق، خصوصاً في الهواتف الضعيفة.</p>
@@ -467,84 +426,65 @@
         <p class="text-center text-xs font-bold tracking-wider pt-2"><span class="text-slate-600 dark:text-slate-300">Developed with</span> <span class="heartbeat text-rose-600" aria-hidden="true">❤</span> <span class="text-slate-600 dark:text-slate-300">by</span> <span class="brand-title">Ben Salem</span></p>
     </section>
 
-    <!-- VIEW 7: MEDICAL APPOINTMENTS -->
-    <section id="view-appointments" class="hidden space-y-4" aria-label="المواعيد الطبية" data-i18n-aria="ariaApptsView">
+    <!-- VIEW 7: MEDICAL APPOINTMENTS (List-first under Care) -->
+    <section id="view-appointments" class="hidden space-y-4" aria-label="الرعاية والمتابعة" data-i18n-aria="ariaCareView">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center gap-3">
-                <h2 id="appt-form-title" class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addApptTitle">إضافة موعد طبي</h2>
-                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
-            </div>
-            <div class="space-y-2">
-                <div class="flex gap-2">
-                    <div class="flex-1">
-                        <label for="appt-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptDateLabel">تاريخ الموعد:</label>
-                        <input type="date" id="appt-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                    </div>
-                    <div class="flex-1">
-                        <label for="appt-time-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptTimeLabel">الساعة:</label>
-                        <input type="time" id="appt-time-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                    </div>
-                </div>
-                <div>
-                    <label for="appt-note-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="apptNoteLabel">اسم الطبيب أو ملاحظة الموعد:</label>
-                    <input type="text" id="appt-note-input" data-i18n-placeholder="apptNotePlaceholder" placeholder="مثال: د. فلان - تحاليل المتابعة" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                </div>
-            </div>
-            <div class="flex gap-2">
-                <button type="button" data-action="save-appt" id="btn-save-appt" class="flex-1 btn-primary" data-i18n="saveAppt">حفظ الموعد</button>
-                <button type="button" data-action="reset-appt" id="btn-cancel-appt" class="hidden btn-secondary" data-i18n="cancel">إلغاء</button>
-            </div>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed" data-i18n="apptHint">سيظهر تنبيه بارز في التطبيق قبل الموعد بيوم، وفي يوم الموعد نفسه إلى حين حلول ساعته.</p>
+        <div class="flex items-center justify-between gap-3 px-1">
+            <h2 class="t-title" data-i18n="tabAppointments">المواعيد</h2>
+            <button type="button" data-action="open-appt-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="card p-4 space-y-3">
             <div id="appt-list-container" class="space-y-2.5"></div>
         </div>
     </section>
 
-    <!-- VIEW 8: HEALTH METRICS (Optional Module) -->
+    <!-- VIEW 8: HEALTH METRICS (List-first under Care, Optional Module) -->
     <section id="view-metrics" class="hidden space-y-4" aria-label="القياسات الصحية" data-i18n-aria="ariaMetricsView">
         <div class="tabs-slot"></div>
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="flex justify-between items-center gap-3">
-                <h2 class="font-black text-sm text-slate-800 dark:text-slate-100" data-i18n="addMetricTitle">تسجيل قياس صحي</h2>
-                <button type="button" data-action="switch-view" data-view="daily" class="btn-secondary" data-i18n="backBtn">رجوع</button>
-            </div>
-            <div class="space-y-3">
-                <div>
-                    <label for="metric-type-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricTypeLabel">نوع القياس:</label>
-                    <select id="metric-type-input" data-action="metric-type-change" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"></select>
-                </div>
-                <div>
-                    <label for="metric-value-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricValueLabel">القيمة:</label>
-                    <input type="text" id="metric-value-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                </div>
-                <div class="flex gap-2">
-                    <div class="flex-1">
-                        <label for="metric-date-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricDateLabel">التاريخ:</label>
-                        <input type="date" id="metric-date-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                    </div>
-                    <div class="flex-1">
-                        <label for="metric-time-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricTimeLabel">الساعة:</label>
-                        <input type="time" id="metric-time-input" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                    </div>
-                </div>
-                <div>
-                    <label for="metric-note-input" class="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1 block" data-i18n="metricNoteLabel">ملاحظة (اختيارية):</label>
-                    <input type="text" id="metric-note-input" data-i18n-placeholder="metricNotePlaceholder" placeholder="مثال: قبل الإفطار / بعد الراحة" class="w-full min-h-[48px] p-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100">
-                </div>
-            </div>
-            <button type="button" data-action="save-metric" class="w-full btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        <div class="flex items-center justify-between gap-3 px-1">
+            <h2 class="t-title" data-i18n="tabMetrics">القياسات</h2>
+            <button type="button" data-action="open-metric-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-
-        <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
+        <div class="card p-4 space-y-3">
             <div class="flex justify-between items-center gap-2 flex-wrap">
-                <h3 class="font-black text-xs text-slate-600 dark:text-slate-300 uppercase tracking-wider" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
-                <select id="metrics-filter-type" data-action="metrics-filter" aria-label="تصفية القياسات" data-i18n-aria="ariaFilterMetrics" class="min-h-[40px] px-3 py-1.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100"></select>
+                <h3 class="t-heading" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
+                <select id="metrics-filter-type" data-action="metrics-filter" aria-label="تصفية القياسات" data-i18n-aria="ariaFilterMetrics" class="field !w-auto min-w-[140px] !py-2 !text-xs font-bold"></select>
             </div>
             <div id="metrics-summary-box" class="hidden grid grid-cols-2 gap-2 text-xs"></div>
             <div id="metrics-list-container" class="space-y-2.5"></div>
+        </div>
+    </section>
+
+    <!-- VIEW 8B: CARE REPORTS & ADHERENCE STATS -->
+    <section id="view-reports" class="hidden space-y-4" aria-label="الإحصاءات وتقارير الطبيب" data-i18n-aria="ariaReportsView">
+        <div class="tabs-slot"></div>
+        <div id="reports-stats-card" class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="t-title" data-i18n="statsCardTitle">إحصاءات الالتزام</h2>
+                <select id="stats-days" data-action="stats-days" aria-label="إحصاءات الالتزام" data-i18n-aria="statsCardTitle" class="field !w-auto min-w-[130px] !py-2 !text-xs font-bold">
+                    <option value="7" data-i18n="stats7">آخر 7 أيام</option>
+                    <option value="30" selected data-i18n="stats30">آخر 30 يوماً</option>
+                    <option value="90" data-i18n="stats90">آخر 90 يوماً</option>
+                </select>
+            </div>
+            <div id="stats-box" class="space-y-3"></div>
+        </div>
+        <div id="reports-doctor-card" class="card p-4 space-y-3">
+            <h2 class="t-title" data-i18n="reportCardTitle">تقرير الطبيب</h2>
+            <p class="t-caption leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p>
+            <select id="report-days" aria-label="تقرير الطبيب" data-i18n-aria="reportCardTitle" class="field">
+                <option value="7" data-i18n="stats7">آخر 7 أيام</option>
+                <option value="30" selected data-i18n="stats30">آخر 30 يوماً</option>
+                <option value="90" data-i18n="stats90">آخر 90 يوماً</option>
+            </select>
+            <button type="button" data-action="make-report" class="w-full btn-primary" data-i18n="makeReportBtn">إنشاء التقرير</button>
+            <textarea id="report-box" rows="9" readonly data-i18n-placeholder="reportPlaceholder" class="field leading-relaxed" placeholder="سيظهر التقرير هنا..."></textarea>
+            <p class="t-caption leading-relaxed" data-i18n="reportEditHint">التقرير محمي من التعديل العرضي. اضغط زر التعديل إذا أردت إضافة ملاحظة قبل النسخ أو المشاركة.</p>
+            <button type="button" id="btn-toggle-report-edit" data-action="toggle-report-edit" class="w-full btn-secondary" data-i18n="reportEditBtn">✏️ تعديل / إضافة ملاحظة للتقرير</button>
+            <div class="flex gap-2">
+                <button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button>
+                <button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button>
+            </div>
         </div>
     </section>
 
@@ -873,6 +813,108 @@
     </div>
 </div>
 
+<!-- Modal Sheet: Appointment Form -->
+<div id="appt-form-modal" role="dialog" aria-modal="true" aria-labelledby="appt-form-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="appt-form-title" class="t-title" data-i18n="addApptTitle">إضافة موعد طبي</h3>
+            <button type="button" data-action="close-appt-sheet" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="appt-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body space-y-3">
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <label for="appt-date-input" class="t-caption font-bold block" data-i18n="apptDateLabel">تاريخ الموعد:</label>
+                    <input type="date" id="appt-date-input" class="field">
+                </div>
+                <div class="space-y-1 min-w-0">
+                    <label for="appt-time-input" class="t-caption font-bold block" data-i18n="apptTimeLabel">الساعة:</label>
+                    <input type="time" id="appt-time-input" class="field">
+                </div>
+            </div>
+            <div class="space-y-1">
+                <label for="appt-note-input" class="t-caption font-bold block" data-i18n="apptNoteLabel">اسم الطبيب أو ملاحظة الموعد:</label>
+                <input type="text" id="appt-note-input" data-i18n-placeholder="apptNotePlaceholder" placeholder="مثال: د. فلان - تحاليل المتابعة" class="field">
+            </div>
+            <p class="t-caption leading-relaxed" data-i18n="apptHint">سيظهر تنبيه بارز في التطبيق قبل الموعد بيوم، وفي يوم الموعد نفسه إلى حين حلول ساعته.</p>
+        </div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="reset-appt" id="btn-cancel-appt" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" data-action="save-appt" id="btn-save-appt" class="flex-1 btn-primary" data-i18n="saveAppt">حفظ الموعد</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Health Note Form -->
+<div id="note-form-modal" role="dialog" aria-modal="true" aria-labelledby="note-form-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="note-form-title" class="t-title" data-i18n="addNoteTitle">إضافة ملاحظة جديدة</h3>
+            <button type="button" data-action="close-note-sheet" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="note-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body space-y-3">
+            <div class="space-y-1">
+                <label for="note-date-input" class="t-caption font-bold block" data-i18n="noteDateLabel">تاريخ الملاحظة:</label>
+                <input type="date" id="note-date-input" class="field">
+            </div>
+            <div class="space-y-1">
+                <label for="note-text-input" class="t-caption font-bold block" data-i18n="noteTextLabel">نص الملاحظة أو العرض الجانبي:</label>
+                <textarea id="note-text-input" rows="4" data-i18n-placeholder="notePlaceholder" class="field" placeholder="اكتب التفاصيل الصحية هنا..."></textarea>
+            </div>
+        </div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="reset-note" id="btn-cancel-edit" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" data-action="save-note" id="btn-save-note" class="flex-1 btn-primary" data-i18n="saveNote">حفظ الملاحظة</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Health Metric Form -->
+<div id="metric-form-modal" role="dialog" aria-modal="true" aria-labelledby="metric-form-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="metric-form-title" class="t-title" data-i18n="addMetricSheetTitle">تسجيل قياس صحي</h3>
+            <button type="button" data-action="close-metric-sheet" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="metric-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body space-y-3">
+            <div class="space-y-1">
+                <label for="metric-type-input" class="t-caption font-bold block" data-i18n="metricTypeLabel">نوع القياس:</label>
+                <select id="metric-type-input" data-action="metric-type-change" class="field"></select>
+            </div>
+            <div class="space-y-1">
+                <label for="metric-value-input" class="t-caption font-bold block" data-i18n="metricValueLabel">القيمة:</label>
+                <input type="text" id="metric-value-input" class="field">
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <label for="metric-date-input" class="t-caption font-bold block" data-i18n="metricDateLabel">التاريخ:</label>
+                    <input type="date" id="metric-date-input" class="field">
+                </div>
+                <div class="space-y-1 min-w-0">
+                    <label for="metric-time-input" class="t-caption font-bold block" data-i18n="metricTimeLabel">الساعة:</label>
+                    <input type="time" id="metric-time-input" class="field">
+                </div>
+            </div>
+            <div class="space-y-1">
+                <label for="metric-note-input" class="t-caption font-bold block" data-i18n="metricNoteLabel">ملاحظة (اختيارية):</label>
+                <input type="text" id="metric-note-input" data-i18n-placeholder="metricNotePlaceholder" placeholder="مثال: قبل الإفطار / بعد الراحة" class="field">
+            </div>
+        </div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="close-metric-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" data-action="save-metric" class="flex-1 btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        </div>
+    </div>
+</div>
+
 <!-- Bottom Navigation (SVG icons, 48dp targets) -->
 <nav aria-label="التنقل الرئيسي" data-i18n-aria="ariaMainNav" class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">
     <div class="relative max-w-md mx-auto rounded-full p-1.5 flex" style="background:rgba(14,16,42,.95);border:1px solid rgba(148,163,184,.28);box-shadow:0 10px 30px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)">
@@ -880,7 +922,7 @@
         <button id="nav-daily" type="button" data-action="switch-view" data-view="daily" aria-label="الرئيسية" data-i18n-aria="navDaily" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navDaily">الرئيسية</span></button>
         <button id="nav-meds" type="button" data-action="switch-view" data-view="meds" aria-label="الأدوية" data-i18n-aria="navMeds" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navMeds">الأدوية</span></button>
         <button id="nav-monthly" type="button" data-action="switch-view" data-view="monthly" aria-label="التقويم" data-i18n-aria="navMonthly" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navMonthly">التقويم</span></button>
-        <button id="nav-appointments" type="button" data-action="switch-view" data-view="appointments" aria-label="المواعيد" data-i18n-aria="navAppointments" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navAppointments">المواعيد</span></button>
+        <button id="nav-appointments" type="button" data-action="switch-view" data-view="appointments" aria-label="الرعاية" data-i18n-aria="navAppointments" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navAppointments">الرعاية</span></button>
         <button id="nav-settings" type="button" data-action="switch-view" data-view="settings" aria-label="الإعدادات" data-i18n-aria="navSettings" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navSettings">الإعدادات</span></button>
     </div>
     <p id="footer-tip" class="hidden"></p>
