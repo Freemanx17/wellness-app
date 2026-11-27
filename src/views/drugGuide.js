@@ -2,6 +2,7 @@ import { MED_TYPES } from '../lib/constants.js';
 import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
+import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
 import { esc } from '../lib/storage.js';
 import { openAddFromDrugGuide } from './modals.js';
 
@@ -59,9 +60,25 @@ export function combineDrugGuideSearch(guide, query, limit = MAX_SEARCH_RESULTS)
     if (!guide || !String(query || '').trim()) return [];
     const byId = new Map();
 
+    const regCandidates = parseRegistrationCandidates(query);
+    if (regCandidates.length > 0) {
+        const regRes = findByRegistration(guide, regCandidates);
+        for (const hit of regRes.hits) {
+            if (!hit || !hit.drug || !hit.drug.id) continue;
+            if (!byId.has(hit.drug.id)) {
+                if (byId.size >= cap) break;
+                byId.set(hit.drug.id, { drug: hit.drug, matchedBrands: new Set(), matchedRegs: new Set() });
+            }
+            const entry = byId.get(hit.drug.id);
+            if (hit.product?.[1]) entry.matchedBrands.add(hit.product[1]);
+            if (hit.product?.[0]) entry.matchedRegs.add(hit.product[0]);
+        }
+    }
+
     for (const drug of searchDrugs(guide, query, cap)) {
         if (!drug || !drug.id || byId.has(drug.id)) continue;
-        byId.set(drug.id, { drug, matchedBrands: new Set() });
+        if (byId.size >= cap) break;
+        byId.set(drug.id, { drug, matchedBrands: new Set(), matchedRegs: new Set() });
     }
 
     for (const hit of searchProducts(guide, query, cap)) {
@@ -69,15 +86,17 @@ export function combineDrugGuideSearch(guide, query, limit = MAX_SEARCH_RESULTS)
         const { drug, product } = hit;
         if (!byId.has(drug.id)) {
             if (byId.size >= cap) break;
-            byId.set(drug.id, { drug, matchedBrands: new Set() });
+            byId.set(drug.id, { drug, matchedBrands: new Set(), matchedRegs: new Set() });
         }
         const entry = byId.get(drug.id);
         if (product && product[1]) entry.matchedBrands.add(product[1]);
+        if (regCandidates.length > 0 && product && product[0]) entry.matchedRegs.add(product[0]);
     }
 
     return [...byId.values()].slice(0, cap).map((entry) => ({
         drug: entry.drug,
-        matchedBrands: [...entry.matchedBrands].slice(0, 3)
+        matchedBrands: [...entry.matchedBrands].slice(0, 3),
+        matchedRegNumbers: [...entry.matchedRegs].slice(0, 3)
     }));
 }
 
@@ -124,7 +143,7 @@ export function renderDrugGuideResults(opts = {}) {
         return [];
     }
 
-    const cardsHtml = hits.map(({ drug, matchedBrands }) => {
+    const cardsHtml = hits.map(({ drug, matchedBrands, matchedRegNumbers = [] }) => {
         const d = describeDrug(guide, drug, lang);
         const badges = [];
         if (drug.reviewStatus === 'unreviewed') {
@@ -141,6 +160,9 @@ export function renderDrugGuideResults(opts = {}) {
         const matchBrandsLine = matchedBrands.length > 0
             ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${esc(matchedBrands.join(' · '))}</p>`
             : '';
+        const matchRegLine = matchedRegNumbers.length > 0
+            ? `<p class="text-[11px] font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: ${matchedRegNumbers.map((r) => `<bdi dir="ltr">${esc(r)}</bdi>`).join(' · ')}</p>`
+            : '';
 
         return `<div role="button" tabindex="0" data-action="dg-open-drug" data-drug-id="${esc(drug.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer space-y-2 min-h-[64px]">
             <div class="flex items-start justify-between gap-2">
@@ -149,6 +171,7 @@ export function renderDrugGuideResults(opts = {}) {
             </div>
             ${innLine}
             ${matchBrandsLine}
+            ${matchRegLine}
             <div class="flex flex-wrap gap-1.5">${badges.join('')}</div>
         </div>`;
     }).join('');
@@ -319,7 +342,9 @@ export function renderDrugGuideDetail(opts = {}) {
     }
 
     let describedHtml = '';
-    if (drug.descriptionSource !== null) {
+    if (drug.descriptionSource === null) {
+        describedHtml = `<div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`;
+    } else {
         const blocks = [];
         if (d.classLabel && drug.class && drug.class !== 'unclassified') {
             blocks.push(`<div><div class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))}</div><div class="text-slate-600 dark:text-slate-300 mt-0.5">${esc(d.classLabel)}</div></div>`);
@@ -393,7 +418,7 @@ export function renderDrugGuideDetail(opts = {}) {
                     ${items.map(({ idx, dp }) => `
                         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 space-y-1.5 text-xs">
                             <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <span class="font-bold text-[var(--color-primary)] dark:text-indigo-300" dir="ltr">${esc(t('drugGuideRegLabel', {}, lang))}: ${esc(dp.registrationNumber || '—')}</span>
+                                <span class="font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(dp.registrationNumber || '—')}</bdi></span>
                                 <span class="text-[11px] font-mono text-slate-600 dark:text-slate-300" dir="ltr">type: ${esc(dp.type || '—')} · origin: ${esc(dp.origin || '—')}</span>
                             </div>
                             <div class="text-slate-700 dark:text-slate-200"><span class="font-semibold">${esc(t('drugGuideFormLabel', {}, lang))}:</span> ${esc(dp.form || '—')}</div>

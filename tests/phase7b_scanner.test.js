@@ -663,7 +663,25 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
         'scanAgainBtn',
         'scanManualBtn',
         'scanPrescriptionNotice',
-        'scanPrescriptionBanner'
+        'scanPrescriptionBanner',
+        'scanSourceReg',
+        'scanRegMatchBadge',
+        'scanRegNotFoundWarn',
+        'scanRegInputLabel',
+        'scanRegInputHelper',
+        'scanRegLookupBtn',
+        'scanRegMultipleTitle',
+        'scanRegInvalidHint',
+        'scanBrandUnspecified',
+        'scanRetakeBtn',
+        'scanExpiryReadFrom',
+        'scanExpiryNotFoundHint',
+        'scanDiagTitle',
+        'scanDiagMethodLabel',
+        'scanDiagScoreLabel',
+        'scanDiagReasonLabel',
+        'scanDiagOcrLabel',
+        'drugGuideIdentityOnlyNotice'
     ];
     for (const lang of SUPPORTED_LANGS) {
         const dict = getDict(lang);
@@ -672,4 +690,181 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
             assert.ok(dict[key].trim().length > 0);
         }
     }
+    assert.ok(html.includes('id="scan-capture-reg-input"'));
+    assert.ok(html.includes('data-action="scan-reg-lookup-capture"'));
 });
+
+test('Step 8 real-guide matching: MERINAL beats G-SULPIRIDE, INN-only flags brandUnspecified, generic lines return null, and EAN/GTIN never matches reg', () => {
+    const realGuide = JSON.parse(fs.readFileSync(path.resolve('assets/data/drug-guide.json'), 'utf8'));
+
+    // 1) SULPIRIDE 50 mg + MERINAL® + Gélules -> SULPIRIDE MERINAL (never G-SULPIRIDE)
+    const merinalDraft = buildScanReviewDraft({
+        ocrText: 'SULPIRIDE 50 mg\nMERINAL®\nGélules\nEXP 08/2028',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(merinalDraft.fields.name.value, 'SULPIRIDE MERINAL');
+    assert.equal(merinalDraft.guideMatch?.method, 'brand');
+    assert.equal(merinalDraft.brandUnspecified, false);
+    assert.equal(merinalDraft.fields.expiryDate.value, '2028-08-31');
+    assert.equal(merinalDraft.meta.expiryRawMatch, 'EXP 08/2028');
+
+    // 2) SULPIRIDE 50 mg only -> French INN 'Sulpiride', medium confidence, brandUnspecified + candidateBrands
+    const innOnlyDraft = buildScanReviewDraft({
+        ocrText: 'SULPIRIDE 50 mg',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(innOnlyDraft.fields.name.value, 'Sulpiride');
+    assert.equal(innOnlyDraft.fields.name.confidence, 'medium');
+    assert.equal(innOnlyDraft.brandUnspecified, true);
+    assert.ok(Array.isArray(innOnlyDraft.candidateBrands) && innOnlyDraft.candidateBrands.length > 0);
+
+    // 3) Generic packaging lines -> null match, empty name
+    const genericOcr = extractFromOcrText('LABORATOIRES\nBoîte de 30\nVoie orale');
+    assert.equal(matchScanWithGuide({ ocr: genericOcr, guide: realGuide, lang: 'fr' }), null);
+    const genericDraft = buildScanReviewDraft({
+        ocrText: 'LABORATOIRES\nBoîte de 30\nVoie orale',
+        guide: realGuide,
+        lang: 'ar'
+    });
+    assert.equal(genericDraft.fields.name.value, '');
+    assert.equal(genericDraft.guideMatch, null);
+
+    // 4) Pure EAN-13 / GTIN / bc.raw must NOT match any registration number in matchScanWithGuide
+    const fakeGuide = makeGuideFixture();
+    const fakeBarcodes = [parseGS1Barcode({ rawValue: '0900100000001', format: 'EAN_13' })];
+    assert.equal(matchScanWithGuide({ barcodes: fakeBarcodes, ocr: null, guide: fakeGuide, lang: 'ar' }), null);
+});
+
+test('Step 8 registration-first lookup, EXIF captureDate, low-conf expiry suppression, <bdi dir="ltr">, identity-only notice, and diagnostics UI', async () => {
+    const realGuide = JSON.parse(fs.readFileSync(path.resolve('assets/data/drug-guide.json'), 'utf8'));
+    const dom = installFakeDom([
+        'scanner-capture-modal',
+        'scanner-capture-status',
+        'scan-capture-reg-input',
+        'scan-review-modal',
+        'scan-review-body',
+        'scan-review-reg-input',
+        'drug-guide-detail-modal',
+        'dg-detail-body',
+        'dg-detail-title',
+        'dg-detail-inn',
+        'dg-detail-disclaimer',
+        'toast-notification',
+        'toast-message',
+        'toast-icon'
+    ]);
+    const prevStore = globalThis.localStorage;
+    const store = createMemoryStore();
+    globalThis.localStorage = store;
+    setModuleEnabled('drugGuide', true, store);
+    setModuleEnabled('scanner', true, store);
+
+    try {
+        const {
+            lookupByRegistrationFromCapture,
+            renderScanReviewModal,
+            resetScanState,
+            runPickImageScan,
+            selectCandidateBrand,
+            scanState
+        } = await import('../src/views/scanner.js');
+        const {
+            combineDrugGuideSearch,
+            openDrugGuideDetail
+        } = await import('../src/views/drugGuide.js');
+
+        resetScanState();
+
+        // 1) Registration number in OCR text wins FIRST -> method = 'registration', confidence = 'high'
+        const regOcrDraft = buildScanReviewDraft({
+            ocrText: '020/003 EN: 22/97 / 12 E\nEXP 03/2028',
+            guide: realGuide,
+            lang: 'ar'
+        });
+        assert.equal(regOcrDraft.guideMatch?.method, 'registration');
+        assert.equal(regOcrDraft.fields.name.value, 'ZANITRA');
+        assert.equal(regOcrDraft.fields.name.source, 'reg');
+        assert.equal(regOcrDraft.fields.name.confidence, 'high');
+
+        openScanReviewModalSafe: {
+            scanState.draft = regOcrDraft;
+            renderScanReviewModal({ draft: regOcrDraft, lang: 'ar' });
+            const reviewHtml = dom.elements.get('scan-review-body').innerHTML;
+            assert.ok(reviewHtml.includes('scan-reg-matched-badge'));
+            assert.ok(reviewHtml.includes('<bdi dir="ltr">003/12 E 020/'));
+            assert.ok(reviewHtml.includes('EXP 03/2028'));
+            assert.ok(reviewHtml.includes('id="scan-diag-panel"'));
+            assert.ok(reviewHtml.includes('registration'));
+            break openScanReviewModalSafe;
+        }
+
+        // 2) Unknown registration number keeps fuzzy fallback + displays calm regNotFound warning
+        const unknownRegDraft = buildScanReviewDraft({
+            ocrText: '999/998 EN: 22/97 / 12 E\nZANITRA 5 mg',
+            guide: realGuide,
+            lang: 'ar'
+        });
+        assert.deepEqual(unknownRegDraft.regNotFound, ['998/12 E 999']);
+        assert.equal(unknownRegDraft.fields.name.value, 'ZANITRA');
+        renderScanReviewModal({ draft: unknownRegDraft, lang: 'ar' });
+        const unknownHtml = dom.elements.get('scan-review-body').innerHTML;
+        assert.ok(unknownHtml.includes('id="scan-reg-notfound"'));
+        assert.ok(unknownHtml.includes('<bdi dir="ltr">998/12 E 999</bdi>'));
+
+        // 3) Manual registration lookup from capture modal works offline without camera
+        dom.elements.get('scan-capture-reg-input').value = '174/268 DE: 22/10 A';
+        const capLookup = await lookupByRegistrationFromCapture(undefined, { guide: realGuide, store, lang: 'ar' });
+        assert.equal(capLookup.ok, true);
+        assert.equal(capLookup.draft.guideMatch.method, 'registration');
+        assert.ok(capLookup.draft.fields.name.value.startsWith('FAMOTIDINE MABO'));
+        assert.equal('dose' in capLookup.draft.fields, false);
+
+        // 4) Candidate brand selection switches from SULPIRIDE INN-only to chosen brand
+        const innDraft = buildScanReviewDraft({ ocrText: 'SULPIRIDE 50 mg', guide: realGuide, lang: 'ar' });
+        scanState.draft = innDraft;
+        const picked = selectCandidateBrand(innDraft.candidateBrands[0].productIndex, { guide: realGuide, lang: 'ar' });
+        assert.equal(picked.brandUnspecified, false);
+        assert.equal('dose' in picked.fields, false);
+
+        // 5) Gallery EXIF captureDate suppresses matching photo date stamp; low-conf date is NEVER auto-filled
+        const exifPick = await runPickImageScan({
+            store,
+            lang: 'ar',
+            guide: makeGuideFixture(),
+            plugins: {
+                Camera: {
+                    getPhoto: async () => ({
+                        path: 'file:///cache/exif_photo.jpg',
+                        exif: { DateTimeOriginal: '2026:10:02 14:22:00' }
+                    })
+                },
+                BarcodeScanner: { readBarcodesFromImage: async () => ({ barcodes: [] }) },
+                TextRecognition: { processImage: async () => ({ text: 'DOLIPRANE 500 mg\n2026-10-02' }) },
+                Filesystem: { deleteFile: async () => {} }
+            }
+        });
+        assert.equal(exifPick.ok, true);
+        assert.equal(exifPick.draft.fields.expiryDate.value, '');
+        const noExpHtml = dom.elements.get('scan-review-body').innerHTML;
+        assert.ok(noExpHtml.includes(t('scanExpiryNotFoundHint', {}, 'ar')));
+
+        // 6) Drug Guide search by registration number & identity-only detail view with <bdi dir="ltr">
+        const dgRegHits = combineDrugGuideSearch(realGuide, '020/003 EN: 22/97 / 12 E');
+        assert.ok(dgRegHits.length >= 1);
+        assert.ok(dgRegHits[0].matchedRegNumbers.some((r) => r.startsWith('003/12 E 020')));
+
+        const fixture = makeGuideFixture();
+        openDrugGuideDetail('d_amox', { guide: fixture, lang: 'ar' });
+        const detailHtml = dom.elements.get('dg-detail-body').innerHTML;
+        assert.ok(detailHtml.includes(t('drugGuideIdentityOnlyNotice', {}, 'ar')));
+        assert.ok(!detailHtml.includes(t('drugGuideClassLabel', {}, 'ar')));
+        assert.ok(detailHtml.includes('<bdi dir="ltr">12B044</bdi>'));
+        assert.ok(!detailHtml.includes('dir="ltr">رقم التسجيل'));
+    } finally {
+        globalThis.localStorage = prevStore;
+        dom.restore();
+    }
+});
+

@@ -44,6 +44,8 @@ import {
     closeScannerCapture,
     closeScanReviewModal,
     confirmScannedMed,
+    lookupByRegistrationFromCapture,
+    lookupByRegistrationInReview,
     lookupScanGuideFromInput,
     openManualEntryFromScanner,
     openScannerCapture,
@@ -53,6 +55,8 @@ import {
     runPhotoScan,
     runPickImageScan,
     scanAnotherBox,
+    selectCandidateBrand,
+    selectRegChoice,
     updateMedsScannerVisibility,
     updateScanField
 } from '../views/scanner.js';
@@ -648,6 +652,10 @@ export function bindEvents() {
             case 'scan-photo': runPhotoScan(); break;
             case 'scan-barcode': runBarcodeScan(); break;
             case 'scan-pick-image': runPickImageScan(); break;
+            case 'scan-reg-lookup-capture': lookupByRegistrationFromCapture(); break;
+            case 'scan-reg-lookup-review': lookupByRegistrationInReview(); break;
+            case 'scan-pick-reg-choice': selectRegChoice(el.dataset.choiceIndex); break;
+            case 'scan-pick-brand-candidate': selectCandidateBrand(el.dataset.productIndex); break;
             case 'scan-guide-lookup': lookupScanGuideFromInput(); break;
             case 'scan-pick-guide-item': applyScanGuideSuggestion(el.dataset.drugId, el.dataset.productIndex); break;
             case 'scan-manual-entry': openManualEntryFromScanner(); break;
@@ -722,6 +730,16 @@ export function bindEvents() {
         if (e.key === 'Enter' && e.target && e.target.id === 'backup-decrypt-input') {
             e.preventDefault();
             submitBackupPassModal();
+            return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'scan-capture-reg-input') {
+            e.preventDefault();
+            lookupByRegistrationFromCapture();
+            return;
+        }
+        if (e.key === 'Enter' && e.target && e.target.id === 'scan-review-reg-input') {
+            e.preventDefault();
+            lookupByRegistrationInReview();
             return;
         }
         if (e.key === 'Enter' || e.key === ' ') {

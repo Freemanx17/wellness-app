@@ -3,12 +3,29 @@ import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProduc
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { buildScanReviewDraft, extractPackStockFromText, guessMedTypeFromText, hasClinicalUnit, parseGS1Barcode } from '../lib/scan.js';
+import { findByRegistration, parseRegistrationCandidates, REGISTRATION_EXAMPLES } from '../lib/scanReg.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
 import { dgState } from './drugGuide.js';
 import { openAddFromScan, openAddModal, showCustomConfirm } from './modals.js';
 import { showToast } from './shared.js';
 
 const CAM_EXPLAINED_KEY = 'wellness_scanner_cam_explained';
+
+function toLocalYMD(dateObj = new Date()) {
+    if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return undefined;
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function extractExifCaptureDate(photo) {
+    const raw = String(photo?.exif?.DateTimeOriginal || photo?.exif?.DateTime || photo?.exif?.DateTimeDigitized || '').trim();
+    const m = raw.match(/^(\d{4})[:\-](\d{2})[:\-](\d{2})/);
+    if (!m) return undefined;
+    const candidate = `${m[1]}-${m[2]}-${m[3]}`;
+    return isValidYMD(candidate) ? candidate : undefined;
+}
 
 export const scanState = {
     busy: false,
@@ -251,7 +268,7 @@ export async function runPhotoScan(opts = {}) {
         }
 
         const guide = await resolveLocalGuide(opts);
-        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang });
+        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang, captureDate: toLocalYMD(new Date()) });
 
         closeScannerCapture();
         if (draft.ocrWarning === 'non-latin') {
@@ -400,7 +417,8 @@ export async function runPickImageScan(opts = {}) {
         }
 
         const guide = await resolveLocalGuide(opts);
-        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang });
+        const captureDate = extractExifCaptureDate(photo);
+        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang, captureDate });
 
         closeScannerCapture();
         if (draft.ocrWarning === 'non-latin') {
@@ -449,7 +467,8 @@ export async function runImageFileScan(inputEl, opts = {}) {
             }
         }
         const guide = await resolveLocalGuide(opts);
-        const draft = buildScanReviewDraft({ barcodes, ocrText: '', guide, lang });
+        const captureDate = Number.isFinite(file.lastModified) ? toLocalYMD(new Date(file.lastModified)) : undefined;
+        const draft = buildScanReviewDraft({ barcodes, ocrText: '', guide, lang, captureDate });
         closeScannerCapture();
         if (!barcodes.length) {
             showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
@@ -465,6 +484,7 @@ export async function runImageFileScan(inputEl, opts = {}) {
 
 function sourceLabelKey(src) {
     if (src === 'gs1') return 'scanSourceGs1';
+    if (src === 'reg') return 'scanSourceReg';
     if (src === 'guide') return 'scanSourceGuide';
     if (src === 'ocr') return 'scanSourceOcr';
     return 'scanSourceManual';
@@ -549,10 +569,16 @@ export function renderScanReviewModal(opts = {}) {
         `<select id="scan-rev-type" data-scan-field="type" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">${typeOptions}</select>`
     );
 
+    const expiryRawHint = draft.meta?.expiryRawMatch
+        ? `<p id="scan-expiry-raw-hint" class="text-[11px] text-slate-600 dark:text-slate-300 font-medium">${esc(t('scanExpiryReadFrom', { raw: draft.meta.expiryRawMatch }, lang))}</p>`
+        : (!f.expiryDate?.value
+            ? `<p id="scan-expiry-raw-hint" class="text-[11px] text-slate-600 dark:text-slate-300 font-medium">${esc(t('scanExpiryNotFoundHint', {}, lang))}</p>`
+            : '');
+
     const expiryCard = buildFieldCard(
         'expiryDate',
         'scanReviewExpiryLabel',
-        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">${expiryRawHint}`
     );
 
     const stockCard = buildFieldCard(
@@ -570,35 +596,107 @@ export function renderScanReviewModal(opts = {}) {
             </div>`;
     }
 
+    const regMatchedHtml = (draft.guideMatch?.method === 'registration' && draft.guideMatch?.matchedRegNumber)
+        ? `<div id="scan-reg-matched-badge" class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-900 dark:text-emerald-200">✅ ${esc(t('scanRegMatchBadge', {}, lang))}: <bdi dir="ltr">${esc(draft.guideMatch.matchedRegNumber)}</bdi></div>`
+        : '';
+
+    const regChoicesHtml = (Array.isArray(draft.regChoices) && draft.regChoices.length > 1)
+        ? `<div id="scan-reg-choices" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+            <div class="text-xs font-black text-indigo-950 dark:text-indigo-200">${esc(t('scanRegMultipleTitle', {}, lang))}</div>
+            <div class="space-y-1.5 max-h-44 overflow-y-auto">
+                ${draft.regChoices.map((c, idx) => `
+                    <button type="button" data-action="scan-pick-reg-choice" data-choice-index="${idx}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border ${c.product?.[0] === draft.guideMatch?.matchedRegNumber ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]' : 'border-indigo-200 dark:border-indigo-800'}">
+                        <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(c.productDescription?.brandName || c.description?.title || '')}</div>
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(c.productDescription?.dosage || '')}${c.productDescription?.form ? ` · ${esc(c.productDescription.form)}` : ''} · <bdi dir="ltr">${esc(c.product?.[0] || '')}</bdi></div>
+                    </button>`).join('')}
+            </div>
+        </div>`
+        : '';
+
+    const regNotFoundList = Array.isArray(draft.regNotFound) ? draft.regNotFound.filter(Boolean) : [];
+    const regNotFoundMsg = regNotFoundList.length
+        ? esc(t('scanRegNotFoundWarn', { key: '__REG_KEYS__' }, lang)).replace('__REG_KEYS__', `<bdi dir="ltr">${esc(regNotFoundList.join(', '))}</bdi>`)
+        : '';
+    const regNotFoundHtml = regNotFoundMsg
+        ? `<div id="scan-reg-notfound" role="alert" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed">${regNotFoundMsg}</div>`
+        : '';
+
+    const brandUnspecifiedHtml = (draft.brandUnspecified && Array.isArray(draft.candidateBrands) && draft.candidateBrands.length > 0)
+        ? `<div id="scan-candidate-brands" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
+            <div class="text-xs font-bold text-indigo-950 dark:text-indigo-200">${esc(t('scanBrandUnspecified', {}, lang))}</div>
+            <div class="space-y-1.5 max-h-44 overflow-y-auto">
+                ${draft.candidateBrands.map((b) => `
+                    <button type="button" data-action="scan-pick-brand-candidate" data-product-index="${b.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400">
+                        <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(b.brandName)}</div>
+                        <div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(b.dosage || '')}${b.laboratory ? ` · ${esc(b.laboratory)}` : ''}${b.registrationNumber ? ` · <bdi dir="ltr">${esc(b.registrationNumber)}</bdi>` : ''}</div>
+                    </button>`).join('')}
+            </div>
+        </div>`
+        : '';
+
+    const manualRegLookupHtml = `
+        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-1.5">
+            <label for="scan-review-reg-input" class="text-xs font-black text-slate-800 dark:text-slate-100 block">${esc(t('scanRegInputLabel', {}, lang))}</label>
+            <div class="flex gap-2 items-center">
+                <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES.join('  |  '))}" class="flex-1 min-w-0 min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+                <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="btn-secondary shrink-0 px-3 text-xs">${esc(t('scanRegLookupBtn', {}, lang))}</button>
+            </div>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('scanRegInputHelper', {}, lang))}</p>
+        </div>`;
+
     let guideHtml = '';
     if (draft.guideMatch && draft.guideMatch.description) {
         const d = draft.guideMatch.description;
+        const drugObj = draft.guideMatch.drug;
         const notes = (d.notes || []).filter(Boolean);
+        const prodReg = draft.guideMatch.productDescription?.registrationNumber || draft.guideMatch.matchedRegNumber || '';
+        const isIdentityOnly = drugObj && drugObj.descriptionSource === null;
+        const bodyDetailHtml = isIdentityOnly
+            ? `<div class="text-slate-700 dark:text-slate-200 leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`
+            : `${(d.classLabel && drugObj?.class && drugObj.class !== 'unclassified') ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))} ${esc(d.classLabel)}</div>` : ''}
+               ${d.usesText ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideUsesLabel', {}, lang))} ${esc(d.usesText)}</div>` : ''}
+               ${notes.length ? `<div class="text-amber-900 dark:text-amber-200">${notes.map((n) => `• ${esc(n)}`).join('<br>')}</div>` : ''}
+               <p class="text-[11px] text-slate-600 dark:text-slate-300">${esc(t('scanGuideMatchSub', {}, lang))}</p>`;
+
         guideHtml = `
             <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5 text-xs">
                 <div class="font-black text-indigo-950 dark:text-indigo-200">${esc(t('scanGuideMatchTitle', {}, lang))}</div>
                 <div class="font-bold text-slate-900 dark:text-slate-100">${esc(d.title)}${d.inn ? ` <span class="text-slate-600 dark:text-slate-300 font-normal">(${esc(d.inn)})</span>` : ''}</div>
-                ${d.classLabel ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))} ${esc(d.classLabel)}</div>` : ''}
-                ${d.usesText ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideUsesLabel', {}, lang))} ${esc(d.usesText)}</div>` : ''}
-                ${notes.length ? `<div class="text-amber-900 dark:text-amber-200">${notes.map((n) => `• ${esc(n)}`).join('<br>')}</div>` : ''}
-                <p class="text-[11px] text-slate-600 dark:text-slate-300">${esc(t('scanGuideMatchSub', {}, lang))}</p>
+                ${prodReg ? `<div class="text-[11px] font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(prodReg)}</bdi></div>` : ''}
+                ${bodyDetailHtml}
             </div>`;
     }
 
     const nonLatinWarnHtml = draft.ocrWarning === 'non-latin'
-        ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed" role="alert">${esc(t('scannerArabicOcrWarn', {}, lang))}</div>`
+        ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed space-y-2" role="alert">
+            <div>${esc(t('scannerArabicOcrWarn', {}, lang))}</div>
+            <button type="button" data-action="scan-again" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs">${esc(t('scanRetakeBtn', {}, lang))}</button>
+        </div>`
         : '';
 
-    const eanOnlyHintHtml = (!nonLatinWarnHtml && draft.parsedBarcodes?.length > 0 && !f.name?.value)
+    const hasAnyOtherData = Boolean(f.name?.value || regNotFoundList.length || String(draft.rawText || '').trim());
+    const eanOnlyHintHtml = (!nonLatinWarnHtml && draft.parsedBarcodes?.length > 0 && !hasAnyOtherData)
         ? `<div id="scan-ean-hint" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">${esc(t('scanEanOnlyHint', {}, lang))}</div>`
         : '';
+
+    const diagPanelHtml = `
+        <details id="scan-diag-panel" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200">
+            <summary class="cursor-pointer font-bold text-slate-700 dark:text-slate-200 select-none">${esc(t('scanDiagTitle', {}, lang))}</summary>
+            <div class="mt-2 space-y-1 text-[11px]">
+                <div><span class="font-bold">${esc(t('scanDiagMethodLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.method || 'none')}</span></div>
+                <div><span class="font-bold">${esc(t('scanDiagScoreLabel', {}, lang))}</span> <span dir="ltr">${esc(String(Number(draft.diag?.score ?? 0).toFixed(2)))}</span></div>
+                <div><span class="font-bold">${esc(t('scanDiagReasonLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.reason || '—')}</span></div>
+                <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
+                <pre dir="ltr" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono text-[10px]">${esc(draft.rawText || '—')}</pre>
+            </div>
+        </details>`;
 
     const prescriptionNoticeHtml = `
         <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = nonLatinWarnHtml + eanOnlyHintHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml;
+    body.innerHTML = nonLatinWarnHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + manualRegLookupHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
     return draft;
 }
 
@@ -792,6 +890,14 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
         confidence: 'high',
         method: product ? 'brand' : 'substance'
     };
+    draft.brandUnspecified = false;
+    draft.candidateBrands = [];
+    draft.diag = {
+        method: product ? 'brand' : 'substance',
+        score: 0.95,
+        reason: 'user-picked-guide',
+        matchedRegNumber: productDescription?.registrationNumber || null
+    };
 
     const chosenName = productDescription?.brandName || description.title || drug.inn;
     draft.fields.name = {
@@ -831,3 +937,142 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
     renderScanReviewModal({ ...opts, draft, lang });
     return draft;
 }
+
+export async function lookupByRegistrationFromCapture(rawInput, opts = {}) {
+    const lang = opts.lang || getLang();
+    if (!isModuleEnabled('scanner', opts.store)) return null;
+
+    const inputEl = typeof document !== 'undefined' ? document.getElementById('scan-capture-reg-input') : null;
+    const query = String(rawInput !== undefined ? rawInput : (inputEl?.value || '')).trim();
+    if (!parseRegistrationCandidates(query).length) {
+        showToast(t('scanRegInvalidHint', {}, lang), 'ℹ️');
+        if (inputEl && typeof inputEl.focus === 'function') inputEl.focus();
+        return null;
+    }
+
+    const guide = await resolveLocalGuide(opts);
+    const draft = buildScanReviewDraft({ barcodes: [], ocrText: '', guide, lang, regInput: query });
+    if (inputEl) inputEl.value = '';
+    closeScannerCapture();
+    openScanReviewModal(draft, opts);
+    return { ok: true, draft };
+}
+
+export async function lookupByRegistrationInReview(rawInput, opts = {}) {
+    const lang = opts.lang || getLang();
+    const inputEl = typeof document !== 'undefined' ? document.getElementById('scan-review-reg-input') : null;
+    const query = String(rawInput !== undefined ? rawInput : (inputEl?.value || '')).trim();
+    if (!parseRegistrationCandidates(query).length) {
+        showToast(t('scanRegInvalidHint', {}, lang), 'ℹ️');
+        if (inputEl && typeof inputEl.focus === 'function') inputEl.focus();
+        return null;
+    }
+
+    const guide = await resolveLocalGuide(opts);
+    const prev = scanState.draft;
+    if (!prev) {
+        const draft = buildScanReviewDraft({ barcodes: [], ocrText: '', guide, lang, regInput: query });
+        openScanReviewModal(draft, opts);
+        return { ok: true, draft };
+    }
+
+    const regRes = guide ? findByRegistration(guide, query) : { candidates: [], hits: [], notFound: [] };
+    if (regRes.hits.length > 0) {
+        const nextDraft = buildScanReviewDraft({
+            barcodes: prev.parsedBarcodes || [],
+            ocrText: prev.rawText || '',
+            guide,
+            lang,
+            regInput: query
+        });
+        if (prev.fields?.expiryDate?.value && !nextDraft.fields.expiryDate.value) {
+            nextDraft.fields.expiryDate = { ...prev.fields.expiryDate };
+            nextDraft.meta.expiryRawMatch = prev.meta?.expiryRawMatch || null;
+        }
+        if (prev.fields?.stock?.value && !nextDraft.fields.stock.value) {
+            nextDraft.fields.stock = { ...prev.fields.stock };
+        }
+        scanState.draft = nextDraft;
+        renderScanReviewModal({ ...opts, draft: nextDraft, lang });
+        return { ok: true, draft: nextDraft };
+    }
+
+    prev.regNotFound = regRes.notFound;
+    prev.meta = prev.meta || {};
+    prev.meta.regInput = query;
+    renderScanReviewModal({ ...opts, draft: prev, lang });
+    return { ok: false, draft: prev };
+}
+
+export function selectRegChoice(choiceIndex, opts = {}) {
+    const draft = scanState.draft;
+    const lang = opts.lang || getLang();
+    if (!draft || !Array.isArray(draft.regChoices)) return null;
+    const choice = draft.regChoices[Number(choiceIndex)];
+    if (!choice) return null;
+
+    const guide = opts.guide || dgState.guide;
+    const product = choice.product;
+    const productDescription = choice.productDescription || (guide && product ? describeProduct(guide, product) : null);
+    const description = choice.description || (guide && choice.drug ? describeDrug(guide, choice.drug, lang) : null);
+
+    draft.guideMatch = {
+        drug: choice.drug,
+        matchedProduct: product,
+        description,
+        productDescription,
+        score: 1,
+        confidence: 'high',
+        method: 'registration',
+        matchReason: choice.exact ? 'registration-exact' : 'registration-key',
+        matchedRegNumber: product?.[0] || choice.key,
+        matchedRegKey: choice.key,
+        exactReg: choice.exact,
+        regChoices: draft.regChoices,
+        regNotFound: draft.regNotFound || []
+    };
+    draft.brandUnspecified = false;
+    draft.candidateBrands = [];
+    draft.diag = {
+        method: 'registration',
+        score: 1,
+        reason: choice.exact ? 'registration-exact' : 'registration-key',
+        matchedRegNumber: product?.[0] || choice.key
+    };
+
+    const chosenName = productDescription?.brandName || description?.title || choice.drug?.inn || '';
+    draft.fields.name = { value: String(chosenName), source: 'reg', confidence: 'high' };
+
+    const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
+    if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(draft.fields.strength?.value))) {
+        draft.fields.strength = {
+            value: guideDosage,
+            source: 'reg',
+            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low'
+        };
+    }
+
+    const guessedType = guessMedTypeFromText(productDescription?.form || '', choice.drug?.forms?.[0]?.type || draft.fields.type?.value || 'pill');
+    draft.fields.type = {
+        value: MED_TYPES[guessedType] ? guessedType : 'pill',
+        source: 'reg',
+        confidence: 'high'
+    };
+
+    if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
+        const packExtracted = extractPackStockFromText(productDescription.packaging);
+        if (packExtracted.value) {
+            draft.fields.stock = { value: packExtracted.value, source: 'guide', confidence: 'low' };
+        }
+    }
+
+    renderScanReviewModal({ ...opts, draft, lang });
+    return draft;
+}
+
+export function selectCandidateBrand(productIndex, opts = {}) {
+    const draft = scanState.draft;
+    if (!draft || !draft.guideMatch || !draft.guideMatch.drug) return null;
+    return applyScanGuideSuggestion(draft.guideMatch.drug.id, Number(productIndex), opts);
+}
+

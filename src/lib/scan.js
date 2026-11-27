@@ -1,5 +1,6 @@
 import { MED_TYPES } from './constants.js';
 import { describeDrug, describeProduct, searchDrugs, searchProducts } from './drugGuide.js';
+import { findByRegistration } from './scanReg.js';
 
 export const SCAN_SOURCES = ['gs1', 'guide', 'ocr', 'manual'];
 export const SCAN_CONFIDENCE = ['high', 'medium', 'low'];
@@ -297,8 +298,13 @@ const MONTH_NAME_MAP = {
     dec: 12, decem: 12, decembre: 12, december: 12, ديسمبر: 12
 };
 
-export function extractExpiryFromText(rawText) {
+export function extractExpiryFromText(rawText, opts = {}) {
     const text = String(rawText || '');
+    // Reference dates used to reject camera timestamps (the phone stamps date/time on photos outside the box).
+    const todayYMD = /^\d{4}-\d{2}-\d{2}$/.test(opts.today || '') ? opts.today : new Date().toISOString().slice(0, 10);
+    const stampDays = [todayYMD, /^\d{4}-\d{2}-\d{2}$/.test(opts.captureDate || '') ? opts.captureDate : null].filter(Boolean)
+        .map((d) => Date.parse(`${d}T00:00:00Z`));
+    const nearStampDate = (ymd) => stampDays.some((t) => Math.abs(Date.parse(`${ymd}T00:00:00Z`) - t) <= 3 * 86400000);
     if (!text.trim()) return { value: null, rawMatch: null, confidence: 'low' };
 
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -313,6 +319,13 @@ export function extractExpiryFromText(rawText) {
         if (!isValidCalendarYMD(year, month, resolvedDay)) return;
         const isMfg = MFG_KW_RE.test(line) && !EXP_KW_RE.test(line);
         if (isMfg) return;
+        // Camera/EXIF stamps: a clock time on the same line, a bare full date with no expiry keyword,
+        // or any keyword-less date within 3 days of today / the capture date are NOT expiry dates.
+        if (!hasExpKeyword) {
+            if (/\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(line)) return;
+            if (isFullDate) return;
+            if (nearStampDate(formatYMD(year, month, resolvedDay))) return;
+        }
 
         let score = 0;
         if (hasExpKeyword) score += 3;
@@ -320,9 +333,11 @@ export function extractExpiryFromText(rawText) {
         else score += 1;
 
         const confidence = (hasExpKeyword && isFullDate) ? 'high' : (hasExpKeyword || isFullDate ? 'medium' : 'low');
+        const snippet = (hasExpKeyword && line.length <= 42 && EXP_KW_RE.test(line)) ? line : rawMatch;
         candidates.push({
             value: formatYMD(year, month, resolvedDay),
             rawMatch,
+            rawLine: snippet,
             score,
             confidence
         });
@@ -344,7 +359,7 @@ export function extractExpiryFromText(rawText) {
         }
 
         // 3) MM/YYYY, MM-YYYY, MM.YYYY, MM YYYY
-        for (const m of line.matchAll(/(?:^|[^\d\/-])(0?[1-9]|1[0-2])[\/\-. ](20[2-4]\d)\b/g)) {
+        for (const m of line.matchAll(/(?:^|[^\d\/-])(?<!\d[\/\-.])(0?[1-9]|1[0-2])[\/\-. ](20[2-4]\d)\b/g)) {
             addCandidate(Number(m[2]), Number(m[1]), null, m[0].trim(), line, false, hasExpKw);
         }
 
@@ -354,12 +369,13 @@ export function extractExpiryFromText(rawText) {
         }
 
         // 5) Month name + year (e.g. EXP MAI 2027, AUG 26, 15 OCT 2026)
-        const monthRe = /(?:^|[^\p{L}])(?:(0?[1-9]|[12]\d|3[01])\s+)?([A-Za-zÀ-ÿ\u0621-\u064A]{3,10})[\s\-\/.]+(20[2-4]\d|[2-4]\d)\b/gu;
+        const monthRe = /(?:^|[^\p{L}])(?:(0?[1-9]|[12]\d|3[01])\s+)?([A-Za-zÀ-ÿ\u0621-\u064A]{3,10})[\s\-\/.]+(20[2-4]\d|[2-4]\d(?!\s*[,.\/-]?\s*\d))\b/gu;
         for (const m of line.matchAll(monthRe)) {
             const normMonth = normalizeText(m[2]);
             const monthNum = MONTH_NAME_MAP[normMonth] || MONTH_NAME_MAP[m[2].toLowerCase()];
             if (!monthNum) continue;
             const rawY = m[3];
+            if (rawY.length === 2 && !hasExpKw) continue; // "NOV 25" without an expiry keyword is more likely a day than a year
             const year = rawY.length === 2 ? 2000 + Number(rawY) : Number(rawY);
             const day = m[1] ? Number(m[1]) : null;
             addCandidate(year, monthNum, day, m[0].trim(), line, !!day, hasExpKw);
@@ -379,6 +395,7 @@ export function extractExpiryFromText(rawText) {
     return {
         value: best.value,
         rawMatch: best.rawMatch,
+        rawLine: best.rawLine || best.rawMatch,
         confidence: best.confidence
     };
 }
@@ -506,7 +523,20 @@ export function extractPackStockFromText(rawText) {
     return { value: '', confidence: 'low' };
 }
 
-const OCR_NOISE_LINE_RE = /^(?:exp|per|fab|mfg|lot|batch|ppa|prix|liste|list|voie|usage|oral|conserver|laboratoire|labo|produit|marque|enreg|n°|tel|fax|www\.|http|barcode|\d[\d\s\-\/.:]+)$/i;
+const OCR_NOISE_LINE_RE = /^(?:exp|per|fab|mfg|lot|batch|ppa|prix|liste|list|voie|usage|oral|conserver|laboratoire|laboratoires|labo|produit|marque|enreg|n°|tel|fax|www\.|http|barcode|\d[\d\s\-\/.:]+)$/i;
+
+const GENERIC_OCR_WORDS = new Set([
+    'laboratoire', 'laboratoires', 'labo', 'pharma', 'pharmaceutique', 'pharmaceutiques',
+    'algerie', 'algeria', 'medical', 'medicale', 'institut', 'groupe', 'societe', 'sante',
+    'sarl', 'spa', 'eurl', 'boite', 'etui', 'flacon', 'tube', 'voie', 'orale', 'cutanee',
+    'externe', 'usage', 'pour', 'sans', 'sucre', 'comprime', 'comprimes', 'gelule', 'gelules',
+    'capsule', 'capsules', 'sirop', 'creme', 'pommade', 'solution', 'suspension', 'gouttes',
+    'collyre', 'injectable', 'poudre', 'sachet', 'sachets', 'suppositoire', 'suppositoires',
+    'buvable', 'dermique', 'ophtalmique', 'nasal', 'auriculaire', 'ovule', 'ovules',
+    'mg', 'ml', 'ui', 'iu', 'mcg', 'avec', 'dans', 'par', 'les', 'des', 'une', 'sur',
+    'adulte', 'adultes', 'enfant', 'enfants', 'nourrisson', 'liste', 'ppa', 'lot',
+    'exp', 'fab', 'mfg', 'per', 'enreg', 'medicament', 'generique'
+]);
 
 export function extractNameCandidatesFromText(rawText) {
     const lines = String(rawText || '')
@@ -520,7 +550,7 @@ export function extractNameCandidatesFromText(rawText) {
         if (isLikelyOcrGibberishLine(line)) continue;
         if (/^\d+$/.test(line.replace(/[\s\-\/.]/g, ''))) continue;
         if (OCR_NOISE_LINE_RE.test(line)) continue;
-        if (/^(?:EXP|PER|FAB|MFG|LOT|PPA|LISTE)\b/i.test(line)) continue;
+        if (/^(?:EXP|PER|FAB|MFG|LOT|PPA|LISTE|ENREG)\b/i.test(line)) continue;
         // Skip generic storage/leaflet sentences
         if (/(hors de port[eé]e|ne pas d[eé]passer|keep out of reach|consultez votre|read the leaflet|لا تتجاوز|يحفظ بعيدا)/i.test(line)) continue;
 
@@ -537,11 +567,13 @@ export function extractNameCandidatesFromText(rawText) {
         if (isLikelyOcrGibberishLine(cleanedName)) continue;
         if (/^\d+$/.test(cleanedName)) continue;
 
-        // Require at least 3 letters and at least one >=3-letter word (avoids tiny fragments like "le 45")
+        // Require at least 3 letters, at least one >=3-letter word, and at least one non-generic word
         const alphaCount = (cleanedName.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g) || []).length;
         if (alphaCount < 3) continue;
-        const hasRealWord = cleanedName.split(/\s+/).some((w) => (w.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g) || []).length >= 3);
-        if (!hasRealWord) continue;
+        const words = cleanedName.split(/\s+/).filter((w) => (w.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g) || []).length >= 3);
+        if (!words.length) continue;
+        const hasNonGenericWord = words.some((w) => !GENERIC_OCR_WORDS.has(normalizeText(w).replace(/[^a-z0-9\u0621-\u064A]/g, '')));
+        if (!hasNonGenericWord) continue;
 
         const isAllCapsBrand = /^[A-Z0-9\s\-+]{3,}$/.test(cleanedName) && /[A-Z]{3,}/.test(cleanedName);
         const score = (alphaCount / Math.max(1, cleanedName.length)) * 10 - i * 0.4 + (isAllCapsBrand ? 3 : 0);
@@ -561,17 +593,25 @@ export function extractNameCandidatesFromText(rawText) {
     return unique;
 }
 
-export function extractFromOcrText(rawText) {
+export function extractFromOcrText(rawText, opts = {}) {
     const text = String(rawText || '');
     const norm = normalizeText(text);
     const rawLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const gibberishCount = rawLines.filter((l) => isLikelyOcrGibberishLine(l)).length;
+    const arabicChars = (text.match(/[\u0621-\u064A]/g) || []).length;
+    const latinWords = (text.replace(/[®™©]/g, ' ').match(/[A-Za-zÀ-ÿ]{3,}/g) || []).filter(
+        (w) => !isLikelyOcrGibberishLine(w) && !GENERIC_OCR_WORDS.has(normalizeText(w))
+    );
 
-    const nameCandidates = extractNameCandidatesFromText(text);
-    const expiry = extractExpiryFromText(text);
+    let nameCandidates = extractNameCandidatesFromText(text);
+    const expiry = extractExpiryFromText(text, opts);
     const hasClinicalKeyword = /(comprim|gelule|capsule|tablet|sirop|syrup|buvable|goutte|collyre|drop|creme|cream|pommade|ointment|gel\b|inject|seringue|ampoule|spray|aerosol|inhal|patch|sachet|suppos|\b(?:exp|per|fab|mfg|lot|mg|mcg|ug|ui|iu|ml)\b|%|قرص|أقراص|كبسول|شراب|قطر|كريم|مرهم|حقن|بخاخ|لصق)/i.test(norm);
 
-    const suspectedNonLatin = text.trim().length > 0 && gibberishCount > 0 && nameCandidates.length === 0;
+    const arabicDominantNoLatin = arabicChars >= 6 && latinWords.length === 0;
+    const suspectedNonLatin = text.trim().length > 0 && ((gibberishCount > 0 && nameCandidates.length === 0) || arabicDominantNoLatin);
+    if (suspectedNonLatin) {
+        nameCandidates = [];
+    }
 
     const strength = (suspectedNonLatin && !hasClinicalKeyword)
         ? { value: '', confidence: 'low' }
@@ -626,31 +666,101 @@ function normStrengthCompact(s) {
     return String(s || '').toLowerCase().replace(/,/g, '.').replace(/\s+/g, '');
 }
 
-function findMatchingProductInDrug(drug, ocrData, guide) {
+function tokenizeNormalized(s) {
+    return normalizeText(String(s || '').replace(/[®™©]/g, ' '))
+        .split(/[^a-z0-9\u0621-\u064A]+/)
+        .filter((t) => t.length >= 3 && !/^\d+$/.test(t));
+}
+
+function getDistinctiveBrandTokens(guide, drug, product) {
+    const innTokens = new Set([
+        ...tokenizeNormalized(drug.inn),
+        ...tokenizeNormalized(drug.name?.fr),
+        ...tokenizeNormalized(drug.name?.en),
+        ...tokenizeNormalized(drug.name?.ar)
+    ]);
+    const brandTokens = tokenizeNormalized(product?.[1] || '');
+    const labName = guide?.dictionaries?.refs?.labs?.[product?.[5]] || '';
+    const labTokens = tokenizeNormalized(labName);
+
+    const distinctive = new Set();
+    for (const tok of [...brandTokens, ...labTokens]) {
+        if (innTokens.has(tok) || GENERIC_OCR_WORDS.has(tok)) continue;
+        distinctive.add(tok);
+    }
+    return [...distinctive];
+}
+
+function matchDistinctiveTokens(distinctiveTokens, ocrTokens) {
+    const matched = [];
+    for (const dt of distinctiveTokens) {
+        for (const ot of ocrTokens) {
+            if (diceSimilarity(ot, dt) >= 0.9) {
+                matched.push(dt);
+                break;
+            }
+        }
+    }
+    return matched;
+}
+
+function extractMeaningfulOcrTokens(ocrData) {
+    const sources = [ocrData.rawText || '', ...(ocrData.nameCandidates || [])].join(' ');
+    return [...new Set(tokenizeNormalized(sources).filter((tok) => !GENERIC_OCR_WORDS.has(tok)))];
+}
+
+function buildCandidateBrandsList(guide, drug, strengthCompact = '') {
+    const seen = new Set();
+    const list = [];
+    const products = Array.isArray(drug?.products) ? drug.products : [];
+    for (let idx = 0; idx < products.length; idx++) {
+        const p = products[idx];
+        const dp = describeProduct(guide, p);
+        const key = `${dp.brandName}|${dp.dosage}|${dp.laboratory}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const strengthMatches = Boolean(strengthCompact && normStrengthCompact(dp.dosage) === strengthCompact);
+        list.push({
+            drugId: drug.id,
+            productIndex: idx,
+            brandName: dp.brandName || '',
+            dosage: dp.dosage || '',
+            form: dp.form || '',
+            laboratory: dp.laboratory || '',
+            registrationNumber: dp.registrationNumber || '',
+            strengthMatches
+        });
+    }
+    list.sort((a, b) => Number(b.strengthMatches) - Number(a.strengthMatches));
+    return list.slice(0, 12);
+}
+
+function findMatchingProductInDrug(drug, ocrData, guide, ocrTokens) {
     if (!drug || !Array.isArray(drug.products) || !drug.products.length) return null;
     const normRaw = normalizeText(ocrData.rawText || '');
     const strengthCompact = normStrengthCompact(ocrData.strengthCandidate);
+    const combinedCandidates = (ocrData.nameCandidates || []).join(' ');
     let bestProd = null;
     let bestProdScore = 0;
 
     for (const p of drug.products) {
         const brand = String(p[1] || '').trim();
         if (!brand) continue;
-        const normBrand = normalizeText(brand);
+        const distinctiveTokens = getDistinctiveBrandTokens(guide, drug, p);
+        const matchedDist = matchDistinctiveTokens(distinctiveTokens, ocrTokens);
+        if (!matchedDist.length) continue;
+
         let brandSim = 0;
-        for (const q of ocrData.nameCandidates || []) {
+        for (const q of [...(ocrData.nameCandidates || []), combinedCandidates].filter(Boolean)) {
             brandSim = Math.max(brandSim, diceSimilarity(q, brand));
-            const firstWord = q.split(/\s+/)[0] || '';
-            if (firstWord.length >= 4) {
-                brandSim = Math.max(brandSim, diceSimilarity(firstWord, brand));
-            }
         }
+        const normBrand = normalizeText(brand);
         if (normBrand.length >= 4 && normRaw.includes(normBrand)) {
             brandSim = Math.max(brandSim, 0.96);
         }
-        if (brandSim < 0.72) continue;
+        brandSim = Math.max(brandSim, 0.85);
 
-        let pScore = brandSim;
+        let pScore = brandSim + 0.3;
         const pDesc = describeProduct(guide, p);
         if (strengthCompact && normStrengthCompact(pDesc.dosage) === strengthCompact) {
             pScore += 0.15;
@@ -660,40 +770,94 @@ function findMatchingProductInDrug(drug, ocrData, guide) {
         }
         if (pScore > bestProdScore) {
             bestProdScore = pScore;
-            bestProd = { product: p, productDescription: pDesc };
+            bestProd = { product: p, productDescription: pDesc, matchedTokens: matchedDist };
         }
     }
     return bestProd;
 }
 
-export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, lang = 'ar' } = {}) {
+export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, lang = 'ar', regInput = '' } = {}) {
     if (!guide || !Array.isArray(guide.drugs) || !guide.dictionaries) return null;
 
-    // 1) Try barcode code / national registration number match
+    const ocrData = ocr || { nameCandidates: [], strengthCandidate: '', formCandidate: '', rawText: '' };
+    const strengthCompact = normStrengthCompact(ocrData.strengthCandidate);
+
+    // 1) Registration-number match FIRST (manual input or OCR text)
+    const regQuery = String(regInput || ocrData.rawText || '').trim();
+    const regRes = regQuery ? findByRegistration(guide, regQuery) : { candidates: [], hits: [], notFound: [] };
+    if (regRes.hits.length > 0) {
+        const rankedHits = regRes.hits.map((h) => {
+            const pDesc = describeProduct(guide, h.product);
+            let tie = h.exact ? 10 : 0;
+            if (strengthCompact && normStrengthCompact(pDesc.dosage) === strengthCompact) tie += 4;
+            if (ocrData.formCandidate && guessMedTypeFromText(pDesc.form, '') === ocrData.formCandidate) tie += 2;
+            return { ...h, productDescription: pDesc, description: describeDrug(guide, h.drug, lang), _tie: tie };
+        });
+        rankedHits.sort((a, b) => b._tie - a._tie);
+        const top = rankedHits[0];
+
+        const regChoices = rankedHits.length > 1
+            ? rankedHits.map((h) => ({
+                drugId: h.drug.id,
+                productIndex: (h.drug.products || []).indexOf(h.product),
+                exact: h.exact,
+                key: h.key,
+                drug: h.drug,
+                product: h.product,
+                productDescription: h.productDescription,
+                description: h.description
+            }))
+            : [];
+
+        return {
+            drug: top.drug,
+            matchedProduct: top.product,
+            description: top.description,
+            productDescription: top.productDescription,
+            score: 1,
+            confidence: 'high',
+            method: 'registration',
+            matchReason: top.exact ? 'registration-exact' : 'registration-key',
+            matchedRegNumber: top.product[0],
+            matchedRegKey: top.key,
+            exactReg: top.exact,
+            regChoices,
+            regNotFound: regRes.notFound || [],
+            brandUnspecified: false,
+            candidateBrands: []
+        };
+    }
+
+    // Also allow GS1 NHRN (AI 710-715) if present, but NEVER EAN-13 / GTIN / bc.raw
     for (const bc of barcodes) {
-        const codeQueries = [bc.nhrn, bc.ean13, bc.gtin, bc.raw].filter((x) => x && String(x).trim().length >= 4);
-        for (const cq of codeQueries) {
-            const normCode = String(cq).toLowerCase().replace(/\s+/g, '');
-            const hits = searchProducts(guide, normCode, 10);
-            for (const hit of hits) {
-                const reg = String(hit.product[0] || '').toLowerCase().replace(/\s+/g, '');
-                if (reg && (reg === normCode || normCode.includes(reg) || reg.includes(normCode))) {
-                    return {
-                        drug: hit.drug,
-                        matchedProduct: hit.product,
-                        description: describeDrug(guide, hit.drug, lang),
-                        productDescription: describeProduct(guide, hit.product),
-                        score: 0.98,
-                        confidence: 'high',
-                        method: bc.nhrn ? 'reg' : 'gtin'
-                    };
-                }
+        if (!bc || !bc.nhrn || String(bc.nhrn).trim().length < 4) continue;
+        const normCode = String(bc.nhrn).toLowerCase().replace(/\s+/g, '');
+        const hits = searchProducts(guide, normCode, 10);
+        for (const hit of hits) {
+            const reg = String(hit.product[0] || '').toLowerCase().replace(/\s+/g, '');
+            if (reg && (reg === normCode || normCode.includes(reg) || reg.includes(normCode))) {
+                return {
+                    drug: hit.drug,
+                    matchedProduct: hit.product,
+                    description: describeDrug(guide, hit.drug, lang),
+                    productDescription: describeProduct(guide, hit.product),
+                    score: 0.98,
+                    confidence: 'high',
+                    method: 'registration',
+                    matchReason: 'gs1-nhrn',
+                    matchedRegNumber: hit.product[0],
+                    matchedRegKey: hit.product[0],
+                    exactReg: true,
+                    regChoices: [],
+                    regNotFound: regRes.notFound || [],
+                    brandUnspecified: false,
+                    candidateBrands: []
+                };
             }
         }
     }
 
     // 2) Fuzzy match using clean OCR candidate lines / tokens against products and drugs
-    const ocrData = ocr || { nameCandidates: [], strengthCandidate: '', formCandidate: '' };
     if (ocrData.suspectedNonLatin && (!ocrData.nameCandidates || !ocrData.nameCandidates.length)) {
         return null;
     }
@@ -702,44 +866,77 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
     for (const line of ocrData.nameCandidates || []) {
         if (isLikelyOcrGibberishLine(line)) continue;
         queryPool.push(line);
-        const words = line.split(/\s+/).filter((w) => w.length >= 4 && !isLikelyOcrGibberishLine(w));
-        if (words.length > 1) queryPool.push(words[0]);
+        const words = line.split(/\s+/).filter((w) => w.length >= 4 && !isLikelyOcrGibberishLine(w) && !GENERIC_OCR_WORDS.has(normalizeText(w)));
+        if (words.length > 1) queryPool.push(...words);
     }
     if (!queryPool.length) return null;
 
-    const strengthCompact = normStrengthCompact(ocrData.strengthCandidate);
+    const ocrTokens = extractMeaningfulOcrTokens(ocrData);
+    const combinedNameCandidates = (ocrData.nameCandidates || []).join(' ');
+    const compareStrings = [...(ocrData.nameCandidates || []), ...(combinedNameCandidates ? [combinedNameCandidates] : [])];
     const primaryCandidate = (ocrData.nameCandidates && ocrData.nameCandidates[0]) || '';
     let best = null;
 
     const considerCandidate = (drug, product, label, method) => {
         if (!drug || !label) return;
+
+        if (method === 'brand') {
+            const distinctive = getDistinctiveBrandTokens(guide, drug, product);
+            const matchedTokens = matchDistinctiveTokens(distinctive, ocrTokens);
+            if (!matchedTokens.length) return; // Gate: never pick a brand without a distinctive token in OCR text
+
+            let topSim = 0;
+            for (const q of compareStrings) {
+                topSim = Math.max(topSim, diceSimilarity(q, label));
+            }
+            for (const ot of ocrTokens) {
+                topSim = Math.max(topSim, diceSimilarity(ot, label));
+            }
+            const effectiveSim = Math.min(1, topSim + 0.3);
+            if (effectiveSim < 0.82) return;
+
+            const productDesc = describeProduct(guide, product);
+            let bonus = 0.3;
+            if (primaryCandidate && diceSimilarity(primaryCandidate, label) >= 0.78) bonus += 0.06;
+            if (strengthCompact && normStrengthCompact(productDesc.dosage) === strengthCompact) bonus += 0.14;
+            else if (strengthCompact && normStrengthCompact(productDesc.dosage).includes(strengthCompact)) bonus += 0.08;
+            if (ocrData.formCandidate && guessMedTypeFromText(productDesc.form, '') === ocrData.formCandidate) bonus += 0.06;
+
+            const rankScore = topSim + bonus;
+            const clampedScore = Math.min(1, rankScore);
+            if (!best || rankScore > best._rankScore) {
+                best = {
+                    drug,
+                    matchedProduct: product,
+                    description: describeDrug(guide, drug, lang),
+                    productDescription: productDesc,
+                    score: clampedScore,
+                    _rankScore: rankScore,
+                    confidence: clampedScore >= 0.82 ? 'high' : 'medium',
+                    method: 'brand',
+                    matchReason: `distinctive-brand:${matchedTokens.join(',')}`,
+                    brandUnspecified: false,
+                    candidateBrands: [],
+                    regChoices: [],
+                    regNotFound: regRes.notFound || []
+                };
+            }
+            return;
+        }
+
+        // Substance (INN) match
         let topSim = 0;
         for (const q of ocrData.nameCandidates || []) {
             topSim = Math.max(topSim, diceSimilarity(q, label));
             const firstWord = q.split(/\s+/)[0] || '';
-            if (firstWord.length >= 4) {
+            if (firstWord.length >= 4 && !GENERIC_OCR_WORDS.has(normalizeText(firstWord))) {
                 topSim = Math.max(topSim, diceSimilarity(firstWord, label));
             }
         }
-        if (topSim < 0.58) return;
+        if (topSim < 0.75) return;
 
         let bonus = 0;
-        let productDesc = null;
-        if (primaryCandidate && diceSimilarity(primaryCandidate, label) >= 0.78) {
-            bonus += 0.06;
-        }
-        if (product) {
-            productDesc = describeProduct(guide, product);
-            if (topSim >= 0.72) bonus += 0.18;
-            if (strengthCompact && normStrengthCompact(productDesc.dosage) === strengthCompact) {
-                bonus += 0.14;
-            } else if (strengthCompact && normStrengthCompact(productDesc.dosage).includes(strengthCompact)) {
-                bonus += 0.08;
-            }
-            if (ocrData.formCandidate && guessMedTypeFromText(productDesc.form, '') === ocrData.formCandidate) {
-                bonus += 0.06;
-            }
-        } else if (strengthCompact && Array.isArray(drug.forms)) {
+        if (strengthCompact && Array.isArray(drug.forms)) {
             const hasStrength = drug.forms.some((f) => Array.isArray(f.strengths) && f.strengths.some((st) => normStrengthCompact(st) === strengthCompact));
             if (hasStrength) bonus += 0.08;
         }
@@ -749,45 +946,62 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
         if (!best || rankScore > best._rankScore) {
             best = {
                 drug,
-                matchedProduct: product || null,
+                matchedProduct: null,
                 description: describeDrug(guide, drug, lang),
-                productDescription: productDesc,
+                productDescription: null,
                 score: clampedScore,
                 _rankScore: rankScore,
-                confidence: clampedScore >= 0.82 ? 'high' : (clampedScore >= 0.65 ? 'medium' : 'low'),
-                method
+                confidence: 'medium',
+                method: 'substance',
+                matchReason: 'inn-only',
+                brandUnspecified: true,
+                candidateBrands: [],
+                regChoices: [],
+                regNotFound: regRes.notFound || []
             };
         }
     };
 
     const testedQueries = new Set();
+    const seenDrugIds = new Set();
     for (const rawQ of queryPool) {
         const q = normalizeText(rawQ);
         if (q.length < 3 || testedQueries.has(q)) continue;
         testedQueries.add(q);
 
-        for (const hit of searchProducts(guide, rawQ, 15)) {
+        for (const hit of searchProducts(guide, rawQ, 20)) {
             considerCandidate(hit.drug, hit.product, hit.product[1] || hit.drug.inn, 'brand');
         }
-        for (const drug of searchDrugs(guide, rawQ, 10)) {
-            const labels = [drug.inn, drug.name?.fr, drug.name?.en, drug.name?.ar, ...(drug.brands || [])].filter(Boolean);
+        for (const drug of searchDrugs(guide, rawQ, 12)) {
+            if (!seenDrugIds.has(drug.id)) {
+                seenDrugIds.add(drug.id);
+                // Also evaluate ALL products of the matched substance so >15 presentations don't hide e.g. SULPIRIDE MERINAL
+                for (const p of drug.products || []) {
+                    considerCandidate(drug, p, p[1] || drug.inn, 'brand');
+                }
+            }
+            const labels = [drug.inn, drug.name?.fr, drug.name?.en, drug.name?.ar].filter(Boolean);
             for (const lbl of labels) {
                 considerCandidate(drug, null, lbl, 'substance');
             }
         }
     }
 
-    if (!best || best.score < 0.60) return null;
-    if (best.method === 'substance' && best.score < 0.68) return null;
+    if (!best) return null;
 
-    // Post-match Brand Promotion: if a drug matched (even via INN), check if one of its commercial brand products is printed on the box
-    if (!best.matchedProduct && best.drug) {
-        const promoted = findMatchingProductInDrug(best.drug, ocrData, guide);
+    if (best.method === 'substance') {
+        const promoted = findMatchingProductInDrug(best.drug, ocrData, guide, ocrTokens);
         if (promoted) {
             best.matchedProduct = promoted.product;
             best.productDescription = promoted.productDescription;
             best.method = 'brand';
-            best.confidence = best.score >= 0.75 ? 'high' : best.confidence;
+            best.brandUnspecified = false;
+            best.matchReason = `distinctive-brand:${promoted.matchedTokens.join(',')}`;
+            best.confidence = 'high';
+        } else {
+            best.brandUnspecified = true;
+            best.confidence = 'medium';
+            best.candidateBrands = buildCandidateBrandsList(guide, best.drug, strengthCompact);
         }
     }
 
@@ -795,25 +1009,37 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
     return best;
 }
 
-export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null, lang = 'ar', refYear = new Date().getFullYear() } = {}) {
+export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null, lang = 'ar', refYear = new Date().getFullYear(), today = undefined, captureDate = undefined, regInput = '' } = {}) {
     const parsedBarcodes = (Array.isArray(barcodes) ? barcodes : []).map((b) =>
         (b && typeof b === 'object' && 'isGS1' in b ? b : parseGS1Barcode(b, refYear))
     ).filter((b) => b.raw);
 
-    const ocr = extractFromOcrText(ocrText);
-    const guideMatch = matchScanWithGuide({ barcodes: parsedBarcodes, ocr, guide, lang });
+    const ocr = extractFromOcrText(ocrText, { today, captureDate });
+    const guideMatch = matchScanWithGuide({ barcodes: parsedBarcodes, ocr, guide, lang, regInput });
     const gs1 = parsedBarcodes.find((b) => b.isGS1) || parsedBarcodes[0] || null;
 
-    // Name field (prefer matched commercial brand, or OCR candidate if non-gibberish)
+    const regLookup = guide && (regInput || ocrText)
+        ? findByRegistration(guide, regInput || ocrText)
+        : { candidates: [], hits: [], notFound: [] };
+    const regNotFound = guideMatch?.regNotFound?.length ? guideMatch.regNotFound : regLookup.notFound;
+
+    // Name field (brand if distinctively matched or registered; French INN with medium confidence if brand unspecified; OCR candidate if non-gibberish)
     let nameField = { value: '', source: 'manual', confidence: 'low' };
     if (guideMatch) {
-        const matchedName = guideMatch.productDescription?.brandName || guideMatch.description?.title || guideMatch.drug.inn;
+        let matchedName = '';
+        let conf = guideMatch.confidence;
+        if (guideMatch.brandUnspecified) {
+            matchedName = guideMatch.drug.name?.fr || guideMatch.drug.inn || guideMatch.description?.title;
+            conf = 'medium';
+        } else {
+            matchedName = guideMatch.productDescription?.brandName || guideMatch.description?.title || guideMatch.drug.inn;
+        }
         nameField = {
             value: String(matchedName || ''),
-            source: 'guide',
-            confidence: guideMatch.confidence
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            confidence: conf
         };
-    } else if (ocr.nameCandidate) {
+    } else if (ocr.nameCandidate && !ocr.suspectedNonLatin) {
         nameField = {
             value: ocr.nameCandidate,
             source: 'ocr',
@@ -830,7 +1056,7 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
     if (guideDosage && (guideDosageHasUnit || !ocrStrengthHasUnit)) {
         strengthField = {
             value: guideDosage,
-            source: 'guide',
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
             confidence: guideDosageHasUnit ? guideMatch.confidence : 'low'
         };
     } else if (ocr.strengthCandidate) {
@@ -853,7 +1079,7 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
     if (guideMatch?.productDescription?.form) {
         typeField = {
             value: guessMedTypeFromText(guideMatch.productDescription.form, guideMatch.drug.forms?.[0]?.type || 'pill'),
-            source: 'guide',
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
             confidence: guideMatch.confidence
         };
     } else if (ocr.formCandidate) {
@@ -870,8 +1096,9 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
         };
     }
 
-    // Expiry Date field (GS1 AI 17 > OCR)
+    // Expiry Date field (GS1 AI 17 > OCR with medium/high confidence; NEVER auto-fill low-confidence guesses)
     let expiryField = { value: '', source: 'manual', confidence: 'low' };
+    let expiryRawMatch = null;
     const gs1WithExp = parsedBarcodes.find((b) => b.expiryDate);
     if (gs1WithExp) {
         expiryField = {
@@ -879,12 +1106,14 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
             source: 'gs1',
             confidence: 'high'
         };
-    } else if (ocr.expiryCandidate?.value) {
+        expiryRawMatch = `GS1 (17) ${gs1WithExp.expiryRaw || gs1WithExp.expiryDate}`;
+    } else if (ocr.expiryCandidate?.value && ocr.expiryCandidate.confidence !== 'low') {
         expiryField = {
             value: ocr.expiryCandidate.value,
             source: 'ocr',
             confidence: ocr.expiryCandidate.confidence
         };
+        expiryRawMatch = ocr.expiryCandidate.rawLine || ocr.expiryCandidate.rawMatch || ocr.expiryCandidate.value;
     }
 
     // Optional pack quantity (stock)
@@ -922,9 +1151,21 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
         meta: {
             lot: gs1WithLot ? { value: gs1WithLot.lot, source: 'gs1', confidence: 'high' } : null,
             gtin: gs1WithGtin ? { value: gs1WithGtin.gtin || gs1WithGtin.ean13, source: 'gs1', confidence: 'high' } : null,
-            barcodeFormat: gs1 ? gs1.format : null
+            barcodeFormat: gs1 ? gs1.format : null,
+            expiryRawMatch,
+            regInput: regInput ? String(regInput).trim() : null
         },
         ocrWarning: ocr.suspectedNonLatin ? 'non-latin' : null,
+        regNotFound,
+        regChoices: guideMatch?.regChoices || [],
+        brandUnspecified: Boolean(guideMatch?.brandUnspecified),
+        candidateBrands: guideMatch?.candidateBrands || [],
+        diag: {
+            method: guideMatch?.method || 'none',
+            score: guideMatch?.score ?? 0,
+            reason: guideMatch?.matchReason || (ocr.suspectedNonLatin ? 'non-latin-rejected' : 'no-match'),
+            matchedRegNumber: guideMatch?.matchedRegNumber || null
+        },
         guideMatch,
         parsedBarcodes,
         rawText: String(ocrText || '')
