@@ -28,26 +28,31 @@
     </div>
 </div>
 
-<!-- Header Section -->
-<header class="sticky top-0 z-40 px-3 pb-1 header-backdrop">
-    <div class="relative max-w-md mx-auto rounded-full bg-white/95 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200 dark:border-slate-800 shadow-md px-3.5 py-2 flex items-center justify-between gap-2">
-        <div class="w-12 h-12 shrink-0" aria-hidden="true"></div>
-        <div class="flex items-center justify-center gap-3 min-w-0">
-            <div class="logo-pulse w-10 h-10 shrink-0 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
-            <div class="text-center min-w-0">
-                <h1 class="brand-title text-base font-black leading-none">WELLNESS</h1>
-                <p id="header-sub" class="fade-swap text-xs text-slate-500 dark:text-slate-300 font-medium mt-0.5 leading-tight" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
-            </div>
+<!-- Header Section (compact <= 56px) -->
+<header class="sticky top-0 z-40 px-3 pb-1 header-backdrop border-b border-slate-200/70 dark:border-slate-800/70">
+    <div class="max-w-md mx-auto min-h-[48px] flex items-center justify-between gap-2.5">
+        <div class="w-9 h-9 shrink-0 rounded-xl bg-[var(--color-primary)] text-white flex items-center justify-center shadow-sm" id="header-logo-icon" aria-hidden="true"></div>
+        <div class="min-w-0 flex-1">
+            <h1 class="sr-only">WELLNESS</h1>
+            <p id="greeting-text" class="t-body font-extrabold text-slate-900 dark:text-slate-100 truncate leading-tight">WELLNESS</p>
+            <p id="header-sub" class="sr-only fade-swap" data-i18n="appSubtitle">رفيق العناية بالأدوية</p>
+            <p class="t-caption text-slate-500 dark:text-slate-300 leading-tight truncate flex items-center gap-1">
+                <span id="current-day-name" class="font-bold text-slate-700 dark:text-slate-200">السبت</span>
+                <span aria-hidden="true">·</span>
+                <span id="current-date-string" class="tabular-nums"></span>
+                <span aria-hidden="true">·</span>
+                <span id="hijri-date" class="truncate"></span>
+            </p>
         </div>
-        <button id="inbox-btn" type="button" data-action="open-inbox" aria-label="فتح صندوق الإشعارات" data-i18n-aria="inboxBtnLabel" class="relative shrink-0 touch-target w-12 h-12 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        <button id="inbox-btn" type="button" data-action="open-inbox" aria-label="فتح صندوق الإشعارات" data-i18n-aria="inboxBtnLabel" class="icon-btn relative shrink-0 touch-target">
             <span id="inbox-btn-icon" aria-hidden="true"></span>
-            <span id="inbox-badge" class="hidden absolute top-1 end-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[11px] font-black flex items-center justify-center leading-none shadow-sm">0</span>
+            <span id="inbox-badge" class="hidden absolute top-1 end-1 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-xs font-black flex items-center justify-center leading-none shadow-sm">0</span>
         </button>
     </div>
 </header>
 
 <!-- Main Container -->
-<main class="flex-1 max-w-md w-full mx-auto p-4 pb-40 space-y-4">
+<main class="flex-1 max-w-md w-full mx-auto p-4 main-safe-bottom space-y-4">
 
     <!-- Banners (visible in all views) -->
     <div id="appt-alert" class="hidden space-y-2" aria-live="polite"></div>
@@ -59,57 +64,83 @@
     <section id="view-daily" class="space-y-4" aria-label="الجدول اليومي" data-i18n-aria="ariaDailyView">
 
         <!-- Missed dose badge -->
-        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-3xl p-4 space-y-1 touch-target">
-            <div class="flex items-center gap-2 text-xs font-black text-rose-700 dark:text-rose-300"><span aria-hidden="true">⚠️</span><span data-i18n="missedDoseTitle">فاتتك جرعة</span></div>
-            <div id="missed-badge-text" class="text-xs text-rose-800 dark:text-rose-200 leading-relaxed whitespace-pre-line"></div>
-            <div class="text-xs font-semibold text-rose-600 dark:text-rose-400" data-i18n="missedDoseHint">انقر للانتقال إلى ذلك اليوم</div>
+        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-2xl p-3.5 space-y-1 touch-target">
+            <div class="flex items-center gap-2 t-caption font-black text-rose-700 dark:text-rose-300"><span aria-hidden="true">⚠️</span><span data-i18n="missedDoseTitle">فاتتك جرعة</span></div>
+            <div id="missed-badge-text" class="t-caption text-rose-800 dark:text-rose-200 leading-relaxed whitespace-pre-line"></div>
+            <div class="t-caption font-semibold text-rose-600 dark:text-rose-400" data-i18n="missedDoseHint">انقر للانتقال إلى ذلك اليوم</div>
         </button>
 
-        <div class="bg-[var(--color-primary)] rounded-3xl p-4 text-white shadow-md space-y-1.5 relative overflow-hidden">
-            <div class="flex justify-between items-center">
-                <span class="text-xs font-bold bg-white/20 px-3 py-1 rounded-full" data-i18n="medicalTipBadge">نصيحة طبية</span>
-                <span class="text-xs font-bold opacity-95" id="header-day-tag">السبت</span>
-            </div>
-            <p id="greeting-text" class="hidden calli text-2xl pt-1"></p>
-            <h2 class="font-bold text-sm pt-1" id="insight-title">تذكير الوصفة الطبية</h2>
-            <p class="text-xs opacity-95 leading-relaxed" id="insight-text">احرص على أخذ الجرعات في مواعيدها لضمان الفاعلية التامة.</p>
-        </div>
+        <!-- Next Dose Card -->
+        <div id="next-dose-card" class="hidden"></div>
 
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="flex items-center justify-between gap-2">
-                <button type="button" data-action="change-day" data-delta="-1" class="btn-secondary min-w-[88px]" data-i18n="prevDay">❮ الأمس</button>
-                <div class="text-center flex-1 min-w-0">
-                    <h2 id="current-day-name" class="calli text-3xl leading-snug text-[var(--color-primary)] dark:text-indigo-300">السبت</h2>
-                    <p id="current-date-string" class="text-xs text-slate-600 dark:text-slate-300 font-bold"></p>
-                    <p id="hijri-date" class="calli text-sm text-[var(--color-primary)] dark:text-indigo-300"></p>
-                    <div id="today-indicator" class="mt-2 flex justify-center"></div>
-                </div>
-                <button type="button" data-action="change-day" data-delta="1" class="btn-secondary min-w-[88px]" data-i18n="nextDay">الغد ❯</button>
+        <!-- 7-Day Strip + Single Slim Progress Line -->
+        <div class="card p-3 space-y-2.5">
+            <div class="flex items-center gap-1">
+                <button type="button" data-action="change-day" data-delta="-1" aria-label="الأمس" data-i18n-aria="prevDay" class="icon-btn shrink-0">
+                    <span id="day-strip-prev-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
+                </button>
+                <div id="day-strip-days" role="group" aria-label="أيام الأسبوع" data-i18n-aria="ariaDayStrip" class="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
+                <button type="button" data-action="change-day" data-delta="1" aria-label="الغد" data-i18n-aria="nextDay" class="icon-btn shrink-0">
+                    <span id="day-strip-next-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
+                </button>
             </div>
+            <div id="today-indicator" class="hidden flex justify-center"></div>
 
-            <div class="space-y-2">
-                <div class="flex justify-between items-center text-xs font-bold">
-                    <span id="progress-text-label" class="text-[var(--color-primary)] dark:text-indigo-300">(0/0) 0%</span>
-                    <span class="text-slate-600 dark:text-slate-300" data-i18n="completionRate">نسبة الإنجاز</span>
+            <div class="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span class="t-caption font-bold text-slate-600 dark:text-slate-300" data-i18n="completionRate">نسبة الإنجاز</span>
+                        <span id="streak-chip" class="hidden t-caption font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700/60 px-2.5 py-0.5 rounded-full"></span>
+                    </div>
+                    <span id="progress-text-label" class="t-body font-extrabold text-[var(--color-primary)] dark:text-indigo-300 tabular-nums shrink-0">0</span>
                 </div>
-                <div class="w-full bg-slate-200 dark:bg-white/10 h-3 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
-                    <div id="progress-bar" class="bg-[var(--color-primary)] h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+                <div class="w-full bg-slate-200 dark:bg-white/10 h-2 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
+                    <div id="progress-bar" class="bg-[var(--color-primary)] h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
                 </div>
-                <div id="streak-chip" class="hidden text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700/60 px-3 py-1 rounded-full"></div>
             </div>
         </div>
 
         <div id="celebration-card"></div>
 
-        <div id="medications-container" class="space-y-3"></div>
+        <div id="medications-container" class="space-y-2.5"></div>
 
-        <!-- Optional Phase 3 Modules (rendered only when enabled) -->
-        <div id="water-card" class="hidden"></div>
-        <div id="metrics-card" class="hidden"></div>
+        <!-- Dismissible Medical Tip Bar (below doses) -->
+        <div id="insight-banner" class="card px-3.5 py-2.5 flex items-start justify-between gap-2">
+            <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <span class="w-8 h-8 rounded-xl bg-[var(--color-info-bg)] text-[var(--color-info)] flex items-center justify-center shrink-0 mt-0.5" id="insight-icon" aria-hidden="true"></span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="t-caption font-extrabold text-[var(--color-info)]" data-i18n="medicalTipBadge">نصيحة طبية</span>
+                        <span aria-hidden="true" class="text-slate-400">·</span>
+                        <h2 class="t-body font-bold text-slate-800 dark:text-slate-100" id="insight-title">تذكير الوصفة الطبية</h2>
+                    </div>
+                    <p class="t-caption text-slate-600 dark:text-slate-300 leading-relaxed" id="insight-text">احرص على أخذ الجرعات في مواعيدها لضمان الفاعلية التامة.</p>
+                </div>
+            </div>
+            <button type="button" data-action="dismiss-tip" aria-label="إخفاء النصيحة" data-i18n-aria="ariaDismissTip" class="icon-btn shrink-0 -me-1.5 -mt-1">
+                <span id="insight-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
 
-        <!-- Upcoming & summary cards -->
-        <div id="upcoming-card"></div>
-        <div id="weekly-summary"></div>
+        <!-- Collapsible More Section (Upcoming, Weekly, Water, Metrics) -->
+        <details id="daily-more-section" class="card overflow-hidden">
+            <summary class="list-row justify-between select-none">
+                <span class="flex items-center gap-2.5 min-w-0">
+                    <span id="daily-more-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
+                    <span class="min-w-0">
+                        <span class="t-title block text-slate-900 dark:text-slate-100" data-i18n="dailyMoreTitle">المزيد</span>
+                        <span class="t-caption block text-slate-500 dark:text-slate-300" data-i18n="dailyMoreSub">القادم، ملخص الأسبوع، الماء والقياسات</span>
+                    </span>
+                </span>
+                <span id="daily-more-chev" class="text-slate-500 dark:text-slate-300 transition-transform duration-200 shrink-0" aria-hidden="true"></span>
+            </summary>
+            <div class="p-3 pt-2 space-y-3 border-t border-slate-200/70 dark:border-slate-800/70">
+                <div id="upcoming-card"></div>
+                <div id="weekly-summary"></div>
+                <div id="water-card" class="hidden"></div>
+                <div id="metrics-card" class="hidden"></div>
+            </div>
+        </details>
     </section>
 
     <!-- VIEW 2: MEDS LIST -->
@@ -653,7 +684,7 @@
                     </div>
 
                     <div class="space-y-1.5">
-                        <label for="custom-expiry" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="expiryLabel">تاريخ الانتهاء (اختياري):</label>
+                        <label for="custom-expiry" class="text-xs font-bold text-slate-600 dark:text-slate-300 block" data-i18n="expiryLabel">تاريخ نهاية الصلاحية (إختياري):</label>
                         <div id="custom-expiry-wrap" class="date-field-wrap" data-empty="true">
                             <input type="date" id="custom-expiry" class="date-time-field">
                             <span class="date-empty-placeholder" data-i18n="pickDatePlaceholder">اختر تاريخاً</span>

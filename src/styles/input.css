@@ -40,6 +40,22 @@
     --border-subtle: #cbd5e1;
     --text-main: #0f172a;
     --text-muted: #475569;
+
+    /* ألوان ناعمة لأيقونة نوع الدواء فقط */
+    --med-pill-bg: #eef2ff;
+    --med-pill-fg: #3730a3;
+    --med-syrup-bg: #e0f2fe;
+    --med-syrup-fg: #0369a1;
+    --med-injection-bg: #ffe4e6;
+    --med-injection-fg: #be123c;
+    --med-drops-bg: #ccfbf1;
+    --med-drops-fg: #0f766e;
+    --med-ointment-bg: #fef3c7;
+    --med-ointment-fg: #b45309;
+    --med-spray-bg: #f3e8ff;
+    --med-spray-fg: #6d28d9;
+    --med-other-bg: #eef2f7;
+    --med-other-fg: #475569;
 }
 
 html.dark {
@@ -72,6 +88,21 @@ html.dark {
     --border-subtle: rgba(148, 163, 184, 0.26);
     --text-main: #f8fafc;
     --text-muted: #cbd5e1;
+
+    --med-pill-bg: rgba(99, 102, 241, 0.22);
+    --med-pill-fg: #c7d2fe;
+    --med-syrup-bg: rgba(56, 189, 248, 0.2);
+    --med-syrup-fg: #7dd3fc;
+    --med-injection-bg: rgba(251, 113, 133, 0.2);
+    --med-injection-fg: #fda4af;
+    --med-drops-bg: rgba(45, 212, 191, 0.2);
+    --med-drops-fg: #5eead4;
+    --med-ointment-bg: rgba(251, 191, 36, 0.2);
+    --med-ointment-fg: #fcd34d;
+    --med-spray-bg: rgba(167, 139, 250, 0.22);
+    --med-spray-fg: #ddd6fe;
+    --med-other-bg: #1b2247;
+    --med-other-fg: #cbd5e1;
 }
 
 /* وضع التباين العالي */
@@ -86,6 +117,21 @@ html.high-contrast {
     --border-subtle: #0f172a;
     --text-main: #000000;
     --text-muted: #1e293b;
+
+    --med-pill-bg: #dbeafe;
+    --med-pill-fg: #1e3a8a;
+    --med-syrup-bg: #e0f2fe;
+    --med-syrup-fg: #0c4a6e;
+    --med-injection-bg: #ffe4e6;
+    --med-injection-fg: #881337;
+    --med-drops-bg: #ccfbf1;
+    --med-drops-fg: #134e4a;
+    --med-ointment-bg: #fef3c7;
+    --med-ointment-fg: #78350f;
+    --med-spray-bg: #ede9fe;
+    --med-spray-fg: #4c1d95;
+    --med-other-bg: #f1f5f9;
+    --med-other-fg: #000000;
 }
 
 html.dark.high-contrast {
@@ -99,6 +145,21 @@ html.dark.high-contrast {
     --border-subtle: #f8fafc;
     --text-main: #ffffff;
     --text-muted: #e2e8f0;
+
+    --med-pill-bg: #1e1b4b;
+    --med-pill-fg: #e0e7ff;
+    --med-syrup-bg: #082f49;
+    --med-syrup-fg: #e0f2fe;
+    --med-injection-bg: #4c0519;
+    --med-injection-fg: #ffe4e6;
+    --med-drops-bg: #042f2e;
+    --med-drops-fg: #ccfbf1;
+    --med-ointment-bg: #451a03;
+    --med-ointment-fg: #fef3c7;
+    --med-spray-bg: #2e1065;
+    --med-spray-fg: #f3e8ff;
+    --med-other-bg: #111827;
+    --med-other-fg: #ffffff;
 }
 
 /* دعم حجم خط النظام + مقياس التطبيق مع حد أدنى 12px */
@@ -179,6 +240,278 @@ html.high-contrast .brand-title {
 }
 
 @layer components {
+    /* ================= سلّم الخطوط الموحّد ================= */
+    .t-caption {
+        font-size: 0.75rem;
+        line-height: 1.45;
+    }
+    .t-body {
+        font-size: 0.875rem;
+        line-height: 1.55;
+    }
+    .t-title {
+        font-size: 1rem;
+        line-height: 1.45;
+        font-weight: 700;
+    }
+    .t-heading {
+        font-size: 1.25rem;
+        line-height: 1.35;
+        font-weight: 800;
+        text-wrap: balance;
+    }
+    .t-display {
+        font-family: 'Aref Ruqaa', 'Tajawal', serif;
+        font-size: 1.75rem;
+        line-height: 1.3;
+        font-weight: 700;
+        text-wrap: balance;
+    }
+
+    /* ================= البطاقات والصفوف والمكوّنات ================= */
+    .card {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 1rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    html.dark .card {
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+        box-shadow: none;
+    }
+    html.high-contrast .card,
+    html.high-contrast .card-flat,
+    html.high-contrast .segmented,
+    html.high-contrast .sheet {
+        border-width: 1.5px;
+    }
+
+    .card-flat {
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 1rem;
+        overflow: hidden;
+    }
+    .card-flat > * + * {
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    .section-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        font-size: 1rem;
+        line-height: 1.45;
+        font-weight: 800;
+        color: var(--text-main);
+    }
+
+    .chip {
+        min-height: 48px;
+        padding: 0.5rem 1rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        color: var(--text-muted);
+        font-size: 0.875rem;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        cursor: pointer;
+    }
+    .chip.is-active,
+    .chip[aria-pressed="true"] {
+        background-color: var(--color-primary);
+        color: var(--color-on-primary);
+        border-color: transparent;
+    }
+
+    .list-row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+        min-height: 48px;
+        padding: 0.75rem 1rem;
+        text-align: start;
+        transition: background-color 0.15s ease;
+        cursor: pointer;
+    }
+    .list-row:hover {
+        background-color: var(--bg-subtle);
+    }
+
+    .segmented {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.25rem;
+        border-radius: 1rem;
+        background-color: var(--bg-subtle);
+        border: 1px solid var(--border-subtle);
+    }
+    .segmented-btn {
+        flex: 1 1 0%;
+        min-height: 48px;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.75rem;
+        font-size: 0.875rem;
+        font-weight: 700;
+        white-space: nowrap;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+        cursor: pointer;
+    }
+    .segmented-btn.is-active,
+    .segmented-btn[aria-selected="true"],
+    .segmented-btn[aria-pressed="true"] {
+        background-color: var(--bg-surface);
+        color: var(--color-primary-text);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    html.dark .segmented-btn.is-active,
+    html.dark .segmented-btn[aria-selected="true"],
+    html.dark .segmented-btn[aria-pressed="true"] {
+        color: var(--text-main);
+    }
+    html.high-contrast .segmented-btn.is-active,
+    html.high-contrast .segmented-btn[aria-selected="true"],
+    html.high-contrast .segmented-btn[aria-pressed="true"] {
+        background-color: var(--color-primary);
+        color: var(--color-on-primary);
+    }
+
+    .sheet {
+        width: 100%;
+        max-width: 28rem;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 1.5rem 1.5rem 0 0;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+    }
+    @media (min-width: 640px) {
+        .sheet {
+            border-radius: 1.5rem;
+        }
+    }
+    .sheet-handle {
+        width: 2.5rem;
+        height: 0.375rem;
+        border-radius: 9999px;
+        background-color: var(--border-subtle);
+        margin: 0.625rem auto 0.25rem;
+        flex-shrink: 0;
+    }
+    .sheet-header {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 1.25rem;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+    .sheet-body {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        padding: 1rem 1.25rem;
+    }
+    .sheet-footer {
+        flex-shrink: 0;
+        padding: 0.75rem 1.25rem;
+        border-top: 1px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+    }
+
+    .field {
+        width: 100%;
+        min-height: 48px;
+        padding: 0.75rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 1rem;
+        font-size: 0.875rem;
+        line-height: 1.35;
+        background-color: var(--bg-subtle);
+        color: var(--text-main);
+        text-align: start;
+    }
+    html[dir="rtl"] .field {
+        text-align: right;
+    }
+    input[type="date"].field,
+    input[type="time"].field {
+        display: flex;
+        align-items: center;
+    }
+    .field::-webkit-calendar-picker-indicator {
+        opacity: 0.85;
+        cursor: pointer;
+    }
+    html.dark .field::-webkit-calendar-picker-indicator {
+        filter: invert(1);
+    }
+
+    .icon-btn {
+        min-height: 48px;
+        min-width: 48px;
+        border-radius: 1rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        cursor: pointer;
+    }
+    .icon-btn:hover {
+        background-color: var(--bg-subtle);
+        color: var(--text-main);
+    }
+    .icon-btn:active {
+        transform: scale(0.96);
+    }
+
+    /* شارة أيقونة نوع الدواء بألوان ناعمة ذات معنى */
+    .med-icon-badge {
+        width: 44px;
+        height: 44px;
+        border-radius: 0.875rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 1.25rem;
+        background-color: var(--med-other-bg);
+        color: var(--med-other-fg);
+    }
+    .med-type-pill { background-color: var(--med-pill-bg); color: var(--med-pill-fg); }
+    .med-type-syrup { background-color: var(--med-syrup-bg); color: var(--med-syrup-fg); }
+    .med-type-injection { background-color: var(--med-injection-bg); color: var(--med-injection-fg); }
+    .med-type-drops { background-color: var(--med-drops-bg); color: var(--med-drops-fg); }
+    .med-type-ointment { background-color: var(--med-ointment-bg); color: var(--med-ointment-fg); }
+    .med-type-spray,
+    .med-type-patch { background-color: var(--med-spray-bg); color: var(--med-spray-fg); }
+    .med-type-other { background-color: var(--med-other-bg); color: var(--med-other-fg); }
+    html.high-contrast .med-icon-badge {
+        border: 1.5px solid var(--border-subtle);
+    }
+
     /* ================= الأزرار الموحدة (48dp حد أدنى) ================= */
     .btn-primary,
     .btn-secondary,
@@ -186,7 +519,7 @@ html.high-contrast .brand-title {
         min-height: 48px;
         padding: 0.65rem 1rem;
         border-radius: 1rem;
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
         font-weight: 700;
         display: inline-flex;
         align-items: center;
@@ -249,10 +582,69 @@ html.high-contrast .brand-title {
     .fab-btn:hover { background-color: var(--color-primary-hover); }
     .fab-btn:active { transform: scale(0.93); }
 
-    /* خلفية شريط الحالة والرأس العائم */
+    /* خلفية شريط الحالة والرأس المدمج */
     .header-backdrop {
         background-color: var(--bg-app);
-        padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+        padding-top: calc(0.25rem + env(safe-area-inset-top, 0px));
+    }
+
+    /* مسافة سفلية كافية فوق شريط التنقل والزر العائم */
+    .main-safe-bottom {
+        padding-bottom: calc(10.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* إخفاء شريط التمرير مع بقاء التمرير الجانبي */
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* دائرة تأشير الجرعة اليومية */
+    .dose-circle-check {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 9999px;
+        border: 2px solid var(--border-subtle);
+        background-color: var(--bg-surface);
+        display: inline-grid;
+        place-content: center;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+        flex-shrink: 0;
+    }
+    .dose-circle-check::before {
+        content: "";
+        width: 12px;
+        height: 12px;
+        background-color: var(--color-on-primary);
+        clip-path: polygon(14% 48%, 0 62%, 41% 100%, 100% 24%, 85% 11%, 39% 73%);
+        transform: scale(0);
+        transition: transform 0.12s ease-in-out;
+    }
+    .dose-circle-check:checked {
+        background-color: var(--color-success);
+        border-color: var(--color-success);
+    }
+    .dose-circle-check:checked::before {
+        transform: scale(1);
+    }
+    .dose-circle-check:active:not(:disabled) {
+        transform: scale(0.92);
+    }
+
+    /* قسم المزيد القابل للطي */
+    #daily-more-section > summary {
+        list-style: none;
+    }
+    #daily-more-section > summary::-webkit-details-marker {
+        display: none;
+    }
+    #daily-more-section[open] #daily-more-chev {
+        transform: rotate(180deg);
     }
 
     /* التمرير داخل النوافذ وحساب ارتفاع الرأس المثبّت */
@@ -263,7 +655,7 @@ html.high-contrast .brand-title {
 
     .settings-accordion-card,
     [data-action="toggle-section"] {
-        scroll-margin-top: calc(5.5rem + env(safe-area-inset-top, 0px));
+        scroll-margin-top: calc(4.25rem + env(safe-area-inset-top, 0px));
     }
 
     /* توحيد حقول التاريخ والوقت مع دعم RTL */
@@ -273,8 +665,8 @@ html.high-contrast .brand-title {
         padding: 0.75rem;
         border: 1px solid var(--border-subtle);
         border-radius: 1rem;
-        font-size: 0.75rem;
-        line-height: 1.25;
+        font-size: 0.875rem;
+        line-height: 1.35;
         background-color: var(--bg-subtle);
         color: var(--text-main);
         text-align: start;
@@ -308,7 +700,7 @@ html.high-contrast .brand-title {
         inset-block: 0;
         inset-inline-start: 0.85rem;
         align-items: center;
-        font-size: 0.75rem;
+        font-size: 0.875rem;
         color: var(--text-muted);
         pointer-events: none;
     }

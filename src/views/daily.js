@@ -1,4 +1,4 @@
-import { CELEBRATION_MSGS } from '../lib/constants.js';
+import { CELEBRATION_MSGS, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
 import { applyDoseTaken, getDoseMeta, getInventoryStatus } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
@@ -57,7 +57,15 @@ export function changeDay(amount) {
 export function goToToday() {
     uiState.currentDate = new Date();
     renderDailyView();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+}
+
+export function dismissDailyTip() {
+    uiState.tipDismissed = true;
+    const banner = document.getElementById('insight-banner');
+    if (banner) banner.classList.add('hidden');
 }
 
 function greetingForNow(name) {
@@ -130,7 +138,9 @@ export function goToMissedDay() {
     if (!uiState.missedTargetDate) return;
     uiState.currentDate = new Date(uiState.missedTargetDate);
     renderDailyView();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 }
 
 function launchConfetti(host) {
@@ -528,44 +538,224 @@ function renderMetricsCard() {
     `;
 }
 
+function parseTimeToMins(timeStr, order) {
+    const raw = String(timeStr || DEFAULT_TIMES[order] || '08:00');
+    const [hh, mm] = raw.split(':').map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return 8 * 60;
+    return hh * 60 + mm;
+}
+
+function getMedTypeSlug(med) {
+    return (med && MED_TYPES[med.type]) ? med.type : 'other';
+}
+
+export function renderNextDoseCard(now = new Date()) {
+    const box = document.getElementById('next-dose-card');
+    if (!box) return;
+    const customMeds = readArr('customMeds');
+    const dateKey = getDateKey(uiState.currentDate);
+    const todayKeyNow = getDateKey(now);
+
+    if (customMeds.length === 0 || dateKey !== todayKeyNow) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+    }
+
+    const startDate = getStartDate();
+    const lang = getLang();
+    const todayMeds = getMedsForDate(now, { startDate });
+    const todayState = readJSON(`meds_${todayKeyNow}`, {});
+    const pendingToday = todayMeds.filter(med => {
+        const mk = med.key || med.id;
+        if (todayState[mk]) return false;
+        const dm = getDoseMeta(todayKeyNow, mk);
+        if (dm && dm.status === 'skipped') return false;
+        return true;
+    });
+
+    if (pendingToday.length > 0) {
+        const nowMins = now.getHours() * 60 + now.getMinutes();
+        const bySlot = new Map();
+        pendingToday.forEach(med => {
+            const ord = med.order || 1;
+            const timeStr = med.timeStr || DEFAULT_TIMES[ord] || '08:00';
+            const slotMins = parseTimeToMins(timeStr, ord);
+            if (!bySlot.has(ord)) {
+                bySlot.set(ord, { order: ord, timeStr, slotMins, meds: [] });
+            }
+            const g = bySlot.get(ord);
+            if (slotMins < g.slotMins) {
+                g.slotMins = slotMins;
+                g.timeStr = timeStr;
+            }
+            g.meds.push(med);
+        });
+        const groups = Array.from(bySlot.values()).sort((a, b) => a.slotMins - b.slotMins || a.order - b.order);
+        const chosen = groups.find(g => g.slotMins >= nowMins - 30) || groups[0];
+        const firstMed = chosen.meds[0];
+        const diff = chosen.slotMins - nowMins;
+        let timeLabel;
+        if (diff >= -15 && diff <= 5) {
+            timeLabel = t('nextDoseNow', {}, lang);
+        } else if (diff > 5 && diff < 60) {
+            timeLabel = t('nextDoseInMin', { m: diff }, lang);
+        } else if (diff >= 60) {
+            const h = Math.floor(diff / 60);
+            const m = diff % 60;
+            timeLabel = m === 0 ? t('nextDoseInHours', { h }, lang) : t('nextDoseInHoursMin', { h, m }, lang);
+        } else {
+            timeLabel = t('nextDoseOverdue', { time: chosen.timeStr }, lang);
+        }
+
+        const extraCount = chosen.meds.length > 1
+            ? ` <span class="t-caption font-bold text-slate-500 dark:text-slate-300">(${esc(t('nextDoseMoreCount', { n: chosen.meds.length - 1 }, lang))})</span>`
+            : '';
+        const typeSlug = getMedTypeSlug(firstMed);
+
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="card p-3.5 border-[var(--color-primary)]/40 bg-indigo-50/45 dark:bg-indigo-950/25 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(firstMed)}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('nextDoseTitle', {}, lang))}</span>
+                            <span aria-hidden="true" class="text-slate-400">·</span>
+                            <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(timeLabel)}</span>
+                        </div>
+                        <p class="t-title text-slate-900 dark:text-slate-100 truncate">${esc(firstMed.name)}${extraCount}</p>
+                        <p class="t-body text-slate-600 dark:text-slate-300 truncate">${esc(firstMed.dose)} · <span class="tabular-nums">${esc(chosen.timeStr)}</span></p>
+                    </div>
+                </div>
+                <button type="button" data-action="complete-slot" data-slot="${chosen.order}" class="btn-primary shrink-0 px-4">${esc(t('nextDoseMarkTaken', {}, lang))}</button>
+            </div>
+        `;
+        return;
+    }
+
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowMeds = getMedsForDate(tomorrow, { startDate });
+    if (tomorrowMeds.length > 0) {
+        const firstT = tomorrowMeds[0];
+        const sameSlotCount = tomorrowMeds.filter(m => m.order === firstT.order).length;
+        const extraCount = sameSlotCount > 1
+            ? ` <span class="t-caption font-bold text-slate-500 dark:text-slate-300">(${esc(t('nextDoseMoreCount', { n: sameSlotCount - 1 }, lang))})</span>`
+            : '';
+        const typeSlug = getMedTypeSlug(firstT);
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="card p-3.5 flex items-center gap-3">
+                <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(firstT)}</div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('nextDoseTitle', {}, lang))}</span>
+                        <span aria-hidden="true" class="text-slate-400">·</span>
+                        <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(t('nextDoseTomorrowAt', { time: firstT.timeStr }, lang))}</span>
+                    </div>
+                    <p class="t-title text-slate-900 dark:text-slate-100 truncate">${esc(firstT.name)}${extraCount}</p>
+                    <p class="t-body text-slate-600 dark:text-slate-300 truncate">${esc(firstT.dose)}</p>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    box.classList.add('hidden');
+    box.innerHTML = '';
+}
+
+function renderDayStrip(cur, now, lang, dict) {
+    const strip = document.getElementById('day-strip-days');
+    if (!strip) return;
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const curDay = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
+    const selectedKey = getDateKey(curDay);
+    const todayKeyNow = getDateKey(today);
+    const diffFromToday = Math.round((curDay - today) / 86400000);
+    const center = Math.abs(diffFromToday) <= 3 ? today : curDay;
+
+    const buttons = [];
+    for (let offset = -3; offset <= 3; offset++) {
+        const d = new Date(center.getFullYear(), center.getMonth(), center.getDate() + offset);
+        const k = getDateKey(d);
+        const deltaFromCur = Math.round((d - curDay) / 86400000);
+        const isSelected = k === selectedKey;
+        const isTodayItem = k === todayKeyNow;
+        const cls = isSelected
+            ? 'bg-[var(--color-primary)] text-white shadow-sm'
+            : isTodayItem
+                ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] dark:text-indigo-200 ring-1 ring-[var(--color-primary)]'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
+        const dotCls = isSelected ? 'bg-white' : 'bg-[var(--color-primary)]';
+        buttons.push(`
+            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[48px] min-w-[42px] flex-1 rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
+                <span class="t-caption font-bold leading-none">${esc(dict.daysShort[d.getDay()])}</span>
+                <span class="t-body font-extrabold tabular-nums leading-tight">${d.getDate()}</span>
+                <span class="w-1.5 h-1.5 rounded-full ${isTodayItem ? dotCls : 'opacity-0'}" aria-hidden="true"></span>
+            </button>
+        `);
+    }
+    strip.innerHTML = buttons.join('');
+}
+
 export function renderDailyView() {
     const startDate = getStartDate();
     const lang = getLang();
     const dict = getDict(lang);
+    const now = new Date();
     const cur = uiState.currentDate;
     const dayName = dict.dayNames[cur.getDay()];
-    document.getElementById('current-day-name').innerText = dayName;
-    document.getElementById('header-day-tag').innerText = dayName;
+    const dayNameEl = document.getElementById('current-day-name');
+    if (dayNameEl) dayNameEl.innerText = dayName;
 
     const d = String(cur.getDate()).padStart(2, '0');
     const m = String(cur.getMonth() + 1).padStart(2, '0');
     const y = cur.getFullYear();
-    document.getElementById('current-date-string').innerText = `${d}/${m}/${y}`;
-    document.getElementById('hijri-date').innerText = hijriText(cur, undefined, lang);
+    const dateStrEl = document.getElementById('current-date-string');
+    if (dateStrEl) dateStrEl.innerText = `${d}/${m}/${y}`;
+    const hijriEl = document.getElementById('hijri-date');
+    if (hijriEl) hijriEl.innerText = hijriText(cur, undefined, lang);
 
     const dateKey = getDateKey(cur);
+    const todayKeyNow = getDateKey(now);
     const beforeStart = dateKey < startDate;
+    const isTodayView = dateKey === todayKeyNow;
 
     const greetEl = document.getElementById('greeting-text');
-    if (dateKey === getDateKey(new Date())) {
-        greetEl.innerText = greetingForNow(getUserName());
+    if (greetEl) {
+        const diffDays = daysBetween(todayKeyNow, cur);
+        if (isTodayView) {
+            greetEl.innerText = greetingForNow(getUserName());
+        } else if (diffDays === -1) {
+            greetEl.innerText = t('yesterdayLabel', {}, lang);
+        } else if (diffDays === 1) {
+            greetEl.innerText = t('tomorrowLabel', {}, lang);
+        } else {
+            greetEl.innerText = dayName;
+        }
         greetEl.classList.remove('hidden');
-    } else {
-        greetEl.classList.add('hidden');
     }
+
+    renderDayStrip(cur, now, lang, dict);
 
     const todayInd = document.getElementById('today-indicator');
-    if (dateKey === getDateKey(new Date())) {
-        todayInd.innerHTML = `<span class="text-xs font-black text-white bg-[var(--color-primary)] px-3.5 py-1 rounded-full">${esc(t('todayLabel', {}, lang))}</span>`;
-    } else {
-        todayInd.innerHTML = `<button type="button" data-action="go-today" class="btn-secondary !min-h-[40px] !py-1.5 !px-3 text-xs">${esc(t('backToToday', {}, lang))}</button>`;
+    if (todayInd) {
+        if (isTodayView) {
+            todayInd.innerHTML = '';
+            todayInd.classList.add('hidden');
+        } else {
+            todayInd.classList.remove('hidden');
+            todayInd.innerHTML = `<button type="button" data-action="go-today" class="btn-secondary !min-h-[48px] !py-2 !px-4 t-caption">${esc(t('backToToday', {}, lang))}</button>`;
+        }
     }
 
+    const insightBanner = document.getElementById('insight-banner');
     const insightTitle = document.getElementById('insight-title');
     const insightText = document.getElementById('insight-text');
     if (beforeStart) {
-        insightTitle.innerText = t('beforeStartTitle', {}, lang);
-        insightText.innerText = t('beforeStartText', {}, lang);
+        if (insightTitle) insightTitle.innerText = t('beforeStartTitle', {}, lang);
+        if (insightText) insightText.innerText = t('beforeStartText', {}, lang);
     }
 
     const container = document.getElementById('medications-container');
@@ -575,14 +765,18 @@ export function renderDailyView() {
     const savedState = readJSON(`meds_${dateKey}`, {});
     let completedCount = 0;
     const isFuture = isFutureDate(cur);
-    const todayKeyNow = getDateKey(new Date());
 
     if (!beforeStart) {
-        insightTitle.innerText = meds.length ? t('todayScheduleTitle', {}, lang) : t('startJourneyTitle', {}, lang);
+        if (insightTitle) insightTitle.innerText = meds.length ? t('todayScheduleTitle', {}, lang) : t('startJourneyTitle', {}, lang);
         const doneNow = meds.filter(item => savedState[item.key || item.id]).length;
-        insightText.innerText = meds.length
-            ? t('todayScheduleText', { total: meds.length, done: doneNow }, lang)
-            : t('startJourneyText', {}, lang);
+        if (insightText) {
+            insightText.innerText = meds.length
+                ? t('todayScheduleText', { total: meds.length, done: doneNow }, lang)
+                : t('startJourneyText', {}, lang);
+        }
+    }
+    if (insightBanner) {
+        insightBanner.classList.toggle('hidden', !!uiState.tipDismissed);
     }
 
     if (beforeStart) {
@@ -590,25 +784,25 @@ export function renderDailyView() {
             <div class="pt-2 space-y-2.5 text-start">
                 <button type="button" data-action="set-start-date-val" data-date="${esc(dateKey)}" class="w-full btn-primary">${esc(t('useDayAsStartBtn', {}, lang))}</button>
                 <div class="space-y-1.5">
-                    <label for="before-start-picker" class="text-xs font-bold text-slate-600 dark:text-slate-300 block">${esc(t('orPickStartDate', {}, lang))}</label>
+                    <label for="before-start-picker" class="t-caption font-bold text-slate-600 dark:text-slate-300 block">${esc(t('orPickStartDate', {}, lang))}</label>
                     <div class="flex gap-2">
-                        <input type="date" id="before-start-picker" max="${esc(todayKeyNow)}" value="${esc(dateKey)}" class="flex-1 min-h-[48px] p-2.5 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs bg-slate-50 dark:bg-slate-800">
+                        <input type="date" id="before-start-picker" max="${esc(todayKeyNow)}" value="${esc(dateKey)}" class="field flex-1">
                         <button type="button" data-action="apply-before-start-date" class="btn-secondary">${esc(t('applyStartDateBtn', {}, lang))}</button>
                     </div>
                 </div>
             </div>` : '';
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${t('beforeStartEmpty', { date: esc(fmtKey(startDate)) }, lang)}</div>${customStartControls}</div>`;
+        container.innerHTML = `<div class="card p-6 text-center t-body text-slate-600 dark:text-slate-300 leading-relaxed space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${t('beforeStartEmpty', { date: esc(fmtKey(startDate)) }, lang)}</div>${customStartControls}</div>`;
     } else if (meds.length === 0 && readArr('customMeds').length === 0) {
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 border-2 border-[var(--color-primary)] rounded-3xl p-6 text-center space-y-3 shadow-md">
+        container.innerHTML = `<div class="card border-2 border-[var(--color-primary)] p-6 text-center space-y-3">
             <div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div>
-            <h3 class="calli text-2xl text-slate-900 dark:text-white">${esc(t('welcomeTitle', {}, lang))}</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('welcomeBody', {}, lang))}</p>
+            <h3 class="t-display text-slate-900 dark:text-white">${esc(t('welcomeTitle', {}, lang))}</h3>
+            <p class="t-body text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('welcomeBody', {}, lang))}</p>
             <div class="flex gap-2 pt-1">
                 <button type="button" data-action="open-add-modal" class="flex-1 btn-primary">${esc(t('addFirstMed', {}, lang))}</button>
                 <button type="button" data-action="open-settings" data-section="guide" class="flex-1 btn-secondary">${esc(t('howItWorks', {}, lang))}</button>
             </div></div>`;
     } else if (meds.length === 0) {
-        container.innerHTML = `<div class="bg-white dark:bg-slate-900 p-8 rounded-3xl text-center text-xs text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${esc(t('noMedsToday', {}, lang))}</div></div>`;
+        container.innerHTML = `<div class="card p-8 text-center t-body text-slate-600 dark:text-slate-300 space-y-3"><div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyCalendar}</div><div>${esc(t('noMedsToday', {}, lang))}</div></div>`;
     }
 
     const groupMeta = {
@@ -626,7 +820,7 @@ export function renderDailyView() {
 
     if (meds.length > 0 && !isFuture) {
         const hint = document.createElement('p');
-        hint.className = 'text-xs text-slate-500 dark:text-slate-400 px-1';
+        hint.className = 't-caption text-slate-500 dark:text-slate-400 px-1';
         hint.innerText = t('swipeHint', {}, lang);
         container.appendChild(hint);
     }
@@ -651,40 +845,42 @@ export function renderDailyView() {
                 })
                 : [];
             const batchBtnHtml = slotEligible.length >= 2
-                ? `<button type="button" data-action="complete-slot" data-slot="${med.order}" class="text-xs font-bold text-[var(--color-primary)] dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 px-2.5 py-1 rounded-full min-h-[32px] shrink-0">${esc(t('slotCompleteAllBtn', {}, lang))}</button>`
+                ? `<button type="button" data-action="complete-slot" data-slot="${med.order}" class="t-caption font-bold text-[var(--color-primary)] dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 px-3 py-1 rounded-full min-h-[36px] shrink-0">${esc(t('slotCompleteAllBtn', {}, lang))}</button>`
                 : '';
             const head = document.createElement('div');
-            head.className = 'flex items-center gap-2 px-1 pt-1 text-xs font-black text-slate-600 dark:text-slate-300';
-            head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>${batchBtnHtml}`;
+            head.className = 'flex items-center gap-2 px-1 pt-1.5 t-caption font-extrabold text-slate-600 dark:text-slate-300';
+            head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300 tabular-nums">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>${batchBtnHtml}`;
             container.appendChild(head);
         }
 
-        let doseLine = `${med.dose} • ${med.timeStr}`;
+        const secondaryParts = [med.timeStr];
+        if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
+            secondaryParts.push(dict.mealModes[med.meal]);
+        }
         if (med.durationDays) {
             const idx = daysBetween(med.startDate, cur) + 1;
-            doseLine += lang === 'ar'
-                ? ` • اليوم ${idx} من ${med.durationDays}`
-                : ` • ${idx}/${med.durationDays}`;
-        }
-
-        const badges = [];
-        if (med.meal && med.meal !== 'any' && dict.mealModes && dict.mealModes[med.meal]) {
-            badges.push(`<span class="text-xs font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">🍽️ ${esc(dict.mealModes[med.meal])}</span>`);
+            secondaryParts.push(lang === 'ar'
+                ? `اليوم ${idx} من ${med.durationDays}`
+                : `${idx}/${med.durationDays}`);
         }
         if (isChecked && doseMeta && doseMeta.takenAt) {
-            badges.push(`<span class="text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-md">✓ ${esc(t('takenAtBadge', { time: doseMeta.takenAt }, lang))}</span>`);
+            secondaryParts.push(`✓ ${t('takenAtBadge', { time: doseMeta.takenAt }, lang)}`);
         } else if (isSkipped) {
             const reasonTxt = (dict.skipReasons && dict.skipReasons[doseMeta.reason]) || doseMeta.reason || '';
-            badges.push(`<span class="text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded-md">⏭️ ${esc(t('skippedBadge', { reason: reasonTxt }, lang))}</span>`);
+            secondaryParts.push(`⏭️ ${t('skippedBadge', { reason: reasonTxt }, lang)}`);
         }
-        const invChips = formatInvChips(inv, lang);
-        if (invChips) badges.push(invChips);
+        const secondaryLine = secondaryParts.filter(Boolean).join(' · ');
+
+        // في الشاشة الرئيسية: نعرض شارة المخزون/الصلاحية فقط عند اقتراب النفاد أو انتهاء الصلاحية
+        const invDaily = { ...inv, hasStock: inv.isOut || inv.isLow };
+        const invChips = formatInvChips(invDaily, lang);
 
         const isLockedPast = isChecked && dateKey < todayKeyNow;
         const disabledAttr = (isFuture || isLockedPast) ? 'disabled' : '';
         const disabledClasses = disabledAttr ? 'opacity-40 cursor-not-allowed' : '';
         const swipeActionLabel = isChecked ? t('swipeUndo', {}, lang) : t('swipeMarkDone', {}, lang);
         const justPopClass = uiState.lastCheckedKey === medKey ? 'dose-just-checked' : '';
+        const typeSlug = getMedTypeSlug(med);
 
         const wrap = document.createElement('div');
         wrap.className = 'dose-swipe-wrap';
@@ -693,10 +889,10 @@ export function renderDailyView() {
         wrap.dataset.locked = disabledAttr ? '1' : '0';
 
         const warningHtml = med.warning
-            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
+            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 t-caption font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
             : '';
-        const badgesHtml = badges.length
-            ? `<div class="flex flex-wrap gap-1.5 pt-0.5">${badges.join('')}</div>`
+        const badgesHtml = invChips
+            ? `<div class="flex flex-wrap gap-1.5 ps-11">${invChips}</div>`
             : '';
 
         wrap.innerHTML = `
@@ -704,21 +900,19 @@ export function renderDailyView() {
                 <span>${esc(swipeActionLabel)}</span>
                 <span>${esc(swipeActionLabel)}</span>
             </div>
-            <div class="dose-swipe-card ${justPopClass} p-4 rounded-3xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm'}">
+            <div class="dose-swipe-card ${justPopClass} p-3.5 rounded-2xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] shadow-sm'}">
                 <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
-                        <div class="w-11 h-11 rounded-2xl ${isChecked ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-indigo-50 dark:bg-slate-800 text-[var(--color-primary)] dark:text-indigo-300'} flex items-center justify-center text-base font-bold shrink-0">${medIcon(med)}</div>
-                        <div class="min-w-0">
-                            <h4 class="font-bold text-sm text-slate-900 dark:text-slate-100 truncate ${isChecked ? 'line-through text-slate-500 dark:text-slate-400' : ''}">${esc(med.name)}</h4>
-                            <p class="text-xs text-[var(--color-primary)] dark:text-indigo-300 font-medium">${esc(doseLine)}</p>
+                    <label class="touch-target flex items-center justify-center cursor-pointer shrink-0 -ms-2">
+                        <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="${esc(med.name)}" data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="dose-circle-check cursor-pointer ${disabledClasses}">
+                    </label>
+                    <div class="flex items-center gap-3 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
+                        <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(med)}</div>
+                        <div class="min-w-0 flex-1">
+                            <h4 class="t-body font-bold text-slate-900 dark:text-slate-100 truncate ${isChecked ? 'line-through text-slate-500 dark:text-slate-400' : ''}">${esc(med.name)}${med.dose ? ` <span class="font-medium text-slate-500 dark:text-slate-400">· ${esc(med.dose)}</span>` : ''}</h4>
+                            <p class="t-caption text-slate-500 dark:text-slate-300 truncate">${esc(secondaryLine)}</p>
                         </div>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        ${isLockedPast ? `<span class="text-slate-500 dark:text-slate-400" aria-hidden="true">${ICONS.lock}</span>` : ''}
-                        <label class="touch-target flex items-center justify-center cursor-pointer">
-                            <input type="checkbox" ${isChecked ? 'checked' : ''} aria-label="${esc(med.name)}" data-action="toggle-med" data-med-key="${esc(medKey)}" ${disabledAttr} class="w-6 h-6 accent-[var(--color-primary)] rounded-lg border-slate-300 cursor-pointer ${disabledClasses}">
-                        </label>
-                    </div>
+                    ${isLockedPast ? `<span class="text-slate-500 dark:text-slate-400 shrink-0" aria-hidden="true">${ICONS.lock}</span>` : ''}
                 </div>
                 ${badgesHtml}
                 ${warningHtml}
@@ -730,29 +924,36 @@ export function renderDailyView() {
 
     const percent = meds.length > 0 ? Math.round((completedCount / meds.length) * 100) : 0;
     const complete = meds.length > 0 && completedCount === meds.length;
-    document.getElementById('progress-text-label').innerText = `(${completedCount}/${meds.length}) ${percent}%`;
+    const progressEl = document.getElementById('progress-text-label');
+    if (progressEl) {
+        progressEl.innerText = meds.length > 0 ? t('progressCountOf', { done: completedCount, total: meds.length }, lang) : '0';
+    }
     const bar = document.getElementById('progress-bar');
-    bar.style.width = `${percent}%`;
-    bar.className = (complete ? 'bg-emerald-600' : 'bg-[var(--color-primary)]') + ' h-3 rounded-full transition-all duration-500';
+    if (bar) {
+        bar.style.width = `${percent}%`;
+        bar.className = (complete ? 'bg-emerald-600' : 'bg-[var(--color-primary)]') + ' h-2 rounded-full transition-all duration-500';
+    }
     const barWrap = document.getElementById('progress-bar-wrap');
     if (barWrap) barWrap.setAttribute('aria-valuenow', String(percent));
 
     const streak = computeStreak({ startDate });
     const chip = document.getElementById('streak-chip');
-    if (isModuleEnabled('streak') && streak >= 1) {
-        chip.innerText = t('streakLine', { days: daysWord(streak, lang) }, lang);
-        chip.classList.remove('hidden');
-        chip.classList.add('inline-block');
-    } else {
-        chip.innerText = '';
-        chip.classList.remove('inline-block');
-        chip.classList.add('hidden');
+    if (chip) {
+        if (isModuleEnabled('streak') && streak >= 1) {
+            chip.innerText = t('streakLine', { days: daysWord(streak, lang) }, lang);
+            chip.classList.remove('hidden');
+            chip.classList.add('inline-block');
+        } else {
+            chip.innerText = '';
+            chip.classList.remove('inline-block');
+            chip.classList.add('hidden');
+        }
     }
-    const isTodayView = dateKey === getDateKey(new Date());
     const justCompleted = uiState.celebrateNext && isTodayView && complete;
     uiState.celebrateNext = false;
     renderCelebration(isTodayView, meds.length, completedCount, streak, justCompleted);
 
+    renderNextDoseCard(now);
     updateMissedBadge();
     updateInventoryAlert();
     renderWaterCard();
@@ -761,6 +962,18 @@ export function renderDailyView() {
     updateApptAlert();
     updateBackupReminder();
     renderWeeklySummary();
+
+    const dailyMore = document.getElementById('daily-more-section');
+    if (dailyMore) {
+        dailyMore.open = safeGet('wellness_daily_more_open', '0') === '1';
+        const hasMoreContent = [
+            document.getElementById('upcoming-card'),
+            document.getElementById('weekly-summary'),
+            document.getElementById('water-card'),
+            document.getElementById('metrics-card')
+        ].some(el => el && !el.classList?.contains('hidden') && String(el.innerHTML || '').trim() !== '');
+        dailyMore.classList?.toggle('hidden', !hasMoreContent);
+    }
 }
 
 function applyToggle(medId) {
@@ -799,6 +1012,11 @@ export function focusDoseCard({ medId = '', medKey = '' } = {}) {
 }
 
 export function focusWaterCard() {
+    const dailyMore = document.getElementById('daily-more-section');
+    if (dailyMore) {
+        dailyMore.classList?.remove('hidden');
+        dailyMore.open = true;
+    }
     const box = document.getElementById('water-card');
     if (!box || box.classList?.contains('hidden')) return false;
     const card = box.firstElementChild || box;

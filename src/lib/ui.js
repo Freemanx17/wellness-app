@@ -13,13 +13,14 @@ import {
     syncReminders,
     testNotification
 } from './notifications.js';
-import { esc, isFutureDate, isValidYMD, readArr, readJSON, resolveMedIdFromKey, safeGet } from './storage.js';
+import { esc, isFutureDate, isValidYMD, readArr, readJSON, resolveMedIdFromKey, safeGet, safeSet } from './storage.js';
 import { clearBackupBoxes, registerShellHandlers, showToast, uiState } from '../views/shared.js';
 import {
     adjustWater,
     changeDay,
     checkNotifyHealth,
     completeSlotDoses,
+    dismissDailyTip,
     focusDoseCard,
     focusWaterCard,
     goToMissedDay,
@@ -272,6 +273,18 @@ function injectStaticIcons() {
     if (inboxIco) inboxIco.innerHTML = ICONS.bell;
     const fab = document.getElementById('fab-add-med');
     if (fab) fab.innerHTML = ICONS.plus;
+    const dayPrev = document.getElementById('day-strip-prev-icon');
+    if (dayPrev) dayPrev.innerHTML = ICONS.chevronLeft;
+    const dayNext = document.getElementById('day-strip-next-icon');
+    if (dayNext) dayNext.innerHTML = ICONS.chevronRight;
+    const insightIco = document.getElementById('insight-icon');
+    if (insightIco) insightIco.innerHTML = ICONS.info;
+    const insightCloseIco = document.getElementById('insight-close-icon');
+    if (insightCloseIco) insightCloseIco.innerHTML = ICONS.close;
+    const moreIco = document.getElementById('daily-more-icon');
+    if (moreIco) moreIco.innerHTML = ICONS.layers;
+    const moreChev = document.getElementById('daily-more-chev');
+    if (moreChev) moreChev.innerHTML = ICONS.chevronDown;
     const navIcons = {
         'nav-daily': ICONS.home,
         'nav-meds': ICONS.pill,
@@ -592,6 +605,7 @@ export function bindEvents() {
         switch (action) {
             case 'cancel-confirm': cancelCustomConfirm(); break;
             case 'go-missed-day': goToMissedDay(); break;
+            case 'dismiss-tip': dismissDailyTip(); break;
             case 'change-day': changeDay(parseInt(el.dataset.delta, 10)); break;
             case 'go-today': goToToday(); break;
             case 'switch-view': switchView(el.dataset.view); break;
@@ -757,6 +771,13 @@ export function bindEvents() {
     if (customExpiryInput) {
         customExpiryInput.addEventListener('input', syncExpiryDateEmptyState);
         customExpiryInput.addEventListener('change', syncExpiryDateEmptyState);
+    }
+
+    const dailyMoreSection = document.getElementById('daily-more-section');
+    if (dailyMoreSection) {
+        dailyMoreSection.addEventListener('toggle', () => {
+            safeSet('wellness_daily_more_open', dailyMoreSection.open ? '1' : '0', { silent: true });
+        });
     }
 
     document.addEventListener('keydown', (e) => {

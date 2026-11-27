@@ -32,6 +32,7 @@
   "dg-toggle-auto-update",
   "dg-toggle-wifi-only",
   "disable-pin",
+  "dismiss-tip",
   "duration-change",
   "edit-appt",
   "edit-note",

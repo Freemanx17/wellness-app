@@ -36,7 +36,8 @@ export const uiState = {
     pinVerifying: false,
     pendingEncryptedBackupText: '',
     highlightTimer: null,
-    highlightedEl: null
+    highlightedEl: null,
+    tipDismissed: false
 };
 
 if (typeof document !== 'undefined') {
