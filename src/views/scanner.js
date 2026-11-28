@@ -504,24 +504,24 @@ function confidenceLabelKey(conf) {
 
 function fieldBoxClass(conf) {
     if (conf === 'low') {
-        return 'p-3.5 rounded-2xl border-2 border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/25 space-y-1.5';
+        return 'p-3.5 rounded-2xl border-2 border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] space-y-1.5';
     }
-    return 'p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-1.5';
+    return 'p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1.5';
 }
 
 function renderFieldMetaRow(fieldKey, field, lang) {
     const srcText = t(sourceLabelKey(field.source), {}, lang);
     const confText = t(confidenceLabelKey(field.confidence), {}, lang);
     const confTone = field.confidence === 'high'
-        ? 'text-emerald-700 dark:text-emerald-300'
+        ? 'text-[var(--color-success)]'
         : field.confidence === 'medium'
-            ? 'text-slate-700 dark:text-slate-200'
-            : 'text-amber-900 dark:text-amber-200 font-black';
+            ? 'text-[var(--text-main)]'
+            : 'text-[var(--color-warning)] font-black';
     const lowHint = field.confidence === 'low'
-        ? `<p id="scan-low-hint-${fieldKey}" class="text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-snug">${esc(t('scanLowConfHint', {}, lang))}</p>`
+        ? `<p id="scan-low-hint-${fieldKey}" class="t-caption font-bold text-[var(--color-warning)] leading-snug">${esc(t('scanLowConfHint', {}, lang))}</p>`
         : `<p id="scan-low-hint-${fieldKey}" class="hidden"></p>`;
     return {
-        metaHtml: `<div id="scan-meta-${fieldKey}" class="flex items-center justify-between gap-2 text-[11px] flex-wrap"><span class="text-slate-600 dark:text-slate-300 font-semibold">${esc(srcText)}</span><span class="${confTone} font-bold">${esc(confText)}</span></div>`,
+        metaHtml: `<div id="scan-meta-${fieldKey}" class="flex items-center justify-between gap-2 t-caption flex-wrap"><span class="text-[var(--text-muted)] font-semibold">${esc(srcText)}</span><span class="${confTone} font-bold">${esc(confText)}</span></div>`,
         lowHint
     };
 }
@@ -541,7 +541,7 @@ export function renderScanReviewModal(opts = {}) {
         return `
             <div id="scan-card-${fieldKey}" class="${fieldBoxClass(field.confidence)}">
                 <div class="flex items-center justify-between gap-2">
-                    <label for="scan-rev-${fieldKey}" class="text-xs font-black text-slate-800 dark:text-slate-100">${esc(t(labelKey, {}, lang))}</label>
+                    <label for="scan-rev-${fieldKey}" class="t-caption font-extrabold text-[var(--text-main)]">${esc(t(labelKey, {}, lang))}</label>
                 </div>
                 ${metaHtml}
                 ${inputHtml}
@@ -557,8 +557,8 @@ export function renderScanReviewModal(opts = {}) {
         'name',
         'scanReviewNameLabel',
         `<div class="flex gap-2 items-center">
-            <input type="text" id="scan-rev-name" data-scan-field="name" value="${esc(f.name?.value || '')}" placeholder="${esc(t('medNamePlaceholder', {}, lang))}" class="flex-1 min-w-0 min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-            <button type="button" id="scan-guide-lookup-btn" data-action="scan-guide-lookup" class="btn-secondary shrink-0 px-3 text-xs">${esc(t('scanGuideLookupBtn', {}, lang))}</button>
+            <input type="text" id="scan-rev-name" data-scan-field="name" value="${esc(f.name?.value || '')}" placeholder="${esc(t('medNamePlaceholder', {}, lang))}" class="field flex-1 min-w-0">
+            <button type="button" id="scan-guide-lookup-btn" data-action="scan-guide-lookup" class="btn-secondary shrink-0 px-3 t-caption">${esc(t('scanGuideLookupBtn', {}, lang))}</button>
         </div>
         <div id="scan-guide-quick-results" class="hidden space-y-1.5 pt-1"></div>`
     );
@@ -566,54 +566,54 @@ export function renderScanReviewModal(opts = {}) {
     const strengthCard = buildFieldCard(
         'strength',
         'scanReviewStrengthLabel',
-        `<input type="text" id="scan-rev-strength" data-scan-field="strength" value="${esc(f.strength?.value || '')}" placeholder="${esc(t('medStrengthPlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+        `<input type="text" id="scan-rev-strength" data-scan-field="strength" value="${esc(f.strength?.value || '')}" placeholder="${esc(t('medStrengthPlaceholder', {}, lang))}" class="field">`
     );
 
     const typeCard = buildFieldCard(
         'type',
         'scanReviewFormLabel',
-        `<select id="scan-rev-type" data-scan-field="type" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">${typeOptions}</select>`
+        `<select id="scan-rev-type" data-scan-field="type" class="field">${typeOptions}</select>`
     );
 
     const expiryRawHint = draft.meta?.expiryRawMatch
-        ? `<p id="scan-expiry-raw-hint" class="text-[11px] text-slate-600 dark:text-slate-300 font-medium">${esc(t('scanExpiryReadFrom', { raw: draft.meta.expiryRawMatch }, lang))}</p>`
+        ? `<p id="scan-expiry-raw-hint" class="t-caption text-[var(--text-muted)] font-medium">${esc(t('scanExpiryReadFrom', { raw: draft.meta.expiryRawMatch }, lang))}</p>`
         : (!f.expiryDate?.value
-            ? `<p id="scan-expiry-raw-hint" class="text-[11px] text-slate-600 dark:text-slate-300 font-medium">${esc(t('scanExpiryNotFoundHint', {}, lang))}</p>`
+            ? `<p id="scan-expiry-raw-hint" class="t-caption text-[var(--text-muted)] font-medium">${esc(t('scanExpiryNotFoundHint', {}, lang))}</p>`
             : '');
 
     const expiryCard = buildFieldCard(
         'expiryDate',
         'scanReviewExpiryLabel',
-        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">${expiryRawHint}`
+        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="field">${expiryRawHint}`
     );
 
     const stockCard = buildFieldCard(
         'stock',
         'scanReviewStockLabel',
-        `<input type="number" id="scan-rev-stock" data-scan-field="stock" min="0" max="9999" value="${esc(f.stock?.value || '')}" placeholder="${esc(t('stockPlaceholder', {}, lang))}" class="w-full min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">`
+        `<input type="number" id="scan-rev-stock" data-scan-field="stock" min="0" max="9999" value="${esc(f.stock?.value || '')}" placeholder="${esc(t('stockPlaceholder', {}, lang))}" class="field">`
     );
 
     let metaBoxHtml = '';
     if (draft.meta?.lot || draft.meta?.gtin) {
         metaBoxHtml = `
-            <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-[11px] space-y-1 text-slate-600 dark:text-slate-300">
-                ${draft.meta.gtin ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewGtinLabel', {}, lang))}</span><span class="font-mono font-bold" dir="ltr">${esc(draft.meta.gtin.value)}</span></div>` : ''}
-                ${draft.meta.lot ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewLotLabel', {}, lang))}</span><span class="font-mono font-bold" dir="ltr">${esc(draft.meta.lot.value)}</span></div>` : ''}
+            <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption space-y-1 text-[var(--text-muted)]">
+                ${draft.meta.gtin ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewGtinLabel', {}, lang))}</span><span class="font-mono font-bold text-[var(--text-main)]" dir="ltr">${esc(draft.meta.gtin.value)}</span></div>` : ''}
+                ${draft.meta.lot ? `<div class="flex justify-between gap-2"><span>${esc(t('scanReviewLotLabel', {}, lang))}</span><span class="font-mono font-bold text-[var(--text-main)]" dir="ltr">${esc(draft.meta.lot.value)}</span></div>` : ''}
             </div>`;
     }
 
     const regMatchedHtml = (draft.guideMatch?.method === 'registration' && draft.guideMatch?.matchedRegNumber)
-        ? `<div id="scan-reg-matched-badge" class="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-900 dark:text-emerald-200">✅ ${esc(t('scanRegMatchBadge', {}, lang))}: <bdi dir="ltr">${esc(draft.guideMatch.matchedRegNumber)}</bdi></div>`
+        ? `<div id="scan-reg-matched-badge" class="p-3 rounded-2xl bg-[var(--color-success-bg)] border border-[var(--color-success-border)] t-caption font-bold text-[var(--color-success)]">✅ ${esc(t('scanRegMatchBadge', {}, lang))}: <bdi dir="ltr">${esc(draft.guideMatch.matchedRegNumber)}</bdi></div>`
         : '';
 
     const regChoicesHtml = (Array.isArray(draft.regChoices) && draft.regChoices.length > 1)
-        ? `<div id="scan-reg-choices" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
-            <div class="text-xs font-black text-indigo-950 dark:text-indigo-200">${esc(t('scanRegMultipleTitle', {}, lang))}</div>
+        ? `<div id="scan-reg-choices" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-2">
+            <div class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('scanRegMultipleTitle', {}, lang))}</div>
             <div class="space-y-1.5 max-h-44 overflow-y-auto">
                 ${draft.regChoices.map((c, idx) => `
-                    <button type="button" data-action="scan-pick-reg-choice" data-choice-index="${idx}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border ${c.product?.[0] === draft.guideMatch?.matchedRegNumber ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]' : 'border-indigo-200 dark:border-indigo-800'}">
-                        <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(c.productDescription?.brandName || c.description?.title || '')}</div>
-                        <div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(c.productDescription?.dosage || '')}${c.productDescription?.form ? ` · ${esc(c.productDescription.form)}` : ''} · <bdi dir="ltr">${esc(c.product?.[0] || '')}</bdi></div>
+                    <button type="button" data-action="scan-pick-reg-choice" data-choice-index="${idx}" class="w-full text-start p-2.5 rounded-xl bg-[var(--bg-surface)] border ${c.product?.[0] === draft.guideMatch?.matchedRegNumber ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]' : 'border-[var(--border-subtle)]'}">
+                        <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(c.productDescription?.brandName || c.description?.title || '')}</div>
+                        <div class="t-caption text-[var(--text-muted)]">${esc(c.productDescription?.dosage || '')}${c.productDescription?.form ? ` · ${esc(c.productDescription.form)}` : ''} · <bdi dir="ltr">${esc(c.product?.[0] || '')}</bdi></div>
                     </button>`).join('')}
             </div>
         </div>`
@@ -624,30 +624,30 @@ export function renderScanReviewModal(opts = {}) {
         ? esc(t('scanRegNotFoundWarn', { key: '__REG_KEYS__' }, lang)).replace('__REG_KEYS__', `<bdi dir="ltr">${esc(regNotFoundList.join(', '))}</bdi>`)
         : '';
     const regNotFoundHtml = regNotFoundMsg
-        ? `<div id="scan-reg-notfound" role="alert" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed">${regNotFoundMsg}</div>`
+        ? `<div id="scan-reg-notfound" role="alert" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed">${regNotFoundMsg}</div>`
         : '';
 
     const brandUnspecifiedHtml = (draft.brandUnspecified && Array.isArray(draft.candidateBrands) && draft.candidateBrands.length > 0)
-        ? `<div id="scan-candidate-brands" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-2">
-            <div class="text-xs font-bold text-indigo-950 dark:text-indigo-200">${esc(t('scanBrandUnspecified', {}, lang))}</div>
+        ? `<div id="scan-candidate-brands" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-2">
+            <div class="t-caption font-bold text-[var(--color-primary-text)]">${esc(t('scanBrandUnspecified', {}, lang))}</div>
             <div class="space-y-1.5 max-h-44 overflow-y-auto">
                 ${draft.candidateBrands.map((b) => `
-                    <button type="button" data-action="scan-pick-brand-candidate" data-product-index="${b.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400">
-                        <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(b.brandName)}</div>
-                        <div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(b.dosage || '')}${b.laboratory ? ` · ${esc(b.laboratory)}` : ''}${b.registrationNumber ? ` · <bdi dir="ltr">${esc(b.registrationNumber)}</bdi>` : ''}</div>
+                    <button type="button" data-action="scan-pick-brand-candidate" data-product-index="${b.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--color-primary)] transition-colors">
+                        <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(b.brandName)}</div>
+                        <div class="t-caption text-[var(--text-muted)]">${esc(b.dosage || '')}${b.laboratory ? ` · ${esc(b.laboratory)}` : ''}${b.registrationNumber ? ` · <bdi dir="ltr">${esc(b.registrationNumber)}</bdi>` : ''}</div>
                     </button>`).join('')}
             </div>
         </div>`
         : '';
 
     const manualRegLookupHtml = `
-        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 space-y-1.5">
-            <label for="scan-review-reg-input" class="text-xs font-black text-slate-800 dark:text-slate-100 block">${esc(t('scanRegInputLabel', {}, lang))}</label>
+        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1.5">
+            <label for="scan-review-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block">${esc(t('scanRegInputLabel', {}, lang))}</label>
             <div class="flex gap-2 items-center">
-                <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES.join('  |  '))}" class="flex-1 min-w-0 min-h-[48px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="btn-secondary shrink-0 px-3 text-xs">${esc(t('scanRegLookupBtn', {}, lang))}</button>
+                <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES.join('  |  '))}" class="field flex-1 min-w-0 !font-mono">
+                <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="btn-secondary shrink-0 px-3 t-caption">${esc(t('scanRegLookupBtn', {}, lang))}</button>
             </div>
-            <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('scanRegInputHelper', {}, lang))}</p>
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('scanRegInputHelper', {}, lang))}</p>
         </div>`;
 
     let guideHtml = '';
@@ -658,47 +658,47 @@ export function renderScanReviewModal(opts = {}) {
         const prodReg = draft.guideMatch.productDescription?.registrationNumber || draft.guideMatch.matchedRegNumber || '';
         const isIdentityOnly = drugObj && drugObj.descriptionSource === null;
         const bodyDetailHtml = isIdentityOnly
-            ? `<div class="text-slate-700 dark:text-slate-200 leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`
-            : `${(d.classLabel && drugObj?.class && drugObj.class !== 'unclassified') ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))} ${esc(d.classLabel)}</div>` : ''}
-               ${d.usesText ? `<div class="text-slate-700 dark:text-slate-200">${esc(t('drugGuideUsesLabel', {}, lang))} ${esc(d.usesText)}</div>` : ''}
-               ${notes.length ? `<div class="text-amber-900 dark:text-amber-200">${notes.map((n) => `• ${esc(n)}`).join('<br>')}</div>` : ''}
-               <p class="text-[11px] text-slate-600 dark:text-slate-300">${esc(t('scanGuideMatchSub', {}, lang))}</p>`;
+            ? `<div class="text-[var(--text-main)] leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`
+            : `${(d.classLabel && drugObj?.class && drugObj.class !== 'unclassified') ? `<div class="text-[var(--text-main)]">${esc(t('drugGuideClassLabel', {}, lang))} ${esc(d.classLabel)}</div>` : ''}
+               ${d.usesText ? `<div class="text-[var(--text-main)]">${esc(t('drugGuideUsesLabel', {}, lang))} ${esc(d.usesText)}</div>` : ''}
+               ${notes.length ? `<div class="text-[var(--color-warning)]">${notes.map((n) => `• ${esc(n)}`).join('<br>')}</div>` : ''}
+               <p class="t-caption text-[var(--text-muted)]">${esc(t('scanGuideMatchSub', {}, lang))}</p>`;
 
         guideHtml = `
-            <div class="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 space-y-1.5 text-xs">
-                <div class="font-black text-indigo-950 dark:text-indigo-200">${esc(t('scanGuideMatchTitle', {}, lang))}</div>
-                <div class="font-bold text-slate-900 dark:text-slate-100">${esc(d.title)}${d.inn ? ` <span class="text-slate-600 dark:text-slate-300 font-normal">(${esc(d.inn)})</span>` : ''}</div>
-                ${prodReg ? `<div class="text-[11px] font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(prodReg)}</bdi></div>` : ''}
+            <div class="p-3.5 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-1.5 t-caption">
+                <div class="font-extrabold text-[var(--color-primary-text)]">${esc(t('scanGuideMatchTitle', {}, lang))}</div>
+                <div class="font-bold text-[var(--text-main)]">${esc(d.title)}${d.inn ? ` <span class="text-[var(--text-muted)] font-normal">(${esc(d.inn)})</span>` : ''}</div>
+                ${prodReg ? `<div class="t-caption font-bold text-[var(--color-primary-text)]">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(prodReg)}</bdi></div>` : ''}
                 ${bodyDetailHtml}
             </div>`;
     }
 
     const nonLatinWarnHtml = draft.ocrWarning === 'non-latin'
-        ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/35 border border-amber-400 dark:border-amber-700 text-xs font-bold text-amber-900 dark:text-amber-200 leading-relaxed space-y-2" role="alert">
+        ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed space-y-2" role="alert">
             <div>${esc(t('scannerArabicOcrWarn', {}, lang))}</div>
-            <button type="button" data-action="scan-again" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs">${esc(t('scanRetakeBtn', {}, lang))}</button>
+            <button type="button" data-action="scan-again" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 t-caption">${esc(t('scanRetakeBtn', {}, lang))}</button>
         </div>`
         : '';
 
     const hasAnyOtherData = Boolean(f.name?.value || regNotFoundList.length || String(draft.rawText || '').trim());
     const eanOnlyHintHtml = (!nonLatinWarnHtml && draft.parsedBarcodes?.length > 0 && !hasAnyOtherData)
-        ? `<div id="scan-ean-hint" class="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 leading-relaxed">${esc(t('scanEanOnlyHint', {}, lang))}</div>`
+        ? `<div id="scan-ean-hint" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] t-caption text-[var(--color-primary-text)] leading-relaxed">${esc(t('scanEanOnlyHint', {}, lang))}</div>`
         : '';
 
     const diagPanelHtml = `
-        <details id="scan-diag-panel" class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200">
-            <summary class="cursor-pointer font-bold text-slate-700 dark:text-slate-200 select-none">${esc(t('scanDiagTitle', {}, lang))}</summary>
-            <div class="mt-2 space-y-1 text-[11px]">
+        <details id="scan-diag-panel" class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)]">
+            <summary class="cursor-pointer font-bold text-[var(--text-main)] select-none">${esc(t('scanDiagTitle', {}, lang))}</summary>
+            <div class="mt-2 space-y-1 t-caption">
                 <div><span class="font-bold">${esc(t('scanDiagMethodLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.method || 'none')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagScoreLabel', {}, lang))}</span> <span dir="ltr">${esc(String(Number(draft.diag?.score ?? 0).toFixed(2)))}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagReasonLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.reason || '—')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
-                <pre dir="ltr" class="p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono text-[10px]">${esc(draft.rawText || '—')}</pre>
+                <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono text-[10px]">${esc(draft.rawText || '—')}</pre>
             </div>
         </details>`;
 
     const prescriptionNoticeHtml = `
-        <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+        <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)] leading-relaxed">
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
@@ -846,17 +846,17 @@ export function renderScanGuideSuggestions(query, { guide = dgState.guide, lang 
             box.classList.add('hidden');
             return [];
         }
-        box.innerHTML = `<p class="text-[11px] text-slate-600 dark:text-slate-300 px-1">${esc(t('scanGuideQuickPickEmpty', {}, lang))}</p>`;
+        box.innerHTML = `<p class="t-caption text-[var(--text-muted)] px-1">${esc(t('scanGuideQuickPickEmpty', {}, lang))}</p>`;
         box.classList.remove('hidden');
         return [];
     }
     box.innerHTML = `
-        <div class="text-[11px] font-bold text-indigo-900 dark:text-indigo-200 px-1">${esc(t('scanGuideQuickPickTitle', {}, lang))}</div>
+        <div class="t-caption font-bold text-[var(--color-primary-text)] px-1">${esc(t('scanGuideQuickPickTitle', {}, lang))}</div>
         <div class="space-y-1 max-h-44 overflow-y-auto">
             ${items.map((it) => `
-                <button type="button" data-action="scan-pick-guide-item" data-drug-id="${esc(it.drugId)}" data-product-index="${it.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:border-indigo-400 transition-colors">
-                    <div class="text-xs font-black text-slate-900 dark:text-slate-100">${esc(it.title)}</div>
-                    ${it.sub ? `<div class="text-[11px] text-slate-600 dark:text-slate-300">${esc(it.sub)}</div>` : ''}
+                <button type="button" data-action="scan-pick-guide-item" data-drug-id="${esc(it.drugId)}" data-product-index="${it.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--color-primary)] transition-colors">
+                    <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(it.title)}</div>
+                    ${it.sub ? `<div class="t-caption text-[var(--text-muted)]">${esc(it.sub)}</div>` : ''}
                 </button>`).join('')}
         </div>`;
     box.classList.remove('hidden');

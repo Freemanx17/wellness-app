@@ -446,6 +446,21 @@ html.high-contrast .brand-title {
         background-color: var(--bg-surface);
     }
 
+    .dialog-card {
+        width: 100%;
+        background-color: var(--bg-surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 1.5rem;
+        max-height: 90vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+    }
+    html.high-contrast .dialog-card {
+        border-width: 1.5px;
+    }
+
     .field {
         width: 100%;
         min-height: 48px;
@@ -646,17 +661,21 @@ html.high-contrast .brand-title {
         transform: scale(0.92);
     }
 
-    /* قسم المزيد والجدول الأسبوعي القابل للطي */
+    /* قسم المزيد والجدول الأسبوعي والخصائص المتقدمة القابلة للطي */
     #daily-more-section > summary,
-    #weekly-accordion details > summary {
+    #weekly-accordion details > summary,
+    #add-advanced-section > summary {
         list-style: none;
     }
     #daily-more-section > summary::-webkit-details-marker,
-    #weekly-accordion details > summary::-webkit-details-marker {
+    #weekly-accordion details > summary::-webkit-details-marker,
+    #add-advanced-section > summary::-webkit-details-marker {
         display: none;
     }
     #daily-more-section[open] #daily-more-chev,
-    #weekly-accordion details[open] .weekly-chev {
+    #weekly-accordion details[open] .weekly-chev,
+    #add-advanced-section[open] #add-adv-chev,
+    [data-action="toggle-section"][aria-expanded="true"] .settings-chev {
         transform: rotate(180deg);
     }
 

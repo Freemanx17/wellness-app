@@ -17,6 +17,7 @@ import {
 } from '../lib/drugGuide.js';
 import { invalidateDrugGuideCache } from './drugGuide.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from '../lib/i18n.js';
+import { ICONS } from '../lib/icons.js';
 import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
 import { getModules, isModuleEnabled, setModuleEnabled } from '../lib/modules.js';
 import { canShare, shareJsonFile, shareText } from '../lib/native.js';
@@ -120,7 +121,7 @@ export function updateThemeButtons() {
     [['theme-dark', true], ['theme-light', false]].forEach(([id, d]) => {
         const btn = document.getElementById(id);
         if (!btn) return;
-        btn.className = 'flex-1 ' + (uiState.isDark === d ? 'btn-primary' : 'btn-secondary');
+        btn.className = 'segmented-btn' + (uiState.isDark === d ? ' is-active' : '');
         btn.setAttribute('aria-pressed', String(uiState.isDark === d));
     });
 }
@@ -148,7 +149,7 @@ export function updateFontButtons() {
     [1, 2, 3].forEach(l => {
         const btn = document.getElementById('font-' + l);
         if (!btn) return;
-        btn.className = 'flex-1 ' + (getFontLevel() === l ? 'btn-primary' : 'btn-secondary') +
+        btn.className = 'segmented-btn' + (getFontLevel() === l ? ' is-active' : '') +
             ' ' + ({ 1: 'text-xs', 2: 'text-sm', 3: 'text-base' })[l];
         btn.setAttribute('aria-pressed', String(getFontLevel() === l));
     });
@@ -166,7 +167,7 @@ export function updateLangButtons() {
     ['ar', 'fr', 'en'].forEach(code => {
         const btn = document.getElementById('lang-' + code);
         if (!btn) return;
-        btn.className = 'flex-1 ' + (active === code ? 'btn-primary' : 'btn-secondary');
+        btn.className = 'segmented-btn' + (active === code ? ' is-active' : '');
         btn.setAttribute('aria-pressed', String(active === code));
     });
 }
@@ -256,12 +257,12 @@ export function renderModulesSettings() {
     box.innerHTML = defs.map(([key, titleKey, descKey]) => {
         const lockedByGuide = key === 'scanner' && !mods.drugGuide;
         return `
-        <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 ${lockedByGuide ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} min-h-[56px]">
+        <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${lockedByGuide ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} min-h-[56px]">
             <input type="checkbox" ${mods[key] ? 'checked' : ''} ${lockedByGuide ? 'disabled' : ''} data-action="toggle-module" data-module-key="${key}" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
             <div class="space-y-0.5">
-                <div class="text-xs font-black text-slate-800 dark:text-slate-100">${esc(t(titleKey, {}, lang))}</div>
-                <div class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t(descKey, {}, lang))}</div>
-                ${lockedByGuide ? `<div class="text-[11px] font-bold text-amber-800 dark:text-amber-300 pt-0.5">${esc(t('scannerRequiresDrugGuide', {}, lang))}</div>` : ''}
+                <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(t(titleKey, {}, lang))}</div>
+                <div class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t(descKey, {}, lang))}</div>
+                ${lockedByGuide ? `<div class="t-caption font-bold text-[var(--color-warning)] pt-0.5">${esc(t('scannerRequiresDrugGuide', {}, lang))}</div>` : ''}
             </div>
         </label>`;
     }).join('');
@@ -388,9 +389,9 @@ export function renderDrugGuideUpdateBox(opts = {}) {
 
     const pending = dgUpdateState.pendingUpdate;
     const pendingHtml = pending ? `
-        <div class="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 rounded-2xl p-3 space-y-2 text-xs">
-            <div class="font-bold text-indigo-900 dark:text-indigo-200">${esc(t('drugGuideUpdateAvailable', { version: pending.version, date: pending.date || '—' }, lang))}</div>
-            <div class="flex justify-between gap-2 text-indigo-800 dark:text-indigo-300">
+        <div class="bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] rounded-2xl p-3 space-y-2 t-caption">
+            <div class="font-bold text-[var(--color-primary-text)]">${esc(t('drugGuideUpdateAvailable', { version: pending.version, date: pending.date || '—' }, lang))}</div>
+            <div class="flex justify-between gap-2 text-[var(--text-main)]">
                 <span>${esc(t('drugGuideDownloadSizeLabel', {}, lang))}</span>
                 <span class="font-bold" dir="ltr">${esc(formatBytes(pending.bytes))}</span>
             </div>
@@ -400,12 +401,12 @@ export function renderDrugGuideUpdateBox(opts = {}) {
         </div>` : '';
 
     const toneCls = dgUpdateState.statusTone === 'warn'
-        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+        ? 'bg-[var(--color-warning-bg)] border-[var(--color-warning-border)] text-[var(--color-warning)]'
         : dgUpdateState.statusTone === 'ok'
-            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60 text-emerald-900 dark:text-emerald-200'
-            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
+            ? 'bg-[var(--color-success-bg)] border-[var(--color-success-border)] text-[var(--color-success)]'
+            : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-muted)]';
     const statusHtml = dgUpdateState.statusMessage
-        ? `<div id="dg-update-status" class="border rounded-2xl p-3 text-xs leading-relaxed ${toneCls}">${esc(dgUpdateState.statusMessage)}</div>`
+        ? `<div id="dg-update-status" class="border rounded-2xl p-3 t-caption leading-relaxed ${toneCls}">${esc(dgUpdateState.statusMessage)}</div>`
         : '';
 
     const rollbackHtml = hasPrev ? `
@@ -414,18 +415,18 @@ export function renderDrugGuideUpdateBox(opts = {}) {
         </button>` : '';
 
     box.innerHTML = `
-        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2.5 text-xs">
+        <div class="bg-[var(--bg-subtle)] p-3.5 rounded-2xl border border-[var(--border-subtle)] space-y-2.5 t-caption">
             <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
-                <span class="font-bold text-slate-800 dark:text-slate-100">${esc(t('drugGuideAutoUpdateLabel', {}, lang))}</span>
+                <span class="font-bold text-[var(--text-main)]">${esc(t('drugGuideAutoUpdateLabel', {}, lang))}</span>
                 <input type="checkbox" id="dg-auto-update-check" data-action="dg-toggle-auto-update" ${autoOn ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
             </label>
             <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
-                <span class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideWifiOnlyLabel', {}, lang))}</span>
+                <span class="font-bold text-[var(--text-main)]">${esc(t('drugGuideWifiOnlyLabel', {}, lang))}</span>
                 <input type="checkbox" id="dg-wifi-only-check" data-action="dg-toggle-wifi-only" ${wifiOnly ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
             </label>
-            <div class="pt-1 border-t border-slate-200 dark:border-slate-700 space-y-1">
-                <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-slate-800 dark:text-slate-100" dir="ltr">${esc(lastChecked)}</span></div>
-                <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-slate-800 dark:text-slate-100" dir="ltr">${esc(lastUpdated)}</span></div>
+            <div class="pt-1 border-t border-[var(--border-subtle)] space-y-1">
+                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastChecked)}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastUpdated)}</span></div>
             </div>
             <button type="button" id="dg-check-update-btn" data-action="dg-check-update" ${busy ? 'disabled' : ''} class="w-full btn-secondary">
                 ${esc(t(dgUpdateState.checking ? 'drugGuideChecking' : 'drugGuideCheckNowBtn', {}, lang))}
@@ -434,7 +435,7 @@ export function renderDrugGuideUpdateBox(opts = {}) {
         ${pendingHtml}
         ${statusHtml}
         ${rollbackHtml}
-        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">${esc(t('drugGuideUpdatePrivacyNote', {}, lang))}</p>`;
+        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('drugGuideUpdatePrivacyNote', {}, lang))}</p>`;
     return true;
 }
 
@@ -634,7 +635,7 @@ export async function renderDrugGuideInfo(opts = {}) {
         renderDrugGuideUpdateBox(opts);
         return null;
     }
-    box.innerHTML = `<div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">${esc(t('drugGuideLoading', {}, lang))}</div>`;
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-muted)]">${esc(t('drugGuideLoading', {}, lang))}</div>`;
     const loader = opts.loader || loadDrugGuide;
     let guide = null;
     try {
@@ -653,7 +654,7 @@ export async function renderDrugGuideInfo(opts = {}) {
     const curLang = opts.lang || getLang();
     if (!guide || !guide.meta || typeof guide.meta.version !== 'string') {
         currentBox.innerHTML = `
-            <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <div class="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-muted)] leading-relaxed">
                 ${esc(t('drugGuideUnavailable', {}, curLang))}
             </div>`;
         dgUpdateState.hasPrevious = await (opts.hasPreviousFn || hasPreviousDrugGuide)();
@@ -666,15 +667,15 @@ export async function renderDrugGuideInfo(opts = {}) {
     const edition = formatNomenclatureEdition(meta.nomenclature?.edition, curLang);
     const disclaimer = (meta.disclaimer && (meta.disclaimer[curLang] || meta.disclaimer.en || meta.disclaimer.ar)) || '';
     currentBox.innerHTML = `
-        <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
-            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideVersionLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(meta.version)}</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideDateLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(meta.date || '—')}</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideSubstancesLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(String(meta.count ?? 0))}</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuidePresentationsLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(String(meta.productCount ?? 0))}</span></div>
-            <div class="flex justify-between gap-2"><span class="text-slate-600 dark:text-slate-300">${esc(t('drugGuideNomenclatureLabel', {}, curLang))}</span><span class="font-bold text-slate-800 dark:text-slate-100">${esc(edition)}</span></div>
+        <div class="bg-[var(--bg-subtle)] p-3.5 rounded-2xl border border-[var(--border-subtle)] space-y-2 t-caption">
+            <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideVersionLabel', {}, curLang))}</span><span class="font-bold text-[var(--text-main)]"><bdi>${esc(meta.version)}</bdi></span></div>
+            <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideDateLabel', {}, curLang))}</span><span class="font-bold text-[var(--text-main)]"><bdi>${esc(meta.date || '—')}</bdi></span></div>
+            <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideSubstancesLabel', {}, curLang))}</span><span class="font-bold text-[var(--text-main)] tabular-nums">${esc(String(meta.count ?? 0))}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuidePresentationsLabel', {}, curLang))}</span><span class="font-bold text-[var(--text-main)] tabular-nums">${esc(String(meta.productCount ?? 0))}</span></div>
+            <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideNomenclatureLabel', {}, curLang))}</span><span class="font-bold text-[var(--text-main)]">${esc(edition)}</span></div>
         </div>
-        ${disclaimer ? `<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(disclaimer)}</div>` : ''}
-        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('drugGuideUnreviewedNotice', {}, curLang))}</p>`;
+        ${disclaimer ? `<div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-2xl p-3 t-caption text-[var(--color-warning)] leading-relaxed">${esc(disclaimer)}</div>` : ''}
+        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('drugGuideUnreviewedNotice', {}, curLang))}</p>`;
     renderDrugGuideUpdateBox(opts);
     return { available: true, version: meta.version };
 }
@@ -700,18 +701,19 @@ export function renderGuide() {
     if (!container) return;
     const lang = getLang();
     const steps = GUIDE_STEPS[lang] || GUIDE_STEPS.ar;
+    const stepIcons = [ICONS.pill, ICONS.check, ICONS.bell, ICONS.flame, ICONS.stethoscope, ICONS.shield];
     const disclaimer = lang === 'fr'
         ? '⚕️ Application d’organisation et de rappel uniquement ; ne remplace pas un avis médical.'
         : lang === 'en'
             ? '⚕️ For personal tracking and reminders only; does not replace medical advice.'
             : '⚕️ هذا التطبيق للتذكير والتنظيم فقط، ولا يغني عن استشارة الطبيب أو الصيدلي.';
     container.innerHTML = steps.map((st, i) => `
-        <div class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm flex gap-3.5">
-            <div class="w-11 h-11 rounded-2xl bg-[var(--color-primary)] text-white flex items-center justify-center text-lg shrink-0 shadow-sm" aria-hidden="true">${st[0]}</div>
-            <div class="space-y-1"><h4 class="calli text-lg text-slate-900 dark:text-slate-100">${i + 1}. ${esc(st[1])}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(st[2])}</p></div>
+        <div class="card p-4 flex gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] flex items-center justify-center shrink-0" aria-hidden="true">${stepIcons[i] || ICONS.info}</div>
+            <div class="space-y-1"><h4 class="t-title text-[var(--text-main)]">${i + 1}. ${esc(st[1])}</h4><p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(st[2])}</p></div>
         </div>`).join('') + `
         <button type="button" data-action="open-add-modal" class="w-full btn-primary">${esc(t('addFirstMed', {}, lang))}</button>
-        <p class="text-xs text-slate-600 dark:text-slate-300 text-center leading-relaxed px-4">${esc(disclaimer)}</p>`;
+        <p class="t-caption text-[var(--text-muted)] text-center leading-relaxed px-4">${esc(disclaimer)}</p>`;
 }
 
 export function renderStats() {
@@ -857,7 +859,7 @@ export function updateMotionButtons() {
     ['auto', 'full', 'low'].forEach(k => {
         const btn = document.getElementById('motion-' + k);
         if (!btn) return;
-        btn.className = 'flex-1 ' + (motionMode() === k ? 'btn-primary' : 'btn-secondary');
+        btn.className = 'segmented-btn' + (motionMode() === k ? ' is-active' : '');
         btn.setAttribute('aria-pressed', String(motionMode() === k));
     });
 }

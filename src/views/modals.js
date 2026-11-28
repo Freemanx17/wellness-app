@@ -110,7 +110,7 @@ export function openDetailModal(medId, medKey = null) {
     const invHtml = formatInvChips(getInventoryStatus(med), lang);
     if (invHtml || med.expiryDate) {
         const expBadge = med.expiryDate && !getInventoryStatus(med).isExpired && !getInventoryStatus(med).isExpiringSoon
-            ? `<span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-md">${esc(fmtKey(med.expiryDate))}</span>`
+            ? `<span class="t-caption font-semibold bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-subtle)] px-2.5 py-0.5 rounded-lg">${esc(fmtKey(med.expiryDate))}</span>`
             : '';
         invBox.innerHTML = invHtml + expBadge;
         invBox.classList.remove('hidden');
@@ -430,7 +430,7 @@ function renderAddSlots() {
     tb.innerHTML = '';
     [...uiState.addSlots].sort((a, b) => a - b).forEach(sl => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300';
+        row.className = 'flex items-center justify-between gap-3 t-caption text-[var(--text-muted)]';
         const lab = document.createElement('span');
         lab.innerText = t('slotTimePrefix') + slotLabel(sl);
         const inp = document.createElement('input');
@@ -617,15 +617,16 @@ export function renderSetup(step) {
             ['🔋', 'Keep Alerts Reliable', 'Allow Exact Alarms and set battery usage to Unrestricted.', '⏰ Exact Alarms', 'Finish ✓']
         ]
     };
-    const [ico, title, desc, primaryBtn, secondaryBtn] = (copy[lang] || copy.ar)[step];
-    const dots = [0, 1, 2].map(i => `<span class="inline-block w-2.5 h-2.5 rounded-full mx-0.5 ${i === step ? 'bg-[var(--color-primary)]' : 'bg-slate-300 dark:bg-slate-700'}"></span>`).join('');
+    const stepIcons = [ICONS.sparkles, ICONS.bell, ICONS.smartphone];
+    const [, title, desc, primaryBtn, secondaryBtn] = (copy[lang] || copy.ar)[step];
+    const dots = [0, 1, 2].map(i => `<span class="inline-block w-2.5 h-2.5 rounded-full mx-0.5 ${i === step ? 'bg-[var(--color-primary)]' : 'bg-[var(--border-subtle)]'}"></span>`).join('');
     const buttons = step === 0
         ? `<button type="button" data-action="setup-step" data-step="1" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
         : step === 1
             ? `<button type="button" data-action="setup-enable" class="w-full btn-primary">${esc(primaryBtn)}</button><button type="button" data-action="setup-step" data-step="2" class="w-full btn-secondary">${esc(secondaryBtn)}</button>`
             : `<button type="button" data-action="exact-alarm" class="w-full btn-secondary">${esc(primaryBtn)}</button><button type="button" data-action="close-setup" class="w-full btn-primary">${esc(secondaryBtn)}</button>`;
 
-    document.getElementById('setup-card').innerHTML = `<div class="text-4xl" aria-hidden="true">${ico}</div><h3 class="calli text-2xl text-slate-900 dark:text-slate-100">${esc(title)}</h3><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(desc)}</p><div class="space-y-2 pt-1">${buttons}</div><div>${dots}</div>`;
+    document.getElementById('setup-card').innerHTML = `<div class="w-14 h-14 rounded-2xl bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] flex items-center justify-center mx-auto" aria-hidden="true">${stepIcons[step] || ICONS.sparkles}</div><h3 class="t-display text-[var(--text-main)]">${esc(title)}</h3><p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(desc)}</p><div class="space-y-2 pt-1">${buttons}</div><div>${dots}</div>`;
 }
 
 export async function setupEnable() {
@@ -644,34 +645,34 @@ export function renderEmergencyCardBody() {
         .sort((a, b) => a.order - b.order);
 
     if (!hasMedProfileData(prof) && !activeMeds.length) {
-        body.innerHTML = `<div class="p-6 text-center text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-2xl leading-relaxed">${esc(t('emergencyCardEmpty', {}, lang))}</div>`;
+        body.innerHTML = `<div class="p-6 text-center t-caption text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl leading-relaxed">${esc(t('emergencyCardEmpty', {}, lang))}</div>`;
         return;
     }
 
     const blocks = [];
     if (userName || prof.bloodType) {
         blocks.push(`
-            <div class="bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 p-4 rounded-2xl flex items-center justify-between gap-3">
-                <div class="font-black text-sm text-slate-900 dark:text-white truncate">${esc(userName || 'Wellness')}</div>
-                ${prof.bloodType ? `<span class="px-3 py-1 rounded-xl bg-rose-600 text-white font-black text-sm shrink-0">${esc(prof.bloodType)}</span>` : ''}
+            <div class="bg-[var(--color-danger-bg)] border border-[var(--color-danger-border)] p-4 rounded-2xl flex items-center justify-between gap-3">
+                <div class="t-body font-extrabold text-[var(--text-main)] truncate"><bdi>${esc(userName || 'Wellness')}</bdi></div>
+                ${prof.bloodType ? `<span class="px-3 py-1 rounded-xl bg-[var(--color-danger)] text-white font-black t-body shrink-0"><bdi>${esc(prof.bloodType)}</bdi></span>` : ''}
             </div>
         `);
     }
     if (prof.allergies) {
-        blocks.push(`<div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-amber-900 dark:text-amber-300">⚠️ ${esc(t('allergiesLabel', {}, lang))}</div><p class="text-slate-800 dark:text-slate-100 leading-relaxed font-semibold">${esc(prof.allergies)}</p></div>`);
+        blocks.push(`<div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] p-3.5 rounded-2xl space-y-1"><div class="font-extrabold t-caption text-[var(--color-warning)] flex items-center gap-1.5"><span aria-hidden="true">${ICONS.alertTriangle}</span><span>${esc(t('allergiesLabel', {}, lang))}</span></div><p class="t-body text-[var(--text-main)] leading-relaxed font-semibold">${esc(prof.allergies)}</p></div>`);
     }
     if (prof.conditions) {
-        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('conditionsLabel', {}, lang))}</div><p class="text-slate-700 dark:text-slate-200 leading-relaxed">${esc(prof.conditions)}</p></div>`);
+        blocks.push(`<div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3.5 rounded-2xl space-y-1"><div class="font-extrabold t-caption text-[var(--text-main)]">${esc(t('conditionsLabel', {}, lang))}</div><p class="t-body text-[var(--text-main)] leading-relaxed">${esc(prof.conditions)}</p></div>`);
     }
     if (prof.emergencyName || prof.emergencyPhone) {
         const telClean = prof.emergencyPhone.replace(/[^\d+]/g, '');
         const phoneHtml = telClean
-            ? `<a href="tel:${esc(telClean)}" class="inline-flex items-center gap-1 font-black text-[var(--color-primary)] dark:text-indigo-300 underline" dir="ltr">📞 ${esc(prof.emergencyPhone)}</a>`
+            ? `<a href="tel:${esc(telClean)}" class="inline-flex items-center gap-1 font-extrabold t-body text-[var(--color-primary-text)] underline" dir="ltr"><bdi>${esc(prof.emergencyPhone)}</bdi></a>`
             : '';
-        blocks.push(`<div class="bg-indigo-50 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800 p-3.5 rounded-2xl space-y-1"><div class="font-black text-slate-800 dark:text-slate-100">${esc(t('emergencyNameLabel', {}, lang))}</div><div class="flex items-center justify-between gap-2 flex-wrap"><span class="font-bold text-slate-900 dark:text-white">${esc(prof.emergencyName)}</span>${phoneHtml}</div></div>`);
+        blocks.push(`<div class="bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] p-3.5 rounded-2xl space-y-1"><div class="font-extrabold t-caption text-[var(--color-primary-text)]">${esc(t('emergencyNameLabel', {}, lang))}</div><div class="flex items-center justify-between gap-2 flex-wrap"><span class="font-bold t-body text-[var(--text-main)]"><bdi>${esc(prof.emergencyName)}</bdi></span>${phoneHtml}</div></div>`);
     }
     if (activeMeds.length) {
-        blocks.push(`<div class="bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-3.5 rounded-2xl space-y-2"><div class="font-black text-slate-800 dark:text-slate-100">💊 ${esc(t('emergencyActiveMeds', {}, lang))}</div><div class="space-y-1.5">${activeMeds.map(m => `<div class="flex justify-between gap-2 border-b last:border-b-0 border-slate-200/70 dark:border-slate-700/70 pb-1 last:pb-0"><span class="font-bold text-slate-900 dark:text-slate-100 truncate">${medIcon(m)} ${esc(m.name)}</span><span class="text-slate-600 dark:text-slate-300 shrink-0">${esc(m.dose)}</span></div>`).join('')}</div></div>`);
+        blocks.push(`<div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3.5 rounded-2xl space-y-2"><div class="font-extrabold t-caption text-[var(--text-main)] flex items-center gap-1.5"><span class="text-[var(--color-primary-text)]" aria-hidden="true">${ICONS.pill}</span><span>${esc(t('emergencyActiveMeds', {}, lang))}</span></div><div class="space-y-1.5">${activeMeds.map(m => `<div class="flex justify-between gap-2 border-b last:border-b-0 border-[var(--border-subtle)] pb-1.5 last:pb-0 t-caption"><span class="font-bold text-[var(--text-main)] truncate"><bdi>${medIcon(m)} ${esc(m.name)}</bdi></span><span class="text-[var(--text-muted)] shrink-0"><bdi>${esc(m.dose)}</bdi></span></div>`).join('')}</div></div>`);
     }
     body.innerHTML = blocks.join('');
 }
@@ -1065,14 +1066,14 @@ export function renderInboxList() {
     }
 
     if (list.length === 0) {
-        box.innerHTML = `<div class="p-8 text-center text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 rounded-2xl space-y-2"><div class="text-2xl" aria-hidden="true">🔕</div><div>${esc(t('inboxEmpty', {}, lang))}</div></div>`;
+        box.innerHTML = `<div class="p-8 text-center t-caption text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl space-y-2.5"><div class="text-[var(--color-primary)]" aria-hidden="true">${ICONS.emptyInbox}</div><div>${esc(t('inboxEmpty', {}, lang))}</div></div>`;
         return;
     }
 
     box.innerHTML = list.map(item => {
         const unreadCls = item.read
-            ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700'
-            : 'bg-indigo-50/80 dark:bg-indigo-950/35 border-[var(--color-primary)]/50';
+            ? 'bg-[var(--bg-subtle)] border-[var(--border-subtle)]'
+            : 'bg-[var(--color-primary-soft)] border-[var(--color-primary)]/50';
         const dot = item.read
             ? ''
             : '<span class="w-2.5 h-2.5 rounded-full bg-[var(--color-primary)] shrink-0" aria-hidden="true"></span>';
@@ -1083,13 +1084,13 @@ export function renderInboxList() {
                         <div class="flex items-center gap-1.5 min-w-0">
                             ${dot}
                             <span aria-hidden="true">${inboxTypeIcon(item.type)}</span>
-                            <span class="text-xs font-black text-slate-800 dark:text-slate-100 truncate">${esc(cleanInboxTitle(item.title))}</span>
+                            <span class="t-caption font-extrabold text-[var(--text-main)] truncate">${esc(cleanInboxTitle(item.title))}</span>
                         </div>
-                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">${esc(formatInboxTime(item.createdAt, lang))}</span>
+                        <span class="t-caption font-semibold text-[var(--text-muted)] shrink-0 tabular-nums">${esc(formatInboxTime(item.createdAt, lang))}</span>
                     </div>
-                    ${item.body ? `<p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(item.body)}</p>` : ''}
+                    ${item.body ? `<p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(item.body)}</p>` : ''}
                 </button>
-                <button type="button" data-action="inbox-delete" data-id="${esc(item.id)}" aria-label="${esc(t('inboxDeleteOne', {}, lang))}" class="touch-target shrink-0 flex items-center justify-center text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition">
+                <button type="button" data-action="inbox-delete" data-id="${esc(item.id)}" aria-label="${esc(t('inboxDeleteOne', {}, lang))}" class="icon-btn shrink-0 text-[var(--color-danger)]">
                     ${ICONS.trash}
                 </button>
             </div>`;

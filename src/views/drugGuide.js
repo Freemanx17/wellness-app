@@ -1,6 +1,7 @@
 import { MED_TYPES } from '../lib/constants.js';
 import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
+import { ICONS } from '../lib/icons.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
@@ -106,8 +107,8 @@ function getDisclaimerText(guide, lang) {
         || t('drugGuideDefaultDisclaimer', {}, lang);
 }
 
-function renderStatusCard(message) {
-    return `<div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(message)}</div>`;
+function renderStatusCard(message, icon = ICONS.emptyDrugGuide) {
+    return `<div class="card p-6 text-center space-y-2.5"><div class="text-[var(--color-primary)]" aria-hidden="true">${icon}</div><p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(message)}</p></div>`;
 }
 
 export function renderDrugGuideResults(opts = {}) {
@@ -140,7 +141,7 @@ export function renderDrugGuideResults(opts = {}) {
 
     const hits = combineDrugGuideSearch(guide, q, MAX_SEARCH_RESULTS);
     if (hits.length === 0) {
-        box.innerHTML = renderStatusCard(t('drugGuideNoResults', {}, lang));
+        box.innerHTML = renderStatusCard(t('drugGuideNoResults', {}, lang), ICONS.emptySearch);
         return [];
     }
 
@@ -148,27 +149,27 @@ export function renderDrugGuideResults(opts = {}) {
         const d = describeDrug(guide, drug, lang);
         const badges = [];
         if (drug.reviewStatus === 'unreviewed') {
-            badges.push(`<span class="text-[11px] font-bold bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 px-2 py-0.5 rounded-md">${esc(t('drugGuideBadgeUnreviewed', {}, lang))}</span>`);
+            badges.push(`<span class="t-caption font-bold bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] text-[var(--color-warning)] px-2 py-0.5 rounded-md">${esc(t('drugGuideBadgeUnreviewed', {}, lang))}</span>`);
         }
         if (drug.descriptionSource === null) {
-            badges.push(`<span class="text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-md">${esc(t('drugGuideBadgeIdentityOnly', {}, lang))}</span>`);
+            badges.push(`<span class="t-caption font-bold bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-main)] px-2 py-0.5 rounded-md">${esc(t('drugGuideBadgeIdentityOnly', {}, lang))}</span>`);
         }
-        badges.push(`<span class="text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc(t('drugGuidePresentationsCount', { n: d.productCount }, lang))}</span>`);
+        badges.push(`<span class="t-caption font-semibold bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] px-2 py-0.5 rounded-md">${esc(t('drugGuidePresentationsCount', { n: d.productCount }, lang))}</span>`);
 
         const innLine = d.inn && d.inn.toLowerCase() !== String(d.title || '').toLowerCase()
-            ? `<p class="text-xs text-slate-600 dark:text-slate-300 font-medium">${esc(d.inn)}</p>`
+            ? `<p class="t-caption text-[var(--text-muted)] font-medium"><bdi>${esc(d.inn)}</bdi></p>`
             : '';
         const matchBrandsLine = matchedBrands.length > 0
-            ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${esc(matchedBrands.join(' · '))}</p>`
+            ? `<p class="t-caption text-[var(--text-muted)] truncate"><bdi>${esc(matchedBrands.join(' · '))}</bdi></p>`
             : '';
         const matchRegLine = matchedRegNumbers.length > 0
-            ? `<p class="text-[11px] font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: ${matchedRegNumbers.map((r) => `<bdi dir="ltr">${esc(r)}</bdi>`).join(' · ')}</p>`
+            ? `<p class="t-caption font-bold text-[var(--color-primary-text)]">${esc(t('drugGuideRegLabel', {}, lang))}: ${matchedRegNumbers.map((r) => `<bdi dir="ltr">${esc(r)}</bdi>`).join(' · ')}</p>`
             : '';
 
-        return `<div role="button" tabindex="0" data-action="dg-open-drug" data-drug-id="${esc(drug.id)}" class="bg-white dark:bg-slate-900 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer space-y-2 min-h-[64px]">
+        return `<div role="button" tabindex="0" data-action="dg-open-drug" data-drug-id="${esc(drug.id)}" class="card p-4 cursor-pointer space-y-2 min-h-[64px]">
             <div class="flex items-start justify-between gap-2">
-                <h3 class="font-black text-sm text-slate-900 dark:text-slate-100 leading-snug">${esc(d.title)}</h3>
-                <span class="text-slate-400 shrink-0" aria-hidden="true">›</span>
+                <h3 class="t-title text-[var(--text-main)] leading-snug"><bdi>${esc(d.title)}</bdi></h3>
+                <span class="inline-flex rtl:rotate-180 text-[var(--text-muted)] shrink-0" aria-hidden="true">${ICONS.chevronRight}</span>
             </div>
             ${innLine}
             ${matchBrandsLine}
@@ -178,7 +179,7 @@ export function renderDrugGuideResults(opts = {}) {
     }).join('');
 
     const capNote = hits.length >= MAX_SEARCH_RESULTS
-        ? `<p class="text-[11px] text-center text-slate-500 dark:text-slate-400 px-2">${esc(t('drugGuideMaxResultsNote', { n: MAX_SEARCH_RESULTS }, lang))}</p>`
+        ? `<p class="t-caption text-center text-[var(--text-muted)] px-2">${esc(t('drugGuideMaxResultsNote', { n: MAX_SEARCH_RESULTS }, lang))}</p>`
         : '';
 
     box.innerHTML = cardsHtml + capNote;
@@ -332,44 +333,44 @@ export function renderDrugGuideDetail(opts = {}) {
 
     const badges = [];
     if (drug.reviewStatus === 'unreviewed') {
-        badges.push(`<span class="text-[11px] font-bold bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeUnreviewed', {}, lang))}</span>`);
+        badges.push(`<span class="t-caption font-bold bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] text-[var(--color-warning)] px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeUnreviewed', {}, lang))}</span>`);
     }
     if (drug.descriptionSource === null) {
-        badges.push(`<span class="text-[11px] font-bold bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeIdentityOnly', {}, lang))}</span>`);
+        badges.push(`<span class="t-caption font-bold bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-main)] px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeIdentityOnly', {}, lang))}</span>`);
     } else {
-        badges.push(`<span class="text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-[var(--color-primary)] dark:text-indigo-200 px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeAssistive', {}, lang))}</span>`);
+        badges.push(`<span class="t-caption font-bold bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] px-2.5 py-1 rounded-lg">${esc(t('drugGuideBadgeAssistive', {}, lang))}</span>`);
     }
 
     let describedHtml = '';
     if (drug.descriptionSource === null) {
-        describedHtml = `<div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`;
+        describedHtml = `<div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3.5 t-caption text-[var(--text-main)] leading-relaxed">${esc(t('drugGuideIdentityOnlyNotice', {}, lang))}</div>`;
     } else {
         const blocks = [];
         if (d.classLabel && drug.class && drug.class !== 'unclassified') {
-            blocks.push(`<div><div class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideClassLabel', {}, lang))}</div><div class="text-slate-600 dark:text-slate-300 mt-0.5">${esc(d.classLabel)}</div></div>`);
+            blocks.push(`<div><div class="font-bold text-[var(--text-main)]">${esc(t('drugGuideClassLabel', {}, lang))}</div><div class="text-[var(--text-muted)] mt-0.5">${esc(d.classLabel)}</div></div>`);
         }
         if (Array.isArray(drug.uses) && drug.uses.length > 0 && d.usesText) {
-            blocks.push(`<div><div class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideUsesLabel', {}, lang))}</div><div class="text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">${esc(d.usesText)}</div></div>`);
+            blocks.push(`<div><div class="font-bold text-[var(--text-main)]">${esc(t('drugGuideUsesLabel', {}, lang))}</div><div class="text-[var(--text-muted)] mt-0.5 leading-relaxed">${esc(d.usesText)}</div></div>`);
         }
         const notes = (d.notes || []).filter(Boolean);
         if (notes.length > 0) {
-            blocks.push(`<div><div class="font-bold text-amber-900 dark:text-amber-300">${esc(t('drugGuideFlagsLabel', {}, lang))}</div><ul class="mt-1 space-y-1 text-amber-900 dark:text-amber-200">${notes.map((n) => `<li>• ${esc(n)}</li>`).join('')}</ul></div>`);
+            blocks.push(`<div><div class="font-bold text-[var(--color-warning)]">${esc(t('drugGuideFlagsLabel', {}, lang))}</div><ul class="mt-1 space-y-1 text-[var(--color-warning)]">${notes.map((n) => `<li>• ${esc(n)}</li>`).join('')}</ul></div>`);
         }
         if (blocks.length > 0) {
-            describedHtml = `<div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 space-y-2.5 text-xs">${blocks.join('')}</div>`;
+            describedHtml = `<div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5 t-caption">${blocks.join('')}</div>`;
         }
     }
 
     const officialStatusHtml = `
-        <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3.5 text-xs space-y-1">
-            <div class="font-bold text-slate-700 dark:text-slate-200">${esc(t('drugGuideOfficialStatusLabel', {}, lang))}</div>
-            <div class="font-bold text-slate-900 dark:text-slate-100">${esc(d.statusLabel || drug.status || '—')}</div>
+        <div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3.5 t-caption space-y-1">
+            <div class="font-bold text-[var(--text-muted)]">${esc(t('drugGuideOfficialStatusLabel', {}, lang))}</div>
+            <div class="font-bold text-[var(--text-main)]">${esc(d.statusLabel || drug.status || '—')}</div>
         </div>`;
 
     const forms = Array.isArray(drug.forms) ? drug.forms : [];
     const formsHtml = forms.length > 0 ? `
         <div class="space-y-2">
-            <h4 class="font-black text-xs text-slate-700 dark:text-slate-200">${esc(t('drugGuideFormsLabel', {}, lang))}</h4>
+            <h4 class="font-extrabold t-caption text-[var(--text-main)]">${esc(t('drugGuideFormsLabel', {}, lang))}</h4>
             <div class="space-y-2">
                 ${forms.map((f, fIdx) => {
                     const formType = MED_TYPES[f.type] ? f.type : 'other';
@@ -379,12 +380,12 @@ export function renderDrugGuideDetail(opts = {}) {
                     const isSelectedForm = dgState.selectedFormIndex === fIdx;
                     const strengthsChips = strengths.map((s) => {
                         const active = isSelectedForm && dgState.selectedStrength === s;
-                        return `<button type="button" data-action="dg-select-form" data-form-index="${fIdx}" data-strength="${esc(s)}" class="px-2.5 py-1 rounded-xl text-xs font-bold border transition ${active ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'}">${esc(s)}</button>`;
+                        return `<button type="button" data-action="dg-select-form" data-form-index="${fIdx}" data-strength="${esc(s)}" class="px-2.5 py-1 rounded-xl t-caption font-bold border transition ${active ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-[var(--bg-surface)] text-[var(--text-main)] border-[var(--border-subtle)]'}"><bdi>${esc(s)}</bdi></button>`;
                     }).join('');
-                    return `<div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    return `<div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-800 dark:text-slate-100">${formIcon} ${esc(formName)}</span>
-                            ${strengths.length === 0 ? `<button type="button" data-action="dg-select-form" data-form-index="${fIdx}" data-strength="" class="px-2.5 py-1 rounded-xl text-xs font-bold border ${isSelectedForm ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'}">${esc(formName)}</button>` : ''}
+                            <span class="t-caption font-bold text-[var(--text-main)]">${formIcon} ${esc(formName)}</span>
+                            ${strengths.length === 0 ? `<button type="button" data-action="dg-select-form" data-form-index="${fIdx}" data-strength="" class="px-2.5 py-1 rounded-xl t-caption font-bold border ${isSelectedForm ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-[var(--bg-surface)] text-[var(--text-main)] border-[var(--border-subtle)]'}">${esc(formName)}</button>` : ''}
                         </div>
                         ${strengthsChips ? `<div class="flex flex-wrap gap-1.5">${strengthsChips}</div>` : ''}
                     </div>`;
@@ -408,28 +409,28 @@ export function renderDrugGuideDetail(opts = {}) {
 
     const groupsHtml = grouped.size > 0
         ? [...grouped.entries()].map(([brandName, items]) => `
-            <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 space-y-2.5">
-                <div class="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700 pb-2">
-                    <h5 class="font-black text-xs text-slate-900 dark:text-slate-100">${esc(brandName)}</h5>
-                    <span class="text-[11px] font-bold text-slate-500 dark:text-slate-400">${esc(String(items.length))}</span>
+            <div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+                    <h5 class="font-extrabold t-caption text-[var(--text-main)]"><bdi>${esc(brandName)}</bdi></h5>
+                    <span class="t-caption font-bold text-[var(--text-muted)] tabular-nums">${esc(String(items.length))}</span>
                 </div>
                 <div class="space-y-2">
                     ${items.map(({ idx, dp }) => `
-                        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 space-y-1.5 text-xs">
+                        <div class="card p-2.5 space-y-1.5 t-caption">
                             <div class="flex items-center justify-between gap-2 flex-wrap">
-                                <span class="font-bold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(dp.registrationNumber || '—')}</bdi></span>
-                                <span class="text-[11px] font-mono text-slate-600 dark:text-slate-300" dir="ltr">type: ${esc(dp.type || '—')} · origin: ${esc(dp.origin || '—')}</span>
+                                <span class="font-bold text-[var(--color-primary-text)]">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(dp.registrationNumber || '—')}</bdi></span>
+                                <span class="t-caption font-mono text-[var(--text-muted)]" dir="ltr">type: ${esc(dp.type || '—')} · origin: ${esc(dp.origin || '—')}</span>
                             </div>
-                            <div class="text-slate-700 dark:text-slate-200"><span class="font-semibold">${esc(t('drugGuideFormLabel', {}, lang))}:</span> ${esc(dp.form || '—')}</div>
-                            <div class="text-slate-700 dark:text-slate-200"><span class="font-semibold">${esc(t('drugGuideDosageLabel', {}, lang))}:</span> ${esc(dp.dosage || '—')}</div>
-                            <div class="text-slate-600 dark:text-slate-300"><span class="font-semibold">${esc(t('drugGuidePackagingLabel', {}, lang))}:</span> ${esc(dp.packaging || '—')}</div>
-                            <div class="text-slate-600 dark:text-slate-300"><span class="font-semibold">${esc(t('drugGuideLabLabel', {}, lang))}:</span> ${esc(dp.laboratory || '—')} (${esc(dp.country || '—')})</div>
-                            <button type="button" data-action="dg-add-product-to-meds" data-product-index="${idx}" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs mt-1">${esc(t('drugGuideAddToMedsBtn', {}, lang))}</button>
+                            <div class="text-[var(--text-main)]"><span class="font-semibold">${esc(t('drugGuideFormLabel', {}, lang))}:</span> ${esc(dp.form || '—')}</div>
+                            <div class="text-[var(--text-main)]"><span class="font-semibold">${esc(t('drugGuideDosageLabel', {}, lang))}:</span> <bdi>${esc(dp.dosage || '—')}</bdi></div>
+                            <div class="text-[var(--text-muted)]"><span class="font-semibold">${esc(t('drugGuidePackagingLabel', {}, lang))}:</span> ${esc(dp.packaging || '—')}</div>
+                            <div class="text-[var(--text-muted)]"><span class="font-semibold">${esc(t('drugGuideLabLabel', {}, lang))}:</span> <bdi>${esc(dp.laboratory || '—')} (${esc(dp.country || '—')})</bdi></div>
+                            <button type="button" data-action="dg-add-product-to-meds" data-product-index="${idx}" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 t-caption mt-1">${esc(t('drugGuideAddToMedsBtn', {}, lang))}</button>
                         </div>
                     `).join('')}
                 </div>
             </div>`).join('')
-        : `<div class="p-4 text-center text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-2xl">${esc(t('drugGuideNoPresentations', {}, lang))}</div>`;
+        : `<div class="p-4 text-center t-caption text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl">${esc(t('drugGuideNoPresentations', {}, lang))}</div>`;
 
     const remaining = products.length - shownCount;
     const showMoreHtml = remaining > 0
@@ -443,7 +444,7 @@ export function renderDrugGuideDetail(opts = {}) {
         ${formsHtml}
         ${addBtnHtml}
         <div class="space-y-2.5 pt-1">
-            <h4 class="font-black text-xs text-slate-700 dark:text-slate-200">${esc(t('drugGuidePresentationsSection', {}, lang))} (${esc(String(products.length))})</h4>
+            <h4 class="font-extrabold t-caption text-[var(--text-main)]">${esc(t('drugGuidePresentationsSection', {}, lang))} (${esc(String(products.length))})</h4>
             <div class="space-y-2.5">${groupsHtml}</div>
             ${showMoreHtml}
         </div>`;

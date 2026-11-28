@@ -264,7 +264,7 @@ export function applyTranslations() {
         const ol = bat.querySelector('ol');
         if (p) p.innerText = bData.intro;
         if (ol) {
-            ol.className = 'text-xs text-slate-700 dark:text-slate-200 leading-relaxed space-y-2 list-decimal ' + (lang === 'ar' ? 'pr-4' : 'pl-4');
+            ol.className = 't-caption text-[var(--text-main)] leading-relaxed space-y-2 list-decimal ps-4';
             ol.innerHTML = bData.steps.map(s => `<li>${s}</li>`).join('');
         }
     }
@@ -273,40 +273,47 @@ export function applyTranslations() {
 }
 
 function injectStaticIcons() {
-    const logo = document.getElementById('header-logo-icon');
-    if (logo) logo.innerHTML = ICONS.pill;
-    const inboxIco = document.getElementById('inbox-btn-icon');
-    if (inboxIco) inboxIco.innerHTML = ICONS.bell;
-    const fab = document.getElementById('fab-add-med');
-    if (fab) fab.innerHTML = ICONS.plus;
-    const dayPrev = document.getElementById('day-strip-prev-icon');
-    if (dayPrev) dayPrev.innerHTML = ICONS.chevronLeft;
-    const dayNext = document.getElementById('day-strip-next-icon');
-    if (dayNext) dayNext.innerHTML = ICONS.chevronRight;
-    const insightIco = document.getElementById('insight-icon');
-    if (insightIco) insightIco.innerHTML = ICONS.info;
-    const insightCloseIco = document.getElementById('insight-close-icon');
-    if (insightCloseIco) insightCloseIco.innerHTML = ICONS.close;
-    const moreIco = document.getElementById('daily-more-icon');
-    if (moreIco) moreIco.innerHTML = ICONS.layers;
-    const moreChev = document.getElementById('daily-more-chev');
-    if (moreChev) moreChev.innerHTML = ICONS.chevronDown;
-    const medsGuideIco = document.getElementById('meds-guide-icon');
-    if (medsGuideIco) medsGuideIco.innerHTML = ICONS.book;
-    const medsScanIco = document.getElementById('meds-scanner-icon');
-    if (medsScanIco) medsScanIco.innerHTML = ICONS.camera;
-    const medsSearchIco = document.getElementById('meds-search-icon');
-    if (medsSearchIco) medsSearchIco.innerHTML = ICONS.search;
-    const calPrevIco = document.getElementById('cal-prev-icon');
-    if (calPrevIco) calPrevIco.innerHTML = ICONS.chevronLeft;
-    const calNextIco = document.getElementById('cal-next-icon');
-    if (calNextIco) calNextIco.innerHTML = ICONS.chevronRight;
-    const apptCloseIco = document.getElementById('appt-close-icon');
-    if (apptCloseIco) apptCloseIco.innerHTML = ICONS.close;
-    const noteCloseIco = document.getElementById('note-close-icon');
-    if (noteCloseIco) noteCloseIco.innerHTML = ICONS.close;
-    const metricCloseIco = document.getElementById('metric-close-icon');
-    if (metricCloseIco) metricCloseIco.innerHTML = ICONS.close;
+    const iconSlots = {
+        'header-logo-icon': ICONS.pill,
+        'inbox-btn-icon': ICONS.bell,
+        'fab-add-med': ICONS.plus,
+        'day-strip-prev-icon': ICONS.chevronLeft,
+        'day-strip-next-icon': ICONS.chevronRight,
+        'insight-icon': ICONS.info,
+        'insight-close-icon': ICONS.close,
+        'daily-more-icon': ICONS.layers,
+        'daily-more-chev': ICONS.chevronDown,
+        'meds-guide-icon': ICONS.book,
+        'meds-scanner-icon': ICONS.camera,
+        'meds-search-icon': ICONS.search,
+        'cal-prev-icon': ICONS.chevronLeft,
+        'cal-next-icon': ICONS.chevronRight,
+        'appt-close-icon': ICONS.close,
+        'note-close-icon': ICONS.close,
+        'metric-close-icon': ICONS.close,
+        'dg-search-icon': ICONS.search,
+        'dg-detail-close-icon': ICONS.close,
+        'add-close-icon': ICONS.close,
+        'add-adv-chev': ICONS.chevronDown,
+        'detail-close-icon': ICONS.close,
+        'backup-pass-close-icon': ICONS.close,
+        'inbox-close-icon': ICONS.close,
+        'inbox-modal-icon': ICONS.bell,
+        'emergency-close-icon': ICONS.close,
+        'emergency-modal-icon': ICONS.heartPulse,
+        'scanner-capture-close-icon': ICONS.close,
+        'scan-review-close-icon': ICONS.close,
+        'confirm-icon': ICONS.alertTriangle,
+        'pin-lock-icon': ICONS.lock
+    };
+    Object.entries(iconSlots).forEach(([id, svg]) => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = svg;
+    });
+    ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'].forEach(sec => {
+        const chev = document.getElementById('chev-' + sec);
+        if (chev) chev.innerHTML = ICONS.chevronDown;
+    });
     const navIcons = {
         'nav-daily': ICONS.home,
         'nav-meds': ICONS.pill,
