@@ -224,216 +224,225 @@
         </div>
     </section>
 
-    <!-- VIEW 6: SETTINGS (accordion) -->
-    <section id="view-settings" class="hidden space-y-3" aria-label="الإعدادات" data-i18n-aria="ariaSettingsView">
+    <!-- VIEW 6: SETTINGS (6 grouped sections, SVG icons, status summaries) -->
+    <section id="view-settings" class="hidden space-y-5" aria-label="الإعدادات" data-i18n-aria="ariaSettingsView">
         <div class="section-title px-1">
             <h2 class="t-heading" data-i18n="navSettings">الإعدادات</h2>
         </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="modules" aria-expanded="false" aria-controls="sec-modules" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secModules">🧩 الوحدات والميزات</span><span id="chev-modules" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-modules" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modulesDesc">اختر الميزات التي تناسب احتياجك. تعطيل أي ميزة يخفي واجهتها وتنبيهاتها دون حذف بياناتها المحفوظة.</p>
-                <div id="modules-list" class="space-y-2"></div>
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
-            </div>
-        </div>
-        <div id="settings-drug-guide-item" class="hidden card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="drugGuide" aria-expanded="false" aria-controls="sec-drugGuide" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secDrugGuide">💊 معلومات الدليل</span><span id="chev-drugGuide" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-drugGuide" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <div id="drug-guide-info-box" class="space-y-2.5"></div>
-                <div id="drug-guide-update-box" class="space-y-2.5"></div>
-                <button type="button" data-action="open-drug-guide" class="w-full btn-primary" data-i18n="openDrugGuideBtn">🔍 فتح دليل الأدوية</button>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="profile" aria-expanded="false" aria-controls="sec-profile" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secProfile">🪪 البطاقة الطبية والطوارئ</span><span id="chev-profile" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-profile" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="profileDesc">سجّل معلوماتك الطبية المهمة للرجوع السريع في الطوارئ أو أثناء زيارة الطبيب.</p>
-                <div class="space-y-1">
-                    <label for="profile-blood-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="bloodTypeLabel">فصيلة الدم:</label>
-                    <select id="profile-blood-input" class="field"></select>
-                </div>
-                <div class="space-y-1">
-                    <label for="profile-allergies-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="allergiesLabel">الحساسية (أدوية / أطعمة):</label>
-                    <input type="text" id="profile-allergies-input" maxlength="300" data-i18n-placeholder="allergiesPlaceholder" placeholder="مثال: البنسلين، الفول السوداني..." class="field">
-                </div>
-                <div class="space-y-1">
-                    <label for="profile-conditions-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="conditionsLabel">الحالات المزمنة:</label>
-                    <input type="text" id="profile-conditions-input" maxlength="300" data-i18n-placeholder="conditionsPlaceholder" placeholder="مثال: ضغط الدم، السكري..." class="field">
-                </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div class="space-y-1 min-w-0">
-                        <label for="profile-em-name-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="emergencyNameLabel">اسم شخص للطوارئ أو الطبيب:</label>
-                        <input type="text" id="profile-em-name-input" maxlength="60" data-i18n-placeholder="emergencyNamePlaceholder" placeholder="الاسم الكامل" class="field">
-                    </div>
-                    <div class="space-y-1 min-w-0">
-                        <label for="profile-em-phone-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="emergencyPhoneLabel">رقم الهاتف:</label>
-                        <input type="tel" id="profile-em-phone-input" maxlength="30" data-i18n-placeholder="emergencyPhonePlaceholder" placeholder="مثال: 0550123456" class="field">
-                    </div>
-                </div>
-                <div class="flex gap-2">
-                    <button type="button" data-action="save-profile" class="flex-1 btn-primary" data-i18n="saveProfileBtn">💾 حفظ البطاقة الطبية</button>
-                    <button type="button" data-action="open-emergency-card" class="flex-1 btn-secondary" data-i18n="showEmergencyCardBtn">🪪 عرض بطاقة الطوارئ</button>
+
+        <!-- Group 1: حسابي (name · profile · security) -->
+        <div class="space-y-2" data-settings-group="account">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpAccount">حسابي</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="name" aria-expanded="false" aria-controls="sec-name" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-name" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secName">اسمك</span><span id="summary-name" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-name" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-name" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)]" data-i18n="nameDesc">ليحيّيك التطبيق باسمك.</p>
+                    <input type="text" id="user-name-input" data-action="save-user-name" maxlength="20" data-i18n-placeholder="namePlaceholder" placeholder="اكتب اسمك" class="field">
                 </div>
             </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="security" aria-expanded="false" aria-controls="sec-security" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secSecurity">🔐 القفل وبداية العلاج والتخزين</span><span id="chev-security" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-security" class="hidden px-4 pb-4 space-y-4 border-t border-[var(--border-subtle)] pt-3">
-                <div class="space-y-2">
-                    <label for="settings-start-date" class="t-caption font-extrabold text-[var(--text-main)] block" data-i18n="treatmentStartLabel">📅 تاريخ بداية رحلة العلاج:</label>
-                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="treatmentStartDesc">يتيح لك الرجوع لأيام سابقة كنت تتناول فيها أدويتك لتسجيل التزامك.</p>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="profile" aria-expanded="false" aria-controls="sec-profile" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-profile" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secProfile">البطاقة الطبية والطوارئ</span><span id="summary-profile" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-profile" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-profile" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="profileDesc">سجّل معلوماتك الطبية المهمة للرجوع السريع في الطوارئ أو أثناء زيارة الطبيب.</p>
+                    <div id="profile-summary-card" class="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-1.5 t-caption text-[var(--text-main)]"></div>
                     <div class="flex gap-2">
-                        <input type="date" id="settings-start-date" class="date-time-field flex-1">
-                        <button type="button" data-action="save-start-date" class="btn-primary shrink-0" data-i18n="applyStartDateBtn">تطبيق التاريخ</button>
+                        <button type="button" data-action="open-profile-sheet" class="flex-1 btn-primary" data-i18n="editProfileBtn">تعديل الملف الطبي</button>
+                        <button type="button" data-action="open-emergency-card" class="flex-1 btn-secondary" data-i18n="showEmergencyCardBtn">عرض بطاقة الطوارئ</button>
                     </div>
                 </div>
-                <hr class="border-[var(--border-subtle)]">
-                <div class="space-y-2.5">
-                    <h4 class="t-caption font-extrabold text-[var(--text-main)]" data-i18n="pinSectionTitle">قفل خصوصية بسيط (PIN)</h4>
-                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="pinSectionDesc">قفل خصوصية بسيط برمز (4 إلى 6 أرقام) يُطلب عند فتح التطبيق. ملاحظة: هذا القفل لا يشفّر البيانات المخزّنة على الجهاز.</p>
-                    <p id="pin-status" class="t-caption font-bold text-[var(--text-main)]"></p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-new-input" data-i18n-placeholder="pinNewPlaceholder" placeholder="رمز PIN جديد (4–6 أرقام)" class="field">
-                        <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-confirm-input" data-i18n-placeholder="pinConfirmPlaceholder" placeholder="تأكيد رمز PIN" class="field">
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="security" aria-expanded="false" aria-controls="sec-security" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-security" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secSecurity">القفل وبداية العلاج والتخزين</span><span id="summary-security" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-security" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-security" class="hidden px-4 pb-4 space-y-4 border-t border-[var(--border-subtle)] pt-3">
+                    <div class="space-y-2">
+                        <label for="settings-start-date" class="t-caption font-extrabold text-[var(--text-main)] block" data-i18n="treatmentStartLabel">📅 تاريخ بداية رحلة العلاج:</label>
+                        <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="treatmentStartDesc">يتيح لك الرجوع لأيام سابقة كنت تتناول فيها أدويتك لتسجيل التزامك.</p>
+                        <div class="flex gap-2">
+                            <input type="date" id="settings-start-date" class="date-time-field flex-1">
+                            <button type="button" data-action="save-start-date" class="btn-primary shrink-0" data-i18n="applyStartDateBtn">تطبيق التاريخ</button>
+                        </div>
+                    </div>
+                    <hr class="border-[var(--border-subtle)]">
+                    <div class="space-y-2.5">
+                        <h4 class="t-caption font-extrabold text-[var(--text-main)]" data-i18n="pinSectionTitle">قفل خصوصية بسيط (PIN)</h4>
+                        <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="pinSectionDesc">قفل خصوصية بسيط برمز (4 إلى 6 أرقام) يُطلب عند فتح التطبيق. ملاحظة: هذا القفل لا يشفّر البيانات المخزّنة على الجهاز.</p>
+                        <p id="pin-status" class="t-caption font-bold text-[var(--text-main)]"></p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-new-input" data-i18n-placeholder="pinNewPlaceholder" placeholder="رمز PIN جديد (4–6 أرقام)" class="field">
+                            <input type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" id="pin-confirm-input" data-i18n-placeholder="pinConfirmPlaceholder" placeholder="تأكيد رمز PIN" class="field">
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" data-action="save-pin" class="flex-1 btn-primary" data-i18n="pinSetBtn">🔒 تفعيل / تغيير رمز القفل</button>
+                            <button type="button" id="btn-disable-pin" data-action="disable-pin" class="hidden btn-danger" data-i18n="pinDisableBtn">🔓 إزالة القفل</button>
+                        </div>
+                    </div>
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="idbStatusNote">💾 يتم حفظ نسخة متزامنة تلقائياً في IndexedDB بجانب الذاكرة المحلية لحماية بياناتك من الفقدان.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Group 2: التنبيهات (notify · battery) -->
+        <div class="space-y-2" data-settings-group="alerts">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpAlerts">التنبيهات</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="notify" aria-expanded="false" aria-controls="sec-notify" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-notify" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secNotify">التنبيهات</span><span id="summary-notify" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-notify" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-notify" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p id="notify-status" class="t-caption text-[var(--text-muted)] leading-relaxed"></p>
+                    <button id="notify-toggle" type="button"></button>
+                    <button type="button" data-action="test-notify" class="w-full btn-secondary" data-i18n="testNotifyBtn">⏱️ تنبيه تجريبي بعد 10 ثوانٍ</button>
+                    <label class="flex items-start gap-2.5 t-caption text-[var(--text-main)] leading-relaxed min-h-[48px] p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer"><input type="checkbox" id="rem2-check" data-action="toggle-rem2" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0"><span data-i18n="rem2Label">تذكير ثانٍ بعد 15 دقيقة إن لم تؤشّر الجرعة (للأيام السبعة القادمة)</span></label>
+                    <button type="button" data-action="open-setup" class="w-full btn-secondary" data-i18n="reopenSetupBtn">🧭 إعادة معالج الإعداد</button>
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="notifyExplain">يُجدوَل تنبيه لكل جرعة في ساعتها المحددة ولمواعيدك الطبية (مساء اليوم السابق، وصباح يومه، وقبله بساعة) للأيام الأربعة عشر القادمة، ويُحدَّث كلما غيّرت أدويتك أو فتحت التطبيق.</p>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="battery" aria-expanded="false" aria-controls="sec-battery" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-battery" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secBattery">ضمان وصول التنبيهات</span><span id="summary-battery" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-battery" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-battery" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
+                    <ol class="t-caption text-[var(--text-main)] leading-relaxed space-y-2 list-decimal ps-4">
+                        <li><b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</li>
+                        <li><b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</li>
+                        <li><b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</li>
+                        <li><b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</li>
+                        <li>لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
+                    </ol>
+                    <button type="button" data-action="exact-alarm" class="w-full btn-secondary" data-i18n="exactAlarmBtn">⏰ ضبط المنبّهات والتذكيرات</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Group 3: المظهر والعرض (theme · font · lang · motion · hijri) -->
+        <div class="space-y-2" data-settings-group="appearance">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpAppearance">المظهر والعرض</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="theme" aria-expanded="false" aria-controls="sec-theme" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-theme" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secTheme">المظهر والتباين</span><span id="summary-theme" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-theme" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-theme" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <div class="segmented" role="group" aria-label="المظهر والتباين" data-i18n-aria="secTheme">
+                        <button type="button" id="theme-dark" data-action="set-theme" data-dark="true" class="segmented-btn" data-i18n="themeDark">🌙 الوضع الليلي</button>
+                        <button type="button" id="theme-light" data-action="set-theme" data-dark="false" class="segmented-btn" data-i18n="themeLight">☀️ الوضع النهاري</button>
+                    </div>
+                    <label class="flex items-center gap-3 t-caption font-bold text-[var(--text-main)] min-h-[48px] px-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
+                        <input type="checkbox" id="high-contrast-check" data-action="toggle-contrast" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                        <span data-i18n="highContrastLabel">وضع التباين العالي (لوضوح أفضل)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="font" aria-expanded="false" aria-controls="sec-font" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-font" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secFont">حجم الخط</span><span id="summary-font" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-font" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-font" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="fontDesc">كبّر الخط ليسهل عليك القراءة. يُطبَّق التغيير فوراً ويدعم إعداد حجم الخط في هاتفك.</p>
+                    <div class="segmented" role="group" aria-label="حجم الخط" data-i18n-aria="secFont">
+                        <button type="button" id="font-1" data-action="set-font" data-level="1" class="segmented-btn text-xs" data-i18n="font1">عادي</button>
+                        <button type="button" id="font-2" data-action="set-font" data-level="2" class="segmented-btn text-sm" data-i18n="font2">كبير</button>
+                        <button type="button" id="font-3" data-action="set-font" data-level="3" class="segmented-btn text-base" data-i18n="font3">أكبر</button>
+                    </div>
+                    <p class="t-caption text-[var(--text-main)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 leading-relaxed" data-i18n="fontPreview">مثال: خذ جرعتك في موعدها ولا تنسَ شرب الماء 💧</p>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="lang" aria-expanded="false" aria-controls="sec-lang" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-lang" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secLang">اللغة</span><span id="summary-lang" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-lang" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-lang" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)]" data-i18n="langDesc">اختر لغة واجهة التطبيق:</p>
+                    <div class="segmented" role="group" aria-label="اللغة" data-i18n-aria="secLang">
+                        <button type="button" id="lang-ar" data-action="set-lang" data-lang="ar" class="segmented-btn">العربية</button>
+                        <button type="button" id="lang-fr" data-action="set-lang" data-lang="fr" class="segmented-btn">Français</button>
+                        <button type="button" id="lang-en" data-action="set-lang" data-lang="en" class="segmented-btn">English</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="motion" aria-expanded="false" aria-controls="sec-motion" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-motion" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secMotion">الحركة والأداء</span><span id="summary-motion" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-motion" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-motion" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="motionDesc">الحركات المستمرة والتمويه تستهلك المعالج الرسومي والبطارية أثناء فتح التطبيق، خصوصاً في الهواتف الضعيفة.</p>
+                    <div class="segmented" role="group" aria-label="الحركة والأداء" data-i18n-aria="secMotion">
+                        <button type="button" id="motion-auto" data-action="set-motion" data-mode="auto" class="segmented-btn" data-i18n="motionAuto">تلقائي</button>
+                        <button type="button" id="motion-full" data-action="set-motion" data-mode="full" class="segmented-btn" data-i18n="motionFull">كامل</button>
+                        <button type="button" id="motion-low" data-action="set-motion" data-mode="low" class="segmented-btn" data-i18n="motionLow">مخفّض</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="hijri" aria-expanded="false" aria-controls="sec-hijri" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-hijri" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secHijri">التاريخ الهجري</span><span id="summary-hijri" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-hijri" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-hijri" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="hijriDesc">اضبط التاريخ ليوافق رؤية الهلال عندكم بزيادة يوم أو إنقاصه.</p>
+                    <div class="flex items-center justify-center gap-4">
+                        <button type="button" data-action="hijri-offset" data-delta="1" aria-label="زيادة يوم هجري" data-i18n-aria="ariaHijriPlus" class="btn-secondary w-12 h-12 text-xl font-black">+</button>
+                        <div class="min-w-[120px] text-center"><div id="hijri-preview" class="calli text-xl text-[var(--color-primary-text)]"></div><div id="hijri-offset-label" class="t-caption text-[var(--text-muted)] mt-1"></div></div>
+                        <button type="button" data-action="hijri-offset" data-delta="-1" aria-label="إنقاص يوم هجري" data-i18n-aria="ariaHijriMinus" class="btn-secondary w-12 h-12 text-xl font-black">−</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Group 4: بياناتي (backup) -->
+        <div class="space-y-2" data-settings-group="data">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpData">بياناتي</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="backup" aria-expanded="false" aria-controls="sec-backup" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-backup" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secBackup">النسخ الاحتياطي والاسترجاع الآمن</span><span id="summary-backup" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-backup" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-backup" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="backupDesc">انسخ الكود وأرسله عبر واتساب أو احفظه، ثم الصقه في خانة الاسترجاع لاستعادة بياناتك.</p>
+                    <button type="button" data-action="gen-backup" class="w-full btn-primary" data-i18n="genBackupBtn">توليد ونسخ كود البيانات</button>
+                    <textarea id="export-code-box" rows="3" readonly inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="exportPlaceholder" class="field !font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
+                    <p id="backup-info" class="t-caption text-[var(--text-muted)]"></p>
+                    <button type="button" data-action="copy-backup" class="w-full btn-secondary" data-i18n="copyCodeBtn">نسخ الكود إلى الحافظة</button>
+                    <button type="button" id="share-btn" data-action="share-backup" class="hidden w-full btn-secondary" data-i18n="shareCodeBtn">مشاركة الكود (واتساب وغيره)</button>
+                    <hr class="border-[var(--border-subtle)]">
+                    <label for="import-code-box" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="pasteLabel">لصق كود النسخة للاسترجاع:</label>
+                    <textarea id="import-code-box" rows="3" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="importPlaceholder" class="field !font-mono" placeholder="الصق الكود هنا (الكتابة اليدوية غير مسموحة)..."></textarea>
+                    <button type="button" data-action="paste-backup" class="w-full btn-secondary" data-i18n="pasteBtn">لصق من الحافظة</button>
+                    <button type="button" data-action="restore-backup" class="w-full btn-primary" data-i18n="restoreBtn">استرجاع وتطبيق البيانات</button>
+                    <hr class="border-[var(--border-subtle)]">
+                    <h4 class="t-caption font-extrabold text-[var(--text-main)]" data-i18n="jsonBackupTitle">النسخ الاحتياطي عبر ملف JSON</h4>
+                    <div class="space-y-2">
+                        <label for="backup-json-password" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="backupEncPassLabel">🔐 كلمة سر لتشفير ملف JSON (اختيارية):</label>
+                        <input type="password" id="backup-json-password" autocomplete="new-password" data-i18n-placeholder="backupEncPassPlaceholder" placeholder="اتركها فارغة للتصدير دون تشفير" class="field">
+                        <p class="t-caption font-semibold text-[var(--color-warning)] leading-relaxed" data-i18n="backupEncWarning">⚠️ تنبيه مهم: إن نسيت الكلمة فلا استرجاع لبيانات هذا الملف نهائياً.</p>
                     </div>
                     <div class="flex gap-2">
-                        <button type="button" data-action="save-pin" class="flex-1 btn-primary" data-i18n="pinSetBtn">🔒 تفعيل / تغيير رمز القفل</button>
-                        <button type="button" id="btn-disable-pin" data-action="disable-pin" class="hidden btn-danger" data-i18n="pinDisableBtn">🔓 إزالة القفل</button>
+                        <button type="button" data-action="export-json" class="flex-1 btn-secondary" data-i18n="exportJsonBtn">📥 تصدير ملف JSON</button>
+                        <button type="button" data-action="import-json" class="flex-1 btn-secondary" data-i18n="importJsonBtn">📤 استيراد ملف JSON</button>
                     </div>
-                </div>
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="idbStatusNote">💾 يتم حفظ نسخة متزامنة تلقائياً في IndexedDB بجانب الذاكرة المحلية لحماية بياناتك من الفقدان.</p>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="notify" aria-expanded="false" aria-controls="sec-notify" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secNotify">🔔 التنبيهات</span><span id="chev-notify" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-notify" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p id="notify-status" class="t-caption text-[var(--text-muted)] leading-relaxed"></p>
-                <button id="notify-toggle" type="button"></button>
-                <button type="button" data-action="test-notify" class="w-full btn-secondary" data-i18n="testNotifyBtn">⏱️ تنبيه تجريبي بعد 10 ثوانٍ</button>
-                <label class="flex items-start gap-2.5 t-caption text-[var(--text-main)] leading-relaxed min-h-[48px] p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer"><input type="checkbox" id="rem2-check" data-action="toggle-rem2" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0"><span data-i18n="rem2Label">تذكير ثانٍ بعد 15 دقيقة إن لم تؤشّر الجرعة (للأيام السبعة القادمة)</span></label>
-                <button type="button" data-action="open-setup" class="w-full btn-secondary" data-i18n="reopenSetupBtn">🧭 إعادة معالج الإعداد</button>
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="notifyExplain">يُجدوَل تنبيه لكل جرعة في ساعتها المحددة ولمواعيدك الطبية (مساء اليوم السابق، وصباح يومه، وقبله بساعة) للأيام الأربعة عشر القادمة، ويُحدَّث كلما غيّرت أدويتك أو فتحت التطبيق.</p>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="battery" aria-expanded="false" aria-controls="sec-battery" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secBattery">🔋 ضمان وصول التنبيهات</span><span id="chev-battery" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-battery" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
-                <ol class="t-caption text-[var(--text-main)] leading-relaxed space-y-2 list-decimal ps-4">
-                    <li><b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</li>
-                    <li><b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</li>
-                    <li><b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</li>
-                    <li><b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</li>
-                    <li>لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
-                </ol>
-                <button type="button" data-action="exact-alarm" class="w-full btn-secondary" data-i18n="exactAlarmBtn">⏰ ضبط المنبّهات والتذكيرات</button>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="motion" aria-expanded="false" aria-controls="sec-motion" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secMotion">🎞️ الحركة والأداء</span><span id="chev-motion" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-motion" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="motionDesc">الحركات المستمرة والتمويه تستهلك المعالج الرسومي والبطارية أثناء فتح التطبيق، خصوصاً في الهواتف الضعيفة.</p>
-                <div class="segmented" role="group" aria-label="الحركة والأداء" data-i18n-aria="secMotion">
-                    <button type="button" id="motion-auto" data-action="set-motion" data-mode="auto" class="segmented-btn" data-i18n="motionAuto">تلقائي</button>
-                    <button type="button" id="motion-full" data-action="set-motion" data-mode="full" class="segmented-btn" data-i18n="motionFull">كامل</button>
-                    <button type="button" id="motion-low" data-action="set-motion" data-mode="low" class="segmented-btn" data-i18n="motionLow">مخفّض</button>
+                    <input type="file" id="import-json-file" accept=".json,application/json,application/octet-stream,text/plain" data-action="import-json-file" class="hidden">
                 </div>
             </div>
         </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="hijri" aria-expanded="false" aria-controls="sec-hijri" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secHijri">🌙 التاريخ الهجري</span><span id="chev-hijri" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-hijri" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="hijriDesc">اضبط التاريخ ليوافق رؤية الهلال عندكم بزيادة يوم أو إنقاصه.</p>
-                <div class="flex items-center justify-center gap-4">
-                    <button type="button" data-action="hijri-offset" data-delta="1" aria-label="زيادة يوم هجري" data-i18n-aria="ariaHijriPlus" class="btn-secondary w-12 h-12 text-xl font-black">+</button>
-                    <div class="min-w-[120px] text-center"><div id="hijri-preview" class="calli text-xl text-[var(--color-primary-text)]"></div><div id="hijri-offset-label" class="t-caption text-[var(--text-muted)] mt-1"></div></div>
-                    <button type="button" data-action="hijri-offset" data-delta="-1" aria-label="إنقاص يوم هجري" data-i18n-aria="ariaHijriMinus" class="btn-secondary w-12 h-12 text-xl font-black">−</button>
+
+        <!-- Group 5: الميزات والدليل (modules · drugGuide) -->
+        <div class="space-y-2" data-settings-group="features">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpFeatures">الميزات والدليل</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="modules" aria-expanded="false" aria-controls="sec-modules" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-modules" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secModules">الوحدات والميزات</span><span id="summary-modules" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-modules" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-modules" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modulesDesc">اختر الميزات التي تناسب احتياجك. تعطيل أي ميزة يخفي واجهتها وتنبيهاتها دون حذف بياناتها المحفوظة.</p>
+                    <div id="modules-list" class="space-y-2"></div>
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
+                </div>
+            </div>
+            <div id="settings-drug-guide-item" class="hidden card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="drugGuide" aria-expanded="false" aria-controls="sec-drugGuide" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-drugGuide" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secDrugGuide">معلومات الدليل</span><span id="summary-drugGuide" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-drugGuide" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-drugGuide" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <div id="drug-guide-info-box" class="space-y-2.5"></div>
+                    <div id="drug-guide-update-box" class="space-y-2.5"></div>
+                    <button type="button" data-action="open-drug-guide" class="w-full btn-primary" data-i18n="openDrugGuideBtn">🔍 فتح دليل الأدوية</button>
                 </div>
             </div>
         </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="backup" aria-expanded="false" aria-controls="sec-backup" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secBackup">💾 النسخ الاحتياطي والاسترجاع الآمن</span><span id="chev-backup" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-backup" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="backupDesc">انسخ الكود وأرسله عبر واتساب أو احفظه، ثم الصقه في خانة الاسترجاع لاستعادة بياناتك.</p>
-                <button type="button" data-action="gen-backup" class="w-full btn-primary" data-i18n="genBackupBtn">توليد ونسخ كود البيانات</button>
-                <textarea id="export-code-box" rows="3" readonly inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="exportPlaceholder" class="field !font-mono" placeholder="اضغط زر التوليد لتظهر البيانات هنا..."></textarea>
-                <p id="backup-info" class="t-caption text-[var(--text-muted)]"></p>
-                <button type="button" data-action="copy-backup" class="w-full btn-secondary" data-i18n="copyCodeBtn">نسخ الكود إلى الحافظة</button>
-                <button type="button" id="share-btn" data-action="share-backup" class="hidden w-full btn-secondary" data-i18n="shareCodeBtn">مشاركة الكود (واتساب وغيره)</button>
-                <hr class="border-[var(--border-subtle)]">
-                <label for="import-code-box" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="pasteLabel">لصق كود النسخة للاسترجاع:</label>
-                <textarea id="import-code-box" rows="3" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-placeholder="importPlaceholder" class="field !font-mono" placeholder="الصق الكود هنا (الكتابة اليدوية غير مسموحة)..."></textarea>
-                <button type="button" data-action="paste-backup" class="w-full btn-secondary" data-i18n="pasteBtn">لصق من الحافظة</button>
-                <button type="button" data-action="restore-backup" class="w-full btn-primary" data-i18n="restoreBtn">استرجاع وتطبيق البيانات</button>
-                <hr class="border-[var(--border-subtle)]">
-                <h4 class="t-caption font-extrabold text-[var(--text-main)]" data-i18n="jsonBackupTitle">النسخ الاحتياطي عبر ملف JSON</h4>
-                <div class="space-y-2">
-                    <label for="backup-json-password" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="backupEncPassLabel">🔐 كلمة سر لتشفير ملف JSON (اختيارية):</label>
-                    <input type="password" id="backup-json-password" autocomplete="new-password" data-i18n-placeholder="backupEncPassPlaceholder" placeholder="اتركها فارغة للتصدير دون تشفير" class="field">
-                    <p class="t-caption font-semibold text-[var(--color-warning)] leading-relaxed" data-i18n="backupEncWarning">⚠️ تنبيه مهم: إن نسيت الكلمة فلا استرجاع لبيانات هذا الملف نهائياً.</p>
-                </div>
-                <div class="flex gap-2">
-                    <button type="button" data-action="export-json" class="flex-1 btn-secondary" data-i18n="exportJsonBtn">📥 تصدير ملف JSON</button>
-                    <button type="button" data-action="import-json" class="flex-1 btn-secondary" data-i18n="importJsonBtn">📤 استيراد ملف JSON</button>
-                </div>
-                <input type="file" id="import-json-file" accept=".json,application/json,application/octet-stream,text/plain" data-action="import-json-file" class="hidden">
+
+        <!-- Group 6: المساعدة (guide · about) -->
+        <div class="space-y-2" data-settings-group="help">
+            <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpHelp">المساعدة</h3>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="guide" aria-expanded="false" aria-controls="sec-guide" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-guide" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secGuide">دليل الاستخدام</span><span id="summary-guide" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-guide" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-guide" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3"><div id="guide-container" class="space-y-3"></div></div>
             </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="guide" aria-expanded="false" aria-controls="sec-guide" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secGuide">📖 دليل الاستخدام</span><span id="chev-guide" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-guide" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3"><div id="guide-container" class="space-y-3"></div></div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="theme" aria-expanded="false" aria-controls="sec-theme" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secTheme">🎨 المظهر والتباين</span><span id="chev-theme" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-theme" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <div class="segmented" role="group" aria-label="المظهر والتباين" data-i18n-aria="secTheme">
-                    <button type="button" id="theme-dark" data-action="set-theme" data-dark="true" class="segmented-btn" data-i18n="themeDark">🌙 الوضع الليلي</button>
-                    <button type="button" id="theme-light" data-action="set-theme" data-dark="false" class="segmented-btn" data-i18n="themeLight">☀️ الوضع النهاري</button>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="about" aria-expanded="false" aria-controls="sec-about" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-about" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secAbout">حول وإخلاء المسؤولية</span><span id="summary-about" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-about" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-about" class="hidden px-4 pb-4 space-y-2.5 t-caption leading-relaxed border-t border-[var(--border-subtle)] pt-3">
+                    <p class="text-[var(--text-main)] font-bold" data-i18n="aboutAppLine">Wellness (الإصدار 1.0.0) — رفيق شخصي لتنظيم مواعيد الأدوية والمواعيد الطبية والملاحظات الصحية محلياً دون اتصال بالإنترنت.</p>
+                    <div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-2xl p-3 text-[var(--color-warning)]" data-i18n="aboutDisclaimerMain">إخلاء مسؤولية طبي: هذا التطبيق أداة مساعدة للتذكير والتنظيم فقط، ولا يقدّم تشخيصاً ولا توصيات علاجية ولا يغني عن الطبيب أو الصيدلاني. المستخدم هو المسؤول عن التحقق من أدويته وجرعاته وقراراته الصحية.</div>
+                    <div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 text-[var(--text-main)]" data-i18n="aboutDisclaimerSources">مراجعة المصادر والميزات المساعدة: أي معلومة أو قراءة قد تصدر عن ماسح باركود أو دليل أدوية أو ميزة مساعدة بالذكاء الاصطناعي تبقى معلومات استرشادية فقط ويجب مراجعتها والتأكد منها قبل الاعتماد عليها.</div>
+                    <p class="text-[var(--text-muted)]" data-i18n="aboutPrivacyNote">الخصوصية والتخزين: جميع بياناتك الأساسية محفوظة محلياً على جهازك فقط. استخدم النسخ الاحتياطي المشفّر لحفظ نسخة خارجية.</p>
                 </div>
-                <label class="flex items-center gap-3 t-caption font-bold text-[var(--text-main)] min-h-[48px] px-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
-                    <input type="checkbox" id="high-contrast-check" data-action="toggle-contrast" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
-                    <span data-i18n="highContrastLabel">وضع التباين العالي (لوضوح أفضل)</span>
-                </label>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="font" aria-expanded="false" aria-controls="sec-font" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secFont">🔠 حجم الخط</span><span id="chev-font" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-font" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="fontDesc">كبّر الخط ليسهل عليك القراءة. يُطبَّق التغيير فوراً ويدعم إعداد حجم الخط في هاتفك.</p>
-                <div class="segmented" role="group" aria-label="حجم الخط" data-i18n-aria="secFont">
-                    <button type="button" id="font-1" data-action="set-font" data-level="1" class="segmented-btn text-xs" data-i18n="font1">عادي</button>
-                    <button type="button" id="font-2" data-action="set-font" data-level="2" class="segmented-btn text-sm" data-i18n="font2">كبير</button>
-                    <button type="button" id="font-3" data-action="set-font" data-level="3" class="segmented-btn text-base" data-i18n="font3">أكبر</button>
-                </div>
-                <p class="t-caption text-[var(--text-main)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 leading-relaxed" data-i18n="fontPreview">مثال: خذ جرعتك في موعدها ولا تنسَ شرب الماء 💧</p>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="lang" aria-expanded="false" aria-controls="sec-lang" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secLang">🌐 اللغة (Language)</span><span id="chev-lang" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-lang" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)]" data-i18n="langDesc">اختر لغة واجهة التطبيق:</p>
-                <div class="segmented" role="group" aria-label="اللغة (Language)" data-i18n-aria="secLang">
-                    <button type="button" id="lang-ar" data-action="set-lang" data-lang="ar" class="segmented-btn">العربية</button>
-                    <button type="button" id="lang-fr" data-action="set-lang" data-lang="fr" class="segmented-btn">Français</button>
-                    <button type="button" id="lang-en" data-action="set-lang" data-lang="en" class="segmented-btn">English</button>
-                </div>
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="name" aria-expanded="false" aria-controls="sec-name" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secName">👋 اسمك</span><span id="chev-name" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-name" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                <p class="t-caption text-[var(--text-muted)]" data-i18n="nameDesc">ليحيّيك التطبيق باسمك.</p>
-                <input type="text" id="user-name-input" data-action="save-user-name" maxlength="20" data-i18n-placeholder="namePlaceholder" placeholder="اكتب اسمك" class="field">
-            </div>
-        </div>
-        <div class="card settings-accordion-card overflow-hidden">
-            <button type="button" data-action="toggle-section" data-section="about" aria-expanded="false" aria-controls="sec-about" class="list-row justify-between"><span class="t-body font-extrabold text-[var(--text-main)]" data-i18n="secAbout">ℹ️ حول وإخلاء المسؤولية</span><span id="chev-about" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
-            <div id="sec-about" class="hidden px-4 pb-4 space-y-2.5 t-caption leading-relaxed border-t border-[var(--border-subtle)] pt-3">
-                <p class="text-[var(--text-main)] font-bold" data-i18n="aboutAppLine">Wellness (الإصدار 1.0.0) — رفيق شخصي لتنظيم مواعيد الأدوية والمواعيد الطبية والملاحظات الصحية محلياً دون اتصال بالإنترنت.</p>
-                <div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-2xl p-3 text-[var(--color-warning)]" data-i18n="aboutDisclaimerMain">إخلاء مسؤولية طبي: هذا التطبيق أداة مساعدة للتذكير والتنظيم فقط، ولا يقدّم تشخيصاً ولا توصيات علاجية ولا يغني عن الطبيب أو الصيدلاني. المستخدم هو المسؤول عن التحقق من أدويته وجرعاته وقراراته الصحية.</div>
-                <div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 text-[var(--text-main)]" data-i18n="aboutDisclaimerSources">مراجعة المصادر والميزات المساعدة: أي معلومة أو قراءة قد تصدر عن ماسح باركود أو دليل أدوية أو ميزة مساعدة بالذكاء الاصطناعي تبقى معلومات استرشادية فقط ويجب مراجعتها والتأكد منها قبل الاعتماد عليها.</div>
-                <p class="text-[var(--text-muted)]" data-i18n="aboutPrivacyNote">الخصوصية والتخزين: جميع بياناتك الأساسية محفوظة محلياً على جهازك فقط. استخدم النسخ الاحتياطي المشفّر لحفظ نسخة خارجية.</p>
             </div>
         </div>
         <p class="text-center t-caption font-bold tracking-wider pt-2"><span class="text-[var(--text-muted)]">Developed with</span> <span class="heartbeat text-[var(--color-danger)]" aria-hidden="true">❤</span> <span class="text-[var(--text-muted)]">by</span> <span class="brand-title">Ben Salem</span></p>
@@ -513,7 +522,7 @@
                 <span id="dg-search-icon" class="absolute start-3.5 text-[var(--text-muted)] pointer-events-none flex items-center" aria-hidden="true"></span>
                 <input type="search" id="dg-search-input" data-i18n-placeholder="drugGuideSearchPlaceholder" placeholder="🔍 ابحث بالاسم العلمي، التجاري، أو رقم التسجيل..." class="field !ps-10">
             </div>
-            <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="scanRegInputHelper">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: 003/12 E 020/97/25 أو 020/003 … 12 E)</p>
+            <p id="dg-reg-helper" class="t-caption text-[var(--text-muted)] leading-relaxed">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: <bdi dir="ltr">003/12 E 020/97/25</bdi> أو <bdi dir="ltr">020/003 … 12 E</bdi>)</p>
         </div>
         <div id="dg-results-list" class="space-y-2.5"></div>
     </section>
@@ -554,8 +563,8 @@
             </button>
         </div>
 
-        <div id="add-modal-body" class="sheet-body modal-scroll overscroll-contain space-y-4 pe-0.5">
-            <!-- Section: Basic -->
+        <div id="add-modal-body" class="sheet-body modal-scroll overscroll-contain space-y-3.5 pe-0.5">
+            <!-- Section: Basic (Name, Type, Strength, Dose & Times — always open first) -->
             <div class="space-y-3">
                 <h4 class="t-caption font-black uppercase tracking-wider text-[var(--text-muted)]" data-i18n="addSecBasic">الأساسي</h4>
                 <div class="space-y-1">
@@ -577,54 +586,56 @@
                         <input type="text" id="custom-dose" data-i18n-placeholder="medDosePlaceholder" placeholder="الجرعة (مثال: 01 قرص، قطرتان، ملعقة)" class="field">
                     </div>
                 </div>
-            </div>
-
-            <!-- Section: Schedule -->
-            <div class="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
-                <h4 class="t-caption font-black uppercase tracking-wider text-[var(--text-muted)]" data-i18n="addSecSchedule">الجدولة</h4>
-                <div class="space-y-2">
+                <div class="space-y-2 pt-1">
                     <label class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="slotsLabel">أوقات الجرعة خلال اليوم (يمكن اختيار أكثر من وقت):</label>
                     <div id="add-slots-box" class="grid grid-cols-3 gap-1.5"></div>
                     <div id="add-times-box" class="space-y-1.5"></div>
                     <p class="t-caption text-[var(--text-muted)]" data-i18n="slotsHint">اختر ساعة كل جرعة، وسيصلك تنبيه في هاتفك عند تفعيل التنبيهات من الإعدادات.</p>
                 </div>
-                <div class="space-y-2">
-                    <label class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="repeatLabel">التكرار:</label>
-                    <div class="grid grid-cols-2 gap-1.5">
-                        <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily" data-i18n="modeDaily">يومياً</button>
-                        <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days" data-i18n="modeDays">أيام محددة</button>
-                        <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly" data-i18n="modeMonthly">شهرياً</button>
-                        <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval" data-i18n="modeInterval">كل عدة أيام</button>
-                    </div>
-                    <div id="add-days-box" class="hidden flex flex-wrap gap-1.5"></div>
-                    <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" data-i18n-placeholder="monthDayPlaceholder" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="field"></div>
-                    <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" data-i18n-placeholder="everyDaysPlaceholder" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="field"></div>
-                </div>
-
-                <div class="space-y-1.5">
-                    <label for="custom-duration" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="durationLabel">المدة:</label>
-                    <select id="custom-duration" data-action="duration-change" class="field">
-                        <option value="0" data-i18n="durContinuous">بدون مدة (مستمر)</option>
-                        <option value="7" data-i18n="dur7">أسبوع (7 أيام)</option>
-                        <option value="14" data-i18n="dur14">أسبوعان (14 يوماً)</option>
-                        <option value="30" data-i18n="dur30">شهر (30 يوماً)</option>
-                        <option value="60" data-i18n="dur60">شهران (60 يوماً)</option>
-                        <option value="90" data-i18n="dur90">3 أشهر (90 يوماً)</option>
-                        <option value="custom" data-i18n="durCustom">عدد أيام مخصص</option>
-                    </select>
-                    <input type="number" id="custom-duration-days" min="1" max="365" data-i18n-placeholder="durDaysPlaceholder" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden field">
-                </div>
-
-                <div class="space-y-1.5">
-                    <label for="custom-start" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="startDateLabel">تاريخ البدء:</label>
-                    <input type="date" id="custom-start" class="date-time-field">
-                </div>
             </div>
 
-            <!-- Section: Stock & Alerts -->
-            <div class="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
-                <h4 class="t-caption font-black uppercase tracking-wider text-[var(--text-muted)]" data-i18n="addSecStock">المخزون والتنبيه</h4>
-                <div class="flex gap-2">
+            <!-- Section: Schedule & Duration (Collapsible) -->
+            <details id="add-schedule-section" class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <summary class="cursor-pointer select-none t-caption font-black text-[var(--text-main)] flex items-center justify-between gap-2 min-h-[36px]"><span class="flex items-center gap-2 min-w-0"><span data-i18n="addSecSchedule">الجدولة</span><span id="add-sched-summary" class="font-semibold text-[var(--color-primary-text)] truncate"></span></span><span id="add-sched-chev" class="adv-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></summary>
+                <div class="mt-3 space-y-3">
+                    <div class="space-y-2">
+                        <label class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="repeatLabel">التكرار:</label>
+                        <div class="grid grid-cols-2 gap-1.5">
+                            <button type="button" id="add-mode-daily" data-action="set-add-mode" data-mode="daily" data-i18n="modeDaily">يومياً</button>
+                            <button type="button" id="add-mode-days" data-action="set-add-mode" data-mode="days" data-i18n="modeDays">أيام محددة</button>
+                            <button type="button" id="add-mode-monthly" data-action="set-add-mode" data-mode="monthly" data-i18n="modeMonthly">شهرياً</button>
+                            <button type="button" id="add-mode-interval" data-action="set-add-mode" data-mode="interval" data-i18n="modeInterval">كل عدة أيام</button>
+                        </div>
+                        <div id="add-days-box" class="hidden flex flex-wrap gap-1.5"></div>
+                        <div id="add-month-box" class="hidden"><input type="number" id="custom-month-day" min="1" max="31" data-i18n-placeholder="monthDayPlaceholder" placeholder="يوم الشهر (من 1 إلى 31)، مثل حقنة شهرية" class="field"></div>
+                        <div id="add-every-box" class="hidden"><input type="number" id="custom-every" min="2" max="365" data-i18n-placeholder="everyDaysPlaceholder" placeholder="كل كم يوم؟ (من 2 إلى 365)" class="field"></div>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="custom-duration" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="durationLabel">المدة:</label>
+                        <select id="custom-duration" data-action="duration-change" class="field">
+                            <option value="0" data-i18n="durContinuous">بدون مدة (مستمر)</option>
+                            <option value="7" data-i18n="dur7">أسبوع (7 أيام)</option>
+                            <option value="14" data-i18n="dur14">أسبوعان (14 يوماً)</option>
+                            <option value="30" data-i18n="dur30">شهر (30 يوماً)</option>
+                            <option value="60" data-i18n="dur60">شهران (60 يوماً)</option>
+                            <option value="90" data-i18n="dur90">3 أشهر (90 يوماً)</option>
+                            <option value="custom" data-i18n="durCustom">عدد أيام مخصص</option>
+                        </select>
+                        <input type="number" id="custom-duration-days" min="1" max="365" data-i18n-placeholder="durDaysPlaceholder" placeholder="عدد الأيام (من 1 إلى 365)" class="hidden field">
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label for="custom-start" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="startDateLabel">تاريخ البدء:</label>
+                        <input type="date" id="custom-start" class="date-time-field">
+                    </div>
+                </div>
+            </details>
+
+            <!-- Section: Stock & Alerts (Collapsible) -->
+            <details id="add-stock-section" class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <summary class="cursor-pointer select-none t-caption font-black text-[var(--text-main)] flex items-center justify-between gap-2 min-h-[36px]"><span data-i18n="addSecStock">المخزون والتنبيه</span><span id="add-stock-chev" class="adv-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></summary>
+                <div class="mt-3 flex gap-2">
                     <div class="flex-1 space-y-1 min-w-0">
                         <label for="custom-stock" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="stockLabel">المخزون المتوفر (اختياري):</label>
                         <input type="number" id="custom-stock" min="0" max="9999" data-i18n-placeholder="stockPlaceholder" placeholder="مثال: 30" class="field">
@@ -634,11 +645,11 @@
                         <input type="number" id="custom-low-stock" min="0" max="999" value="5" class="field">
                     </div>
                 </div>
-            </div>
+            </details>
 
             <!-- Section: Advanced (Collapsed by default) -->
             <details id="add-advanced-section" class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
-                <summary class="cursor-pointer select-none t-caption font-black text-[var(--text-main)] flex items-center justify-between"><span data-i18n="addSecAdvanced">متقدم</span><span id="add-adv-chev" class="adv-chev inline-flex text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></summary>
+                <summary class="cursor-pointer select-none t-caption font-black text-[var(--text-main)] flex items-center justify-between gap-2 min-h-[36px]"><span data-i18n="addSecAdvanced">متقدم</span><span id="add-adv-chev" class="adv-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></summary>
                 <div class="mt-3 space-y-3">
                     <div class="space-y-1">
                         <label for="custom-meal" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="mealLabel">علاقة الجرعة بالطعام:</label>
@@ -808,28 +819,52 @@
         <div class="sheet-handle"></div>
         <div class="sheet-header">
             <h3 id="scanner-capture-title" class="t-title text-[var(--text-main)]" data-i18n="scannerCaptureModalTitle">مسح علبة الدواء</h3>
-            <button type="button" data-action="close-scanner-capture" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
-                <span id="scanner-capture-close-icon" aria-hidden="true"></span>
-            </button>
+            <div class="flex items-center gap-1 shrink-0">
+                <button type="button" id="scanner-privacy-toggle" data-action="toggle-scanner-privacy" aria-expanded="false" aria-controls="scanner-privacy-box" aria-label="معلومات الخصوصية ونصيحة التصوير" data-i18n-aria="ariaScannerPrivacy" class="icon-btn shrink-0">
+                    <span id="scanner-privacy-icon" aria-hidden="true"></span>
+                </button>
+                <button type="button" data-action="close-scanner-capture" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                    <span id="scanner-capture-close-icon" aria-hidden="true"></span>
+                </button>
+            </div>
         </div>
-        <div class="sheet-body modal-scroll space-y-3">
-            <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)] leading-relaxed" data-i18n="scannerPrivacyNote">🔒 تتم قراءة الباركود والنص محلياً على جهازك فقط، ولا تُرفع أي صورة أو بيانات، وتُحذف الصورة المؤقتة فوراً بعد القراءة.</div>
-            <div class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] t-caption text-[var(--color-primary-text)] leading-relaxed" data-i18n="scannerOcrLangHint">💡 صوّر الوجه الذي فيه الكتابة بالحروف اللاتينية (الفرنسية أو الإنجليزية)</div>
+        <div class="sheet-body modal-scroll space-y-3.5">
+            <div id="scanner-privacy-box" class="hidden p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-1.5">
+                <p class="t-caption text-[var(--text-main)] leading-relaxed" data-i18n="scannerPrivacyNote">🔒 تتم قراءة الباركود والنص محلياً على جهازك فقط، ولا تُرفع أي صورة أو بيانات، وتُحذف الصورة المؤقتة فوراً بعد القراءة.</p>
+                <p class="t-caption text-[var(--color-primary-text)] leading-relaxed" data-i18n="scannerOcrLangHint">💡 صوّر الوجه الذي فيه الكتابة بالحروف اللاتينية (الفرنسية أو الإنجليزية)</p>
+            </div>
             <div id="scanner-capture-status" role="status" class="hidden p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] t-caption font-bold text-[var(--color-primary-text)] text-center"></div>
-            <div class="space-y-2.5 pt-1">
-                <button type="button" data-action="scan-photo" class="w-full btn-primary" data-i18n="scannerCapturePhotoBtn">📸 تصوير العلبة (نص OCR + باركود)</button>
-                <button type="button" data-action="scan-barcode" class="w-full btn-secondary" data-i18n="scannerScanBarcodeBtn">▦ مسح الباركود السريع (GS1 / EAN)</button>
-                <button type="button" data-action="scan-pick-image" class="w-full btn-secondary" data-i18n="scannerPickImageBtn">🖼️ اختيار صورة من الجهاز</button>
-                <input type="file" id="scan-image-file" accept="image/*" data-action="scan-image-file" class="hidden">
-                <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-1.5">
-                    <label for="scan-capture-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block" data-i18n="scanRegInputLabel">البحث برقم التسجيل</label>
-                    <div class="flex gap-2 items-center">
-                        <input type="text" id="scan-capture-reg-input" dir="ltr" placeholder="003/12 E 020/97/25  |  020/003  …  12 E" class="field flex-1 min-w-0 !font-mono">
-                        <button type="button" data-action="scan-reg-lookup-capture" class="btn-secondary shrink-0 px-3" data-i18n="scanRegLookupBtn">بحث برقم التسجيل</button>
-                    </div>
-                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="scanRegInputHelper">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: 003/12 E 020/97/25 أو 020/003 … 12 E)</p>
-                </div>
-                <button type="button" data-action="scan-manual-entry" class="w-full btn-secondary" data-i18n="scannerManualEntryBtn">✍️ إدخال يدوي</button>
+
+            <!-- Primary Actions: 2 prominent buttons -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <button type="button" data-action="scan-photo" class="btn-primary flex-col !py-3 text-center">
+                    <span id="scan-photo-icon" aria-hidden="true"></span>
+                    <span data-i18n="scannerCapturePhotoBtn">تصوير العلبة</span>
+                </button>
+                <button type="button" data-action="scan-pick-image" class="btn-primary flex-col !py-3 text-center">
+                    <span id="scan-pick-icon" aria-hidden="true"></span>
+                    <span data-i18n="scannerPickImageBtn">اختيار صورة</span>
+                </button>
+            </div>
+            <input type="file" id="scan-image-file" accept="image/*" data-action="scan-image-file" class="hidden">
+
+            <!-- Secondary Row: quick barcode & manual entry + registration lookup -->
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="scan-barcode" class="btn-secondary t-caption">
+                    <span id="scan-barcode-icon" aria-hidden="true"></span>
+                    <span data-i18n="scannerScanBarcodeBtn">باركود سريع</span>
+                </button>
+                <button type="button" data-action="scan-manual-entry" class="btn-secondary t-caption">
+                    <span id="scan-manual-icon" aria-hidden="true"></span>
+                    <span data-i18n="scannerManualEntryBtn">إدخال يدوي</span>
+                </button>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+                <label for="scan-capture-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block" data-i18n="scanRegInputLabel">البحث برقم التسجيل</label>
+                <input type="text" id="scan-capture-reg-input" dir="ltr" placeholder="003/12 E 020/97/25" class="field w-full !font-mono">
+                <button type="button" data-action="scan-reg-lookup-capture" class="w-full btn-secondary" data-i18n="scanRegLookupBtn">بحث برقم التسجيل</button>
+                <p id="scan-capture-reg-helper" class="t-caption text-[var(--text-muted)] leading-relaxed">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: <bdi dir="ltr">003/12 E 020/97/25</bdi> أو <bdi dir="ltr">020/003 … 12 E</bdi>)</p>
             </div>
         </div>
     </div>
@@ -958,6 +993,48 @@
         <div class="sheet-footer flex gap-2">
             <button type="button" data-action="close-metric-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
             <button type="button" data-action="save-metric" class="flex-1 btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Medical & Emergency Profile Form -->
+<div id="profile-form-modal" role="dialog" aria-modal="true" aria-labelledby="profile-form-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="profile-form-title" class="t-title text-[var(--text-main)]" data-i18n="profileModalTitle">الملف الطبي والطوارئ</h3>
+            <button type="button" data-action="close-profile-sheet" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="profile-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body modal-scroll space-y-3">
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="profileDesc">سجّل معلوماتك الطبية المهمة للرجوع السريع في الطوارئ أو أثناء زيارة الطبيب.</p>
+            <div class="space-y-1">
+                <label for="profile-blood-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="bloodTypeLabel">فصيلة الدم:</label>
+                <select id="profile-blood-input" class="field"></select>
+            </div>
+            <div class="space-y-1">
+                <label for="profile-allergies-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="allergiesLabel">الحساسية (أدوية / أطعمة):</label>
+                <input type="text" id="profile-allergies-input" maxlength="300" data-i18n-placeholder="allergiesPlaceholder" placeholder="مثال: البنسلين، الفول السوداني..." class="field">
+            </div>
+            <div class="space-y-1">
+                <label for="profile-conditions-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="conditionsLabel">الحالات المزمنة:</label>
+                <input type="text" id="profile-conditions-input" maxlength="300" data-i18n-placeholder="conditionsPlaceholder" placeholder="مثال: ضغط الدم، السكري..." class="field">
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <label for="profile-em-name-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="emergencyNameLabel">اسم شخص للطوارئ أو الطبيب:</label>
+                    <input type="text" id="profile-em-name-input" maxlength="60" data-i18n-placeholder="emergencyNamePlaceholder" placeholder="الاسم الكامل" class="field">
+                </div>
+                <div class="space-y-1 min-w-0">
+                    <label for="profile-em-phone-input" class="t-caption font-bold text-[var(--text-muted)] block" data-i18n="emergencyPhoneLabel">رقم الهاتف:</label>
+                    <input type="tel" id="profile-em-phone-input" dir="ltr" maxlength="30" data-i18n-placeholder="emergencyPhonePlaceholder" placeholder="مثال: 0550123456" class="field">
+                </div>
+            </div>
+        </div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="close-profile-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" data-action="save-profile" class="flex-1 btn-primary" data-i18n="saveProfileBtn">حفظ الملف الطبي</button>
         </div>
     </div>
 </div>

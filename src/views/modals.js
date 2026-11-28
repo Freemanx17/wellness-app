@@ -248,6 +248,8 @@ export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' }
     uiState.addDays = [];
     renderAddSlots();
     setAddMode(null);
+    const schedSec = g('add-schedule-section');
+    if (schedSec) schedSec.open = true;
 
     const alertBox = g('add-guide-prescription-alert');
     if (alertBox) {
@@ -277,6 +279,12 @@ export function openAddFromScan({ name = '', type = 'pill', strength = '', expir
     uiState.addDays = [];
     renderAddSlots();
     setAddMode(null);
+    const schedSec = g('add-schedule-section');
+    if (schedSec) schedSec.open = true;
+    const stockSec = g('add-stock-section');
+    if (stockSec && String(stock || '').trim() !== '') stockSec.open = true;
+    const advSec = g('add-advanced-section');
+    if (advSec && isValidYMD(expiryDate)) advSec.open = true;
 
     const alertBox = g('add-guide-prescription-alert');
     if (alertBox) {
@@ -325,6 +333,12 @@ export function openEditMed(id) {
     g('custom-expiry').value = m.expiryDate || '';
     syncExpiryDateEmptyState();
     g('custom-confirm').checked = !!m.confirm;
+    const schedSec = g('add-schedule-section');
+    if (schedSec) schedSec.open = schedType !== 'daily' || Boolean(m.durationDays) || (Boolean(m.startDate) && m.startDate !== getDateKey(new Date()));
+    const stockSec = g('add-stock-section');
+    if (stockSec) stockSec.open = typeof m.stock === 'number' && Number.isFinite(m.stock);
+    const advSec = g('add-advanced-section');
+    if (advSec) advSec.open = (Boolean(m.meal) && m.meal !== 'any') || Boolean(m.expiryDate) || Boolean(m.confirm);
     g('add-modal-title').innerText = t('editMedModalTitle');
     g('btn-save-med').innerText = t('saveChanges');
     openModal('add-modal');
@@ -362,11 +376,13 @@ function initAddForm() {
     document.getElementById('custom-expiry').value = '';
     syncExpiryDateEmptyState();
     document.getElementById('custom-confirm').checked = false;
-    const advSec = document.getElementById('add-advanced-section');
-    if (advSec) {
-        advSec.open = false;
-        advSec.removeAttribute?.('open');
-    }
+    ['add-schedule-section', 'add-stock-section', 'add-advanced-section'].forEach(secId => {
+        const sec = document.getElementById(secId);
+        if (sec) {
+            sec.open = false;
+            sec.removeAttribute?.('open');
+        }
+    });
     const bodyEl = document.getElementById('add-modal-body');
     if (bodyEl) bodyEl.scrollTop = 0;
     uiState.addDays = [];
@@ -374,6 +390,15 @@ function initAddForm() {
     uiState.addTimes = {};
     renderAddSlots();
     setAddMode('daily');
+}
+
+export function updateAddSchedSummary() {
+    const el = typeof document !== 'undefined' ? document.getElementById('add-sched-summary') : null;
+    if (!el) return;
+    const lang = getLang();
+    const keyMap = { daily: 'modeDaily', days: 'modeDays', monthly: 'modeMonthly', interval: 'modeInterval' };
+    const k = keyMap[uiState.addMode];
+    el.innerText = k ? t(k, {}, lang) : '—';
 }
 
 export function setAddMode(mode) {
@@ -387,6 +412,7 @@ export function setAddMode(mode) {
     document.getElementById('add-days-box').classList.toggle('hidden', mode !== 'days');
     document.getElementById('add-month-box').classList.toggle('hidden', mode !== 'monthly');
     document.getElementById('add-every-box').classList.toggle('hidden', mode !== 'interval');
+    updateAddSchedSummary();
     renderAddDays();
 }
 
@@ -417,7 +443,7 @@ function renderAddSlots() {
         const b = document.createElement('button');
         b.type = 'button';
         b.innerText = ({ 1: '🌅 ', 2: '☀️ ', 3: '🌙 ' })[sl] + slotLabel(sl);
-        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' w-full !px-1.5 !py-2 !text-[11px] text-center leading-tight';
+        b.className = (active ? 'btn-primary' : 'btn-secondary') + ' w-full !px-1.5 !py-2 t-caption text-center leading-tight';
         b.setAttribute('aria-pressed', String(active));
         b.addEventListener('click', () => {
             uiState.addSlots = uiState.addSlots.includes(sl) ? uiState.addSlots.filter(x => x !== sl) : [...uiState.addSlots, sl];
@@ -459,6 +485,10 @@ export function saveCustomMed() {
     if (uiState.addSlots.length === 0) { showToast(t('toastPickSlot', {}, lang), '⚠️'); return; }
     const slots = [...uiState.addSlots].sort((a, b) => a - b);
 
+    const openSched = () => {
+        const schedSec = document.getElementById('add-schedule-section');
+        if (schedSec) schedSec.open = true;
+    };
     let schedule;
     let days = [0, 1, 2, 3, 4, 5, 6];
     let whenText;
@@ -466,14 +496,14 @@ export function saveCustomMed() {
         schedule = { type: 'daily' };
         whenText = lang === 'fr' ? 'Quotidien' : lang === 'en' ? 'Daily' : 'يؤخذ يومياً';
     } else if (uiState.addMode === 'days') {
-        if (uiState.addDays.length === 0) { showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
+        if (uiState.addDays.length === 0) { openSched(); showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
         days = [...uiState.addDays].sort((a, b) => a - b);
         schedule = { type: 'weekdays' };
         const dayLabels = CHIP_ORDER.filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
         whenText = lang === 'ar' ? 'يؤخذ أيام: ' + dayLabels : dayLabels;
     } else if (uiState.addMode === 'monthly') {
         const n = parseInt(document.getElementById('custom-month-day').value, 10);
-        if (!n || n < 1 || n > 31) { showToast(t('toastBadMonthDay', {}, lang), '⚠️'); return; }
+        if (!n || n < 1 || n > 31) { openSched(); showToast(t('toastBadMonthDay', {}, lang), '⚠️'); return; }
         schedule = { type: 'monthly', dayOfMonth: n };
         whenText = lang === 'fr'
             ? `Chaque ${n} du mois`
@@ -482,10 +512,11 @@ export function saveCustomMed() {
                 : `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
     } else if (uiState.addMode === 'interval') {
         const n = parseInt(document.getElementById('custom-every').value, 10);
-        if (!n || n < 2 || n > 365) { showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
+        if (!n || n < 2 || n > 365) { openSched(); showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
         schedule = { type: 'interval', every: n };
         whenText = lang === 'fr' ? `Tous les ${n} jours` : lang === 'en' ? `Every ${n} days` : `يؤخذ كل ${n} أيام`;
     } else {
+        openSched();
         showToast(t('toastPickRepeat', {}, lang), '⚠️');
         return;
     }
@@ -494,7 +525,7 @@ export function saveCustomMed() {
     const dv = document.getElementById('custom-duration').value;
     if (dv === 'custom') {
         const n = parseInt(document.getElementById('custom-duration-days').value, 10);
-        if (!n || n < 1 || n > 365) { showToast(t('toastBadDuration', {}, lang), '⚠️'); return; }
+        if (!n || n < 1 || n > 365) { openSched(); showToast(t('toastBadDuration', {}, lang), '⚠️'); return; }
         durationDays = n;
     } else if (dv !== '0') {
         durationDays = parseInt(dv, 10);
@@ -1230,6 +1261,11 @@ export function closeTopModal() {
     const metricFormModal = document.getElementById('metric-form-modal');
     if (metricFormModal && !metricFormModal.classList.contains('hidden')) {
         closeModal(metricFormModal);
+        return true;
+    }
+    const profileFormModal = document.getElementById('profile-form-modal');
+    if (profileFormModal && !profileFormModal.classList.contains('hidden')) {
+        closeModal(profileFormModal);
         return true;
     }
     const detailModal = document.getElementById('detail-modal');

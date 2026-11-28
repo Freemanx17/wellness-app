@@ -11,6 +11,7 @@
   "close-detail-modal",
   "close-emergency-card",
   "close-inbox",
+  "close-profile-sheet",
   "close-scan-review",
   "close-scanner-capture",
   "close-setup",
@@ -56,6 +57,7 @@
   "open-drug-guide",
   "open-emergency-card",
   "open-inbox",
+  "open-profile-sheet",
   "open-scanner",
   "open-settings",
   "open-setup",
@@ -110,6 +112,7 @@
   "toggle-module",
   "toggle-rem2",
   "toggle-report-edit",
+  "toggle-scanner-privacy",
   "toggle-section",
   "toggle-water-cfg",
   "unlock-pin"

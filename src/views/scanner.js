@@ -161,13 +161,34 @@ export async function ensureCameraPermission(opts = {}) {
     }
 }
 
+export function toggleScannerPrivacy() {
+    if (typeof document === 'undefined') return false;
+    const box = document.getElementById('scanner-privacy-box');
+    const btn = document.getElementById('scanner-privacy-toggle');
+    if (!box) return false;
+    const hidden = box.classList.toggle('hidden');
+    if (btn) btn.setAttribute('aria-expanded', String(!hidden));
+    return !hidden;
+}
+
 export function openScannerCapture(opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('scanner', opts.store)) {
         showToast(t('scannerRequiresDrugGuide', {}, lang), 'ℹ️');
         return false;
     }
-    if (typeof document !== 'undefined') openModal('scanner-capture-modal');
+    if (typeof document !== 'undefined') {
+        const box = document.getElementById('scanner-privacy-box');
+        const btn = document.getElementById('scanner-privacy-toggle');
+        const statusEl = document.getElementById('scanner-capture-status');
+        if (box) box.classList.add('hidden');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (statusEl) {
+            statusEl.innerText = '';
+            statusEl.classList.add('hidden');
+        }
+        openModal('scanner-capture-modal');
+    }
     return true;
 }
 
@@ -526,6 +547,14 @@ function renderFieldMetaRow(fieldKey, field, lang) {
     };
 }
 
+export function formatRegHelperHtml(lang = getLang()) {
+    const raw = t('scanRegInputHelper', {}, lang);
+    return esc(raw)
+        .replace('003/12 E 020/97/25', '<bdi dir="ltr">003/12 E 020/97/25</bdi>')
+        .replace('020/003 … 12 E', '<bdi dir="ltr">020/003 … 12 E</bdi>')
+        .replace('020/003  …  12 E', '<bdi dir="ltr">020/003 … 12 E</bdi>');
+}
+
 export function renderScanReviewModal(opts = {}) {
     const body = typeof document !== 'undefined' ? document.getElementById('scan-review-body') : null;
     const draft = opts.draft || scanState.draft;
@@ -641,13 +670,11 @@ export function renderScanReviewModal(opts = {}) {
         : '';
 
     const manualRegLookupHtml = `
-        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1.5">
+        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-2">
             <label for="scan-review-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block">${esc(t('scanRegInputLabel', {}, lang))}</label>
-            <div class="flex gap-2 items-center">
-                <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES.join('  |  '))}" class="field flex-1 min-w-0 !font-mono">
-                <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="btn-secondary shrink-0 px-3 t-caption">${esc(t('scanRegLookupBtn', {}, lang))}</button>
-            </div>
-            <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('scanRegInputHelper', {}, lang))}</p>
+            <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES[0])}" class="field w-full !font-mono">
+            <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="w-full btn-secondary t-caption">${esc(t('scanRegLookupBtn', {}, lang))}</button>
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed">${formatRegHelperHtml(lang)}</p>
         </div>`;
 
     let guideHtml = '';
@@ -693,7 +720,7 @@ export function renderScanReviewModal(opts = {}) {
                 <div><span class="font-bold">${esc(t('scanDiagScoreLabel', {}, lang))}</span> <span dir="ltr">${esc(String(Number(draft.diag?.score ?? 0).toFixed(2)))}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagReasonLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.reason || '—')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
-                <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono text-[10px]">${esc(draft.rawText || '—')}</pre>
+                <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono t-caption">${esc(draft.rawText || '—')}</pre>
             </div>
         </details>`;
 

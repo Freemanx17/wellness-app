@@ -182,9 +182,9 @@ test('Phone UX fixes (labels, nomenclature edition, FAB layering, header subtitl
     assert.equal(headerSubMatch[0].includes('truncate'), false);
     assert.match(html, /<header[^>]*header-backdrop/);
 
-    // 6) Settings section title
-    assert.equal(t('secDrugGuide', {}, 'ar'), '💊 معلومات الدليل');
-    assert.ok(html.includes('💊 معلومات الدليل'));
+    // 6) Settings section title (D5: clean text without emoji prefix, paired with SVG icon)
+    assert.equal(t('secDrugGuide', {}, 'ar'), 'معلومات الدليل');
+    assert.ok(html.includes('id="icon-drugGuide"') && html.includes('>معلومات الدليل<'));
 });
 
 test('Drug Guide search caps results at 30, uses fallback name when Arabic missing, and debounces at 250ms', async () => {

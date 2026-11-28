@@ -664,16 +664,24 @@ html.high-contrast .brand-title {
     /* قسم المزيد والجدول الأسبوعي والخصائص المتقدمة القابلة للطي */
     #daily-more-section > summary,
     #weekly-accordion details > summary,
-    #add-advanced-section > summary {
+    #add-schedule-section > summary,
+    #add-stock-section > summary,
+    #add-advanced-section > summary,
+    #scan-diag-panel > summary {
         list-style: none;
     }
     #daily-more-section > summary::-webkit-details-marker,
     #weekly-accordion details > summary::-webkit-details-marker,
-    #add-advanced-section > summary::-webkit-details-marker {
+    #add-schedule-section > summary::-webkit-details-marker,
+    #add-stock-section > summary::-webkit-details-marker,
+    #add-advanced-section > summary::-webkit-details-marker,
+    #scan-diag-panel > summary::-webkit-details-marker {
         display: none;
     }
     #daily-more-section[open] #daily-more-chev,
     #weekly-accordion details[open] .weekly-chev,
+    #add-schedule-section[open] #add-sched-chev,
+    #add-stock-section[open] #add-stock-chev,
     #add-advanced-section[open] #add-adv-chev,
     [data-action="toggle-section"][aria-expanded="true"] .settings-chev {
         transform: rotate(180deg);
@@ -683,6 +691,32 @@ html.high-contrast .brand-title {
     .modal-scroll {
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
+    }
+
+    .settings-accordion-card {
+        overflow-x: clip;
+    }
+    .settings-accordion-card > [data-action="toggle-section"] {
+        border-radius: 1rem;
+    }
+    .settings-accordion-card > [data-action="toggle-section"][aria-expanded="true"] {
+        position: sticky;
+        top: calc(3.75rem + env(safe-area-inset-top, 0px));
+        z-index: 15;
+        background-color: var(--bg-surface);
+        border-radius: 1rem 1rem 0 0;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+    .settings-row-icon {
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 0.75rem;
+        background-color: var(--bg-subtle);
+        color: var(--color-primary-text);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
     }
 
     .settings-accordion-card,

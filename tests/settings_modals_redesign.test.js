@@ -72,30 +72,80 @@ function makeEl(id = '', tag = 'DIV', initialClass = '') {
 test('D5: index.html and input.css upgrade Settings, Drug Guide, 7 .sheet modals, and 4 .dialog-card modals without literal ✕', () => {
     const html = fs.readFileSync('index.html', 'utf8');
     const css = fs.readFileSync('src/styles/input.css', 'utf8');
+    const i18nSrc = fs.readFileSync('src/lib/i18n.js', 'utf8');
 
     assert.equal(html.includes('✕'), false, 'index.html must not contain literal ✕ close glyphs');
 
+    // Zero <12px utility classes across index.html and src/
+    const srcJs = [
+        'src/lib/ui.js',
+        'src/views/settings.js',
+        'src/views/modals.js',
+        'src/views/scanner.js',
+        'src/views/care.js',
+        'src/views/daily.js',
+        'src/views/meds.js',
+        'src/views/calendar.js',
+        'src/views/drugGuide.js',
+        'src/views/shared.js'
+    ].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+    assert.equal(/\btext-\[1[01]px\]/.test(html + '\n' + srcJs), false, 'no text-[10px] or text-[11px] allowed');
+
     assert.ok(css.includes('.dialog-card {'));
     assert.ok(css.includes('html.high-contrast .dialog-card'));
+    assert.ok(css.includes('#add-schedule-section > summary'));
+    assert.ok(css.includes('#add-stock-section > summary'));
     assert.ok(css.includes('#add-advanced-section > summary'));
     assert.ok(css.includes('#add-advanced-section[open] #add-adv-chev'));
     assert.ok(css.includes('[data-action="toggle-section"][aria-expanded="true"] .settings-chev'));
+    assert.ok(css.includes('.settings-accordion-card {') && css.includes('overflow-x: clip'));
+    assert.ok(css.includes('.settings-row-icon {'));
 
     const settingsHtml = html.slice(html.indexOf('id="view-settings"'), html.indexOf('id="view-appointments"'));
     assert.ok(settingsHtml.includes('data-i18n="navSettings"'));
+    for (const grp of ['account', 'alerts', 'appearance', 'data', 'features', 'help']) {
+        assert.ok(settingsHtml.includes(`data-settings-group="${grp}"`), `missing settings group ${grp}`);
+    }
     assert.equal((settingsHtml.match(/settings-accordion-card/g) || []).length, 15);
     assert.equal((settingsHtml.match(/class="list-row/g) || []).length, 15);
     assert.equal((settingsHtml.match(/class="segmented"/g) || []).length, 4);
     for (const sec of SECTIONS) {
         if (sec === 'stats' || sec === 'report') continue;
+        assert.ok(settingsHtml.includes(`id="icon-${sec}"`), `missing icon-${sec}`);
+        assert.ok(settingsHtml.includes(`id="summary-${sec}"`), `missing summary-${sec}`);
         assert.ok(settingsHtml.includes(`id="chev-${sec}"`), `missing chev-${sec}`);
         assert.ok(settingsHtml.includes(`id="sec-${sec}"`), `missing sec-${sec}`);
     }
+    assert.ok(settingsHtml.includes('id="profile-summary-card"'));
+    assert.ok(settingsHtml.includes('data-action="open-profile-sheet"'));
+    assert.equal(i18nSrc.includes('(Language)'), false, 'secLang must not contain "(Language)"');
 
     const guideHtml = html.slice(html.indexOf('id="view-drug-guide"'), html.indexOf('id="fab-add-med"'));
     assert.ok(guideHtml.includes('id="dg-search-icon"'));
     assert.ok(guideHtml.includes('class="field !ps-10"'));
     assert.ok(guideHtml.includes('bg-[var(--color-warning-bg)]'));
+    assert.ok(guideHtml.includes('<bdi dir="ltr">003/12 E 020/97/25</bdi>'));
+
+    // D6: Add-Med sections order (Basic open -> Schedule -> Stock -> Advanced)
+    const addBody = html.slice(html.indexOf('id="add-modal-body"'), html.indexOf('id="detail-modal"'));
+    const idxBasic = addBody.indexOf('data-i18n="addSecBasic"');
+    const idxSched = addBody.indexOf('id="add-schedule-section"');
+    const idxStock = addBody.indexOf('id="add-stock-section"');
+    const idxAdv = addBody.indexOf('id="add-advanced-section"');
+    assert.ok(idxBasic > 0 && idxBasic < idxSched && idxSched < idxStock && idxStock < idxAdv, 'Add-Med section ordering');
+    assert.ok(addBody.includes('id="add-sched-summary"'));
+    assert.ok(addBody.includes('id="add-sched-chev"'));
+    assert.ok(addBody.includes('id="add-stock-chev"'));
+
+    // D6: Scanner capture hierarchy & privacy toggle
+    const scanCapHtml = html.slice(html.indexOf('id="scanner-capture-modal"'), html.indexOf('id="scan-review-modal"'));
+    assert.ok(scanCapHtml.includes('id="scanner-privacy-toggle"'));
+    assert.ok(scanCapHtml.includes('id="scanner-privacy-box" class="hidden'));
+    assert.ok(scanCapHtml.includes('data-action="scan-photo" class="btn-primary'));
+    assert.ok(scanCapHtml.includes('data-action="scan-pick-image" class="btn-primary'));
+    assert.ok(scanCapHtml.includes('id="scan-capture-reg-input" dir="ltr"'));
+    assert.ok(scanCapHtml.includes('class="field w-full !font-mono"'));
+    assert.ok(scanCapHtml.includes('<bdi dir="ltr">003/12 E 020/97/25</bdi>'));
 
     const sheetIds = [
         'drug-guide-detail-modal',
@@ -104,7 +154,8 @@ test('D5: index.html and input.css upgrade Settings, Drug Guide, 7 .sheet modals
         'inbox-modal',
         'emergency-modal',
         'scanner-capture-modal',
-        'scan-review-modal'
+        'scan-review-modal',
+        'profile-form-modal'
     ];
     for (let i = 0; i < sheetIds.length; i++) {
         const id = sheetIds[i];
@@ -190,10 +241,23 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         'meds-guide-icon', 'meds-scanner-icon', 'meds-search-icon',
         'cal-prev-icon', 'cal-next-icon', 'calendar-weekdays',
         'appt-close-icon', 'note-close-icon', 'metric-close-icon',
-        'dg-search-icon', 'dg-detail-close-icon', 'add-close-icon', 'add-adv-chev',
+        'dg-search-icon', 'dg-detail-close-icon', 'add-close-icon', 'add-sched-chev', 'add-stock-chev', 'add-adv-chev',
+        'add-schedule-section', 'add-stock-section', 'add-advanced-section', 'add-sched-summary',
+        'add-modal', 'add-modal-title', 'add-modal-body', 'add-guide-prescription-alert', 'btn-save-med',
+        'add-mode-daily', 'add-mode-days', 'add-mode-monthly', 'add-mode-interval',
+        'add-days-box', 'add-month-box', 'add-every-box',
+        'custom-name', 'custom-type', 'custom-strength', 'custom-dose',
+        'custom-start', 'custom-expiry', 'custom-expiry-wrap', 'custom-duration', 'custom-duration-days',
+        'custom-month-day', 'custom-every', 'custom-stock', 'custom-low-stock', 'custom-meal', 'custom-confirm',
+        'add-slots-box', 'add-times-box',
         'detail-close-icon', 'backup-pass-close-icon', 'inbox-close-icon', 'inbox-modal-icon',
-        'emergency-close-icon', 'emergency-modal-icon', 'scanner-capture-close-icon', 'scan-review-close-icon',
-        'confirm-icon', 'pin-lock-icon',
+        'emergency-close-icon', 'emergency-modal-icon', 'profile-close-icon', 'profile-summary-card',
+        'profile-form-modal', 'profile-blood-input', 'profile-allergies-input', 'profile-conditions-input',
+        'profile-em-name-input', 'profile-em-phone-input',
+        'scanner-privacy-toggle', 'scanner-privacy-icon', 'scanner-privacy-box', 'scanner-capture-status',
+        'scanner-capture-close-icon', 'scanner-capture-modal', 'scan-photo-icon', 'scan-pick-icon',
+        'scan-barcode-icon', 'scan-manual-icon', 'scan-capture-reg-helper', 'dg-reg-helper',
+        'scan-review-close-icon', 'confirm-icon', 'pin-lock-icon',
         'theme-dark', 'theme-light', 'font-1', 'font-2', 'font-3',
         'lang-ar', 'lang-fr', 'lang-en', 'motion-auto', 'motion-full', 'motion-low',
         'high-contrast-check', 'modules-list', 'guide-container', 'setup-card',
@@ -202,10 +266,12 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         'dg-detail-title', 'dg-detail-inn', 'dg-detail-disclaimer', 'dg-detail-body',
         'scan-review-body', 'scan-review-modal',
         'nav-daily', 'nav-meds', 'nav-monthly', 'nav-appointments', 'nav-settings', 'nav-indicator'
-    ].forEach(id => reg(id, 'DIV', id.startsWith('view-') || id.endsWith('-modal') ? 'hidden' : ''));
+    ].forEach(id => reg(id, 'DIV', id.startsWith('view-') || id.endsWith('-modal') || id === 'scanner-privacy-box' ? 'hidden' : ''));
 
     for (const sec of SECTIONS) {
         if (sec === 'stats' || sec === 'report') continue;
+        reg('icon-' + sec, 'SPAN', 'settings-row-icon');
+        reg('summary-' + sec, 'SPAN', 't-caption');
         reg('sec-' + sec, 'DIV', 'hidden');
         reg('chev-' + sec, 'SPAN', 'settings-chev');
         sectionBtns[sec] = reg('btn-sec-' + sec, 'BUTTON', 'list-row');
@@ -242,18 +308,24 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         ui.initApp();
         await new Promise((resolve) => setTimeout(resolve, 20));
 
-        // 1. All Step D5 SVG icon slots populated
+        // 1. All Step D5/D6 SVG icon slots & Settings summaries populated
         for (const id of [
-            'dg-search-icon', 'dg-detail-close-icon', 'add-close-icon', 'add-adv-chev',
+            'dg-search-icon', 'dg-detail-close-icon', 'add-close-icon', 'add-sched-chev', 'add-stock-chev', 'add-adv-chev',
             'detail-close-icon', 'backup-pass-close-icon', 'inbox-close-icon', 'inbox-modal-icon',
-            'emergency-close-icon', 'emergency-modal-icon', 'scanner-capture-close-icon',
+            'emergency-close-icon', 'emergency-modal-icon', 'profile-close-icon', 'scanner-privacy-icon',
+            'scanner-capture-close-icon', 'scan-photo-icon', 'scan-pick-icon', 'scan-barcode-icon', 'scan-manual-icon',
             'scan-review-close-icon', 'confirm-icon', 'pin-lock-icon'
         ]) {
             assert.ok(elems.get(id).innerHTML.includes('<svg'), `${id} populated with SVG`);
         }
         for (const sec of ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about']) {
+            assert.ok(elems.get('icon-' + sec).innerHTML.includes('<svg'), `icon-${sec} has row SVG`);
             assert.ok(elems.get('chev-' + sec).innerHTML.includes('<svg'), `chev-${sec} has chevron SVG`);
+            assert.ok(elems.get('summary-' + sec).innerText.length > 0, `summary-${sec} populated`);
         }
+        assert.ok(elems.get('profile-summary-card').innerHTML.includes('O+'));
+        assert.ok(elems.get('scan-capture-reg-helper').innerHTML.includes('<bdi dir="ltr">'));
+        assert.ok(elems.get('dg-reg-helper').innerHTML.includes('<bdi dir="ltr">'));
 
         // 2. Segmented groups in Settings
         settings.setTheme(true);
@@ -386,10 +458,40 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         assert.ok(scanHtml.includes('class="field"'));
         assert.ok(scanHtml.includes('var(--color-warning-bg)'));
         assert.ok(scanHtml.includes('var(--bg-subtle)'));
+        assert.ok(scanHtml.includes('id="scan-review-reg-input" dir="ltr"'));
+        assert.ok(scanHtml.includes('<bdi dir="ltr">003/12 E 020/97/25</bdi>'));
+        assert.equal(scanHtml.includes('text-[10px]'), false);
 
         scanner.updateScanField('name', 'DOLIPRANE 500');
         assert.ok(scanCardName.className.includes('var(--bg-subtle)'));
         assert.equal(scanLowHintName.className, 'hidden');
+
+        // 7. D6: Scanner capture privacy toggle, Profile sheet open/save/close, Add-Med schedule summary & validation open
+        assert.equal(scanner.openScannerCapture({ lang: 'ar', store }), true);
+        assert.equal(elems.get('scanner-privacy-box').classList.contains('hidden'), true);
+        assert.equal(scanner.toggleScannerPrivacy(), true);
+        assert.equal(elems.get('scanner-privacy-box').classList.contains('hidden'), false);
+        assert.equal(elems.get('scanner-privacy-toggle').getAttribute('aria-expanded'), 'true');
+        scanner.closeScannerCapture();
+
+        settings.openProfileSheet();
+        assert.equal(elems.get('profile-form-modal').classList.contains('hidden'), false);
+        elems.get('profile-blood-input').value = 'A+';
+        settings.saveProfileFromSettings();
+        assert.equal(elems.get('profile-form-modal').classList.contains('hidden'), true);
+        assert.ok(elems.get('summary-profile').innerText.includes('A+'));
+
+        modals.openAddModal();
+        assert.equal(elems.get('add-schedule-section').open, false);
+        assert.equal(elems.get('add-stock-section').open, false);
+        assert.equal(elems.get('add-advanced-section').open, false);
+        assert.ok(elems.get('add-sched-summary').innerText.length > 0);
+        const slotBtns = elems.get('add-slots-box').children;
+        assert.ok(slotBtns.every(btn => !btn.className.includes('text-[11px]')));
+        modals.openAddFromDrugGuide({ name: 'ASPIRIN', type: 'pill', strength: '100 mg' });
+        assert.equal(elems.get('add-schedule-section').open, true);
+        assert.equal(elems.get('add-sched-summary').innerText, '—');
+        modals.closeAddModal();
         await new Promise((resolve) => setTimeout(resolve, 20));
     } finally {
         clearInterval(uiState.rotatorTimer);

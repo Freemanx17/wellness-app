@@ -45,6 +45,7 @@ import {
     closeScannerCapture,
     closeScanReviewModal,
     confirmScannedMed,
+    formatRegHelperHtml,
     lookupByRegistrationFromCapture,
     lookupByRegistrationInReview,
     lookupScanGuideFromInput,
@@ -58,6 +59,7 @@ import {
     scanAnotherBox,
     selectCandidateBrand,
     selectRegChoice,
+    toggleScannerPrivacy,
     updateMedsScannerVisibility,
     updateScanField
 } from '../views/scanner.js';
@@ -109,6 +111,7 @@ import {
     bumpActivity,
     changeHijriOffset,
     checkDrugGuideUpdatesNow,
+    closeProfileSheet,
     copyBackupCode,
     copyReport,
     disablePinLock,
@@ -118,12 +121,14 @@ import {
     installPendingDrugGuideUpdate,
     makeReport,
     maybeAutoUpdateDrugGuide,
+    openProfileSheet,
     pasteFromClipboard,
     renderGuide,
     renderModulesSettings,
     renderNotifyStatus,
     renderProfileSettings,
     renderSecuritySettings,
+    renderSettingsSummaries,
     renderStats,
     restoreFromCode,
     rollbackDrugGuideVersion,
@@ -189,6 +194,7 @@ import {
     syncExpiryDateEmptyState,
     syncStateToInbox,
     unlockWithPin,
+    updateAddSchedSummary,
     updateInboxBadge,
     onDurationChange,
     setAddMode
@@ -269,7 +275,14 @@ export function applyTranslations() {
         }
     }
 
+    const captureRegHelper = document.getElementById('scan-capture-reg-helper');
+    if (captureRegHelper) captureRegHelper.innerHTML = formatRegHelperHtml(lang);
+    const dgRegHelper = document.getElementById('dg-reg-helper');
+    if (dgRegHelper) dgRegHelper.innerHTML = formatRegHelperHtml(lang);
+
     updateLangButtons();
+    renderSettingsSummaries();
+    updateAddSchedSummary();
 }
 
 function injectStaticIcons() {
@@ -294,6 +307,8 @@ function injectStaticIcons() {
         'dg-search-icon': ICONS.search,
         'dg-detail-close-icon': ICONS.close,
         'add-close-icon': ICONS.close,
+        'add-sched-chev': ICONS.chevronDown,
+        'add-stock-chev': ICONS.chevronDown,
         'add-adv-chev': ICONS.chevronDown,
         'detail-close-icon': ICONS.close,
         'backup-pass-close-icon': ICONS.close,
@@ -301,10 +316,31 @@ function injectStaticIcons() {
         'inbox-modal-icon': ICONS.bell,
         'emergency-close-icon': ICONS.close,
         'emergency-modal-icon': ICONS.heartPulse,
+        'profile-close-icon': ICONS.close,
+        'scanner-privacy-icon': ICONS.info,
         'scanner-capture-close-icon': ICONS.close,
+        'scan-photo-icon': ICONS.camera,
+        'scan-pick-icon': ICONS.image,
+        'scan-barcode-icon': ICONS.barcode,
+        'scan-manual-icon': ICONS.edit,
         'scan-review-close-icon': ICONS.close,
         'confirm-icon': ICONS.alertTriangle,
-        'pin-lock-icon': ICONS.lock
+        'pin-lock-icon': ICONS.lock,
+        'icon-name': ICONS.user,
+        'icon-profile': ICONS.heartPulse,
+        'icon-security': ICONS.lock,
+        'icon-notify': ICONS.bell,
+        'icon-battery': ICONS.smartphone,
+        'icon-theme': ICONS.moon,
+        'icon-font': ICONS.type,
+        'icon-lang': ICONS.globe,
+        'icon-motion': ICONS.activity,
+        'icon-hijri': ICONS.calendarDays,
+        'icon-backup': ICONS.database,
+        'icon-modules': ICONS.sliders,
+        'icon-drugGuide': ICONS.book,
+        'icon-guide': ICONS.helpCircle,
+        'icon-about': ICONS.info
     };
     Object.entries(iconSlots).forEach(([id, svg]) => {
         const el = document.getElementById(id);
@@ -638,7 +674,8 @@ export function bindEvents() {
         'scan-review-modal': closeScanReviewModal,
         'appt-form-modal': closeApptSheet,
         'note-form-modal': closeNoteSheet,
-        'metric-form-modal': closeMetricSheet
+        'metric-form-modal': closeMetricSheet,
+        'profile-form-modal': closeProfileSheet
     };
 
     document.addEventListener('click', (e) => {
@@ -673,6 +710,8 @@ export function bindEvents() {
             case 'set-start-date-val': applyCustomStartDate(el.dataset.date); break;
             case 'apply-before-start-date': applyCustomStartDate(document.getElementById('before-start-picker')?.value); break;
             case 'save-start-date': applyCustomStartDate(document.getElementById('settings-start-date')?.value); break;
+            case 'open-profile-sheet': openProfileSheet(); break;
+            case 'close-profile-sheet': closeProfileSheet(); break;
             case 'save-profile': saveProfileFromSettings(); break;
             case 'open-emergency-card': openEmergencyCard(); break;
             case 'close-emergency-card': closeEmergencyCard(); break;
@@ -758,6 +797,7 @@ export function bindEvents() {
             case 'dg-rollback': rollbackDrugGuideVersion(); break;
             case 'open-scanner': openScannerCapture(); break;
             case 'close-scanner-capture': closeScannerCapture(); break;
+            case 'toggle-scanner-privacy': toggleScannerPrivacy(); break;
             case 'scan-photo': runPhotoScan(); break;
             case 'scan-barcode': runBarcodeScan(); break;
             case 'scan-pick-image': runPickImageScan(); break;
@@ -913,6 +953,8 @@ export function initApp() {
     setupImportGuard();
     updateThemeButtons();
     updateDrugGuideSectionVisibility();
+    renderProfileSettings();
+    renderSettingsSummaries();
     updateMedsDrugGuideVisibility();
     updateMedsScannerVisibility();
     renderDailyView();

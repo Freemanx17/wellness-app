@@ -28,9 +28,10 @@ import {
     notifyEnv,
     rem2On
 } from '../lib/notifications.js';
-import { BLOOD_TYPES, getMedProfile, saveMedProfile } from '../lib/profile.js';
+import { BLOOD_TYPES, getMedProfile, hasMedProfileData, saveMedProfile } from '../lib/profile.js';
 import { buildDoctorReport, pctOf } from '../lib/reports.js';
 import { computeStats } from '../lib/schedule.js';
+import { closeModal, openModal } from '../lib/scrollLock.js';
 import {
     daysWord,
     esc,
@@ -115,6 +116,7 @@ export function setTheme(dark) {
     document.documentElement.classList.toggle('dark', dark);
     safeSet('darkMode', String(dark));
     updateThemeButtons();
+    renderSettingsSummaries();
 }
 
 export function updateThemeButtons() {
@@ -138,6 +140,7 @@ export function toggleContrast() {
     const next = chk ? !!chk.checked : !uiState.isHighContrast;
     safeSet('wellness_high_contrast', next ? '1' : '0');
     applyHighContrast();
+    renderSettingsSummaries();
     showToast(t(next ? 'toastContrastOn' : 'toastContrastOff'), '🌗');
 }
 
@@ -159,6 +162,7 @@ export function setFontScale(l) {
     safeSet('wellness_font_scale', String(l));
     applyFontScale();
     updateFontButtons();
+    renderSettingsSummaries();
     showToast(t('toastFontChanged'), '🔠');
 }
 
@@ -197,6 +201,7 @@ export function setAppLang(lang) {
     if (!document.getElementById('sec-notify')?.classList.contains('hidden')) renderNotifyStatus();
     if (!document.getElementById('sec-stats')?.classList.contains('hidden')) renderStats();
     if (!document.getElementById('sec-hijri')?.classList.contains('hidden')) updateHijriModal();
+    renderSettingsSummaries();
     uiShell.checkNotifyHealth();
     showToast(t('toastLangChanged'), '🌐');
 }
@@ -659,6 +664,7 @@ export async function renderDrugGuideInfo(opts = {}) {
             </div>`;
         dgUpdateState.hasPrevious = await (opts.hasPreviousFn || hasPreviousDrugGuide)();
         renderDrugGuideUpdateBox(opts);
+        renderSettingsSummaries();
         return { available: false };
     }
     const meta = guide.meta;
@@ -677,6 +683,7 @@ export async function renderDrugGuideInfo(opts = {}) {
         ${disclaimer ? `<div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-2xl p-3 t-caption text-[var(--color-warning)] leading-relaxed">${esc(disclaimer)}</div>` : ''}
         <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('drugGuideUnreviewedNotice', {}, curLang))}</p>`;
     renderDrugGuideUpdateBox(opts);
+    renderSettingsSummaries();
     return { available: true, version: meta.version };
 }
 
@@ -689,6 +696,7 @@ export function toggleModule(key, enabled) {
     setModuleEnabled(key, enabled);
     renderModulesSettings();
     updateDrugGuideSectionVisibility();
+    renderSettingsSummaries();
     if (uiShell.updateMedsDrugGuideVisibility) uiShell.updateMedsDrugGuideVisibility();
     if (uiShell.updateMedsScannerVisibility) uiShell.updateMedsScannerVisibility();
     uiShell.fillTabs(uiState.currentView);
@@ -814,8 +822,10 @@ export function renderNotifyStatus() {
         if (notifyEnabled()) disableNotifications(showToast);
         else await enableNotifications(showToast);
         renderNotifyStatus();
+        renderSettingsSummaries();
         uiShell.checkNotifyHealth();
     };
+    renderSettingsSummaries();
 }
 
 export function toggleRem2() {
@@ -868,6 +878,7 @@ export function setMotion(m) {
     safeSet('wellness_motion', m);
     updateCalm();
     updateMotionButtons();
+    renderSettingsSummaries();
     showToast(t('toastMotionSaved'), '🎞️');
 }
 
@@ -875,6 +886,7 @@ export function changeHijriOffset(delta) {
     const n = Math.max(-3, Math.min(3, getHijriOffset() + delta));
     safeSet('wellness_hijri_offset', String(n));
     updateHijriModal();
+    renderSettingsSummaries();
 }
 
 export function updateHijriModal() {
@@ -891,6 +903,7 @@ export function generateBackupCode() {
         const code = buildBackupCode();
         document.getElementById('export-code-box').value = code;
         uiShell.updateBackupReminder();
+        renderSettingsSummaries();
         document.getElementById('backup-info').innerText = `${code.length} chars`;
         showToast(t('toastBackupGenerated'), '🔑');
     } catch (e) {
@@ -987,6 +1000,7 @@ export async function exportJsonBackup() {
     }
     safeSet('wellness_last_backup', String(Date.now()));
     uiShell.updateBackupReminder();
+    renderSettingsSummaries();
     if (passInp) passInp.value = '';
     const dateKey = getDateKey(new Date());
     const filename = password ? `wellness-backup-encrypted-${dateKey}.json` : `wellness-backup-${dateKey}.json`;
@@ -1101,6 +1115,7 @@ export function applyCustomStartDate(dateStr) {
     showToast(t('toastStartDateUpdated'), '📅');
     uiShell.renderDailyView();
     if (!document.getElementById('sec-security')?.classList.contains('hidden')) renderSecuritySettings();
+    renderSettingsSummaries();
     return true;
 }
 
@@ -1143,6 +1158,7 @@ export async function savePinSetup() {
     if (pinNew) pinNew.value = '';
     if (pinConf) pinConf.value = '';
     renderSecuritySettings();
+    renderSettingsSummaries();
     showToast(t('pinSaved'), '🔒');
 }
 
@@ -1151,12 +1167,14 @@ export async function disablePinLock() {
     await idbDelete('wellness_pin_hash');
     await resetPinLockout();
     renderSecuritySettings();
+    renderSettingsSummaries();
     showToast(t('pinDisabled'), '🔓');
 }
 
 export function saveUserName() {
     safeSet('wellness_user_name', document.getElementById('user-name-input').value.trim().slice(0, 20));
     showToast(t('toastNameSaved'), '👋');
+    renderSettingsSummaries();
     uiShell.renderDailyView();
 }
 
@@ -1176,6 +1194,39 @@ export function renderProfileSettings() {
     if (condInp) condInp.value = prof.conditions;
     if (nameInp) nameInp.value = prof.emergencyName;
     if (phoneInp) phoneInp.value = prof.emergencyPhone;
+
+    const summaryCard = document.getElementById('profile-summary-card');
+    if (summaryCard) {
+        if (!hasMedProfileData(prof)) {
+            summaryCard.innerHTML = `<div class="text-[var(--text-muted)]">${esc(t('emergencyCardEmpty', {}, lang))}</div>`;
+        } else {
+            const rows = [];
+            if (prof.bloodType) {
+                rows.push(`<div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('bloodTypeLabel', {}, lang))}</span><span class="font-extrabold text-[var(--color-danger)]"><bdi dir="ltr">${esc(prof.bloodType)}</bdi></span></div>`);
+            }
+            if (prof.allergies) {
+                rows.push(`<div class="flex justify-between gap-2"><span class="text-[var(--text-muted)] shrink-0">${esc(t('allergiesLabel', {}, lang))}</span><span class="font-bold text-end truncate">${esc(prof.allergies)}</span></div>`);
+            }
+            if (prof.conditions) {
+                rows.push(`<div class="flex justify-between gap-2"><span class="text-[var(--text-muted)] shrink-0">${esc(t('conditionsLabel', {}, lang))}</span><span class="font-bold text-end truncate">${esc(prof.conditions)}</span></div>`);
+            }
+            if (prof.emergencyName || prof.emergencyPhone) {
+                const contact = [prof.emergencyName, prof.emergencyPhone ? `<bdi dir="ltr">${esc(prof.emergencyPhone)}</bdi>` : ''].filter(Boolean).join(' · ');
+                rows.push(`<div class="flex justify-between gap-2"><span class="text-[var(--text-muted)] shrink-0">${esc(t('emergencyNameLabel', {}, lang))}</span><span class="font-bold text-end truncate">${prof.emergencyName ? esc(prof.emergencyName) : ''}${prof.emergencyName && prof.emergencyPhone ? ' · ' : ''}${prof.emergencyPhone ? `<bdi dir="ltr">${esc(prof.emergencyPhone)}</bdi>` : ''}</span></div>`);
+                void contact;
+            }
+            summaryCard.innerHTML = rows.join('');
+        }
+    }
+}
+
+export function openProfileSheet() {
+    renderProfileSettings();
+    openModal('profile-form-modal');
+}
+
+export function closeProfileSheet() {
+    closeModal('profile-form-modal');
 }
 
 export function saveProfileFromSettings() {
@@ -1187,5 +1238,62 @@ export function saveProfileFromSettings() {
         emergencyPhone: document.getElementById('profile-em-phone-input')?.value || ''
     });
     renderProfileSettings();
+    closeProfileSheet();
+    renderSettingsSummaries();
     showToast(t('toastProfileSaved'), saved.bloodType ? '🩸' : '🪪');
+}
+
+export function renderSettingsSummaries() {
+    if (typeof document === 'undefined') return;
+    const lang = getLang();
+    const prof = getMedProfile();
+    const setSum = (sec, text) => {
+        const el = document.getElementById('summary-' + sec);
+        if (el) el.innerText = text;
+    };
+
+    const userName = getUserName();
+    setSum('name', userName || t('sumNameEmpty', {}, lang));
+
+    if (prof.bloodType) {
+        setSum('profile', t('sumProfileBlood', { blood: prof.bloodType }, lang));
+    } else if (hasMedProfileData(prof)) {
+        setSum('profile', t('sumProfileReady', {}, lang));
+    } else {
+        setSum('profile', t('sumProfileEmpty', {}, lang));
+    }
+
+    setSum('security', t(safeGet('wellness_pin_hash') ? 'sumPinOn' : 'sumPinOff', {}, lang));
+    setSum('notify', t(notifyEnabled() ? 'sumNotifyOn' : 'sumNotifyOff', {}, lang));
+    setSum('battery', t('sumBatteryHint', {}, lang));
+
+    const themeBase = t(uiState.isDark ? 'sumThemeDark' : 'sumThemeLight', {}, lang);
+    setSum('theme', getHighContrast() ? t('sumThemeContrast', { theme: themeBase }, lang) : themeBase);
+
+    setSum('font', t('font' + getFontLevel(), {}, lang));
+    const langNames = { ar: 'العربية', fr: 'Français', en: 'English' };
+    setSum('lang', langNames[lang] || lang);
+
+    const m = motionMode();
+    const motionKey = m === 'full' ? 'motionFull' : m === 'low' ? 'motionLow' : 'motionAuto';
+    setSum('motion', t(motionKey, {}, lang));
+    setSum('hijri', hijriText(new Date(), undefined, lang));
+
+    const lastBackup = parseInt(String(safeGet('wellness_last_backup') || '0'), 10);
+    if (!Number.isFinite(lastBackup) || lastBackup <= 0) {
+        setSum('backup', t('sumBackupNever', {}, lang));
+    } else {
+        const diffDays = Math.max(0, Math.floor((Date.now() - lastBackup) / 86400000));
+        setSum('backup', diffDays === 0 ? t('sumBackupToday', {}, lang) : t('sumBackupDays', { days: daysWord(diffDays, lang) }, lang));
+    }
+
+    const mods = getModules();
+    const modVals = Object.values(mods);
+    const modOn = modVals.filter(Boolean).length;
+    setSum('modules', t('sumModulesCount', { on: modOn, total: modVals.length }, lang));
+
+    const dgVer = dgUpdateState.currentVersion;
+    setSum('drugGuide', dgVer && dgVer !== '0.0.0' ? t('sumGuideVersion', { version: dgVer }, lang) : formatNomenclatureEdition('August 2026', lang));
+    setSum('guide', t('sumGuideHint', {}, lang));
+    setSum('about', t('sumAboutVersion', {}, lang));
 }
