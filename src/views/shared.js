@@ -37,7 +37,8 @@ export const uiState = {
     pendingEncryptedBackupText: '',
     highlightTimer: null,
     highlightedEl: null,
-    tipDismissed: false
+    tipDismissed: false,
+    calendarSelectedDateKey: null
 };
 
 if (typeof document !== 'undefined') {

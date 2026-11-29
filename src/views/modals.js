@@ -1263,6 +1263,11 @@ export function closeTopModal() {
         closeModal(metricFormModal);
         return true;
     }
+    const calendarDayModal = document.getElementById('calendar-day-modal');
+    if (calendarDayModal && !calendarDayModal.classList.contains('hidden')) {
+        closeModal(calendarDayModal);
+        return true;
+    }
     const profileFormModal = document.getElementById('profile-form-modal');
     if (profileFormModal && !profileFormModal.classList.contains('hidden')) {
         closeModal(profileFormModal);

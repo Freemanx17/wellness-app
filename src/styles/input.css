@@ -883,7 +883,7 @@ select:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .logo-pulse, .heartbeat, .view-enter, .confetti-piece, .dose-just-checked, .notif-highlight { animation: none !important; }
+    .logo-pulse, .heartbeat, .view-enter, .confetti-piece, .dose-just-checked, .notif-highlight, .cal-day-today .cal-day-ring { animation: none !important; }
 }
 
 html.calm .logo-pulse,
@@ -891,7 +891,8 @@ html.calm .heartbeat,
 html.calm .confetti-piece,
 html.calm .view-enter,
 html.calm .dose-just-checked,
-html.calm .notif-highlight {
+html.calm .notif-highlight,
+html.calm .cal-day-today .cal-day-ring {
     animation: none !important;
 }
 html.calm * {
@@ -990,5 +991,176 @@ html.calm * {
     border-color: var(--color-success-border);
     background-color: var(--color-success-bg);
     color: var(--color-success);
+}
+
+/* ================= التقويم الشهري «ينبض بالحياة» (F5) ================= */
+:root {
+    --cal-ring-track: #cbd5e1;
+    --cal-ring-partial: #f59e0b;
+    --cal-ring-complete: #059669;
+    --cal-ring-missed: #e11d48;
+}
+html.dark {
+    --cal-ring-track: #475569;
+    --cal-ring-partial: #fbbf24;
+    --cal-ring-complete: #10b981;
+    --cal-ring-missed: #fb7185;
+}
+
+@keyframes calTodayPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(67, 56, 202, 0.38); }
+    50% { box-shadow: 0 0 0 5px rgba(67, 56, 202, 0.14); }
+}
+
+.cal-day-cell {
+    position: relative;
+    padding: 3px 1px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-main);
+    -webkit-tap-highlight-color: transparent;
+}
+.cal-day-cell:hover {
+    background: var(--bg-subtle);
+    border-color: var(--border-subtle);
+}
+.cal-day-cell:active {
+    transform: scale(0.96);
+}
+
+.cal-day-ring {
+    width: 38px;
+    height: 38px;
+    border-radius: 9999px;
+    padding: 3.5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: var(--cal-ring-track);
+    transition: transform 0.15s ease;
+    box-sizing: border-box;
+}
+.cal-day-ring--empty {
+    background: transparent;
+    border: 1.5px solid var(--border-subtle);
+    padding: 2px;
+}
+.cal-day-ring--scheduled {
+    background: var(--cal-ring-track);
+}
+.cal-day-ring--partial {
+    background: conic-gradient(var(--cal-ring-partial) var(--ring-deg, 0deg), var(--cal-ring-track) 0deg);
+}
+.cal-day-ring--complete {
+    background: var(--cal-ring-complete);
+}
+.cal-day-ring--missed {
+    background: var(--cal-ring-missed);
+}
+
+.cal-day-core {
+    width: 100%;
+    height: 100%;
+    border-radius: 9999px;
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.cal-day-num {
+    font-size: 0.78rem;
+    line-height: 1;
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+.cal-day-today .cal-day-ring {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 1px;
+    animation: calTodayPulse 2.4s ease-in-out infinite;
+}
+.cal-day-today .cal-day-core {
+    background: var(--color-primary-soft);
+}
+.cal-day-today .cal-day-num {
+    color: var(--color-primary-text);
+    font-weight: 900;
+}
+
+.cal-day-badge {
+    position: absolute;
+    top: 1px;
+    inset-inline-end: 1px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 9999px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 0.625rem;
+    line-height: 1;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+.cal-day-today .cal-day-badge {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+}
+
+.cal-day-monthly-dot {
+    position: absolute;
+    bottom: 1px;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #9333ea;
+    border: 1.5px solid var(--bg-surface);
+    pointer-events: none;
+}
+html[dir="rtl"] .cal-day-monthly-dot {
+    transform: translateX(50%);
+}
+
+.cal-legend-ring {
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    display: inline-block;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+.cal-legend-ring--scheduled {
+    border: 2.5px solid var(--cal-ring-track);
+}
+.cal-legend-ring--partial {
+    background: conic-gradient(var(--cal-ring-partial) 220deg, var(--cal-ring-track) 0deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+}
+.cal-legend-ring--complete {
+    border: 2.5px solid var(--cal-ring-complete);
+}
+.cal-legend-ring--missed {
+    border: 2.5px solid var(--cal-ring-missed);
+}
+.cal-legend-ring--empty {
+    border: 1.5px solid var(--border-subtle);
+}
+.cal-legend-ring--today {
+    border: 2.5px solid var(--color-primary);
+    background: var(--color-primary-soft);
+}
+.cal-legend-ring--monthly {
+    background: #9333ea;
+    border: 2px solid var(--bg-surface);
+    box-shadow: 0 0 0 1.5px #9333ea;
 }
 

@@ -1,12 +1,40 @@
+import { getDoseMeta } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
-import { getMedsForDate, getMedsForWeekday, getWeekStart, orderedWeekdays } from '../lib/schedule.js';
-import { esc, getDateKey, getStartDate, medIcon, readArr, readJSON } from '../lib/storage.js';
-import { uiState } from './shared.js';
+import { dayRingModel, getMedsForDate, getMedsForWeekday, getWeekStart, orderedWeekdays } from '../lib/schedule.js';
+import { closeModal, openModal } from '../lib/scrollLock.js';
+import { esc, getDateKey, getStartDate, isValidYMD, medIcon, readArr, readJSON } from '../lib/storage.js';
+import { uiShell, uiState } from './shared.js';
+
+export { dayRingModel };
+
+const MAX_CALENDAR_CELLS = 42;
 
 export function changeMonth(amount) {
     uiState.calendarDate = new Date(uiState.calendarDate.getFullYear(), uiState.calendarDate.getMonth() + amount, 1);
     renderCalendar();
+}
+
+export function formatCalendarDayAria(dayNum, monthName, model, lang = getLang()) {
+    if (!model || model.total <= 0) {
+        return t('calendarDayAriaEmpty', { day: dayNum, month: monthName }, lang);
+    }
+    const base = t('calendarDayAria', {
+        day: dayNum,
+        month: monthName,
+        done: model.done,
+        total: model.total
+    }, lang);
+    let statusText = '';
+    if (model.status === 'complete') statusText = t('legendDone', {}, lang);
+    else if (model.status === 'missed') statusText = t('calendarDoseMissed', {}, lang);
+    else if (model.status === 'partial') statusText = t('legendPartial', {}, lang);
+    else statusText = t('legendScheduled', {}, lang);
+
+    const extras = [statusText];
+    if (model.isToday) extras.push(t('calendarTodayNote', {}, lang));
+    if (model.isMonthly) extras.push(t('calendarMonthlyBadge', {}, lang));
+    return `${base} (${extras.join(' · ')})`;
 }
 
 export function renderCalendar() {
@@ -15,7 +43,8 @@ export function renderCalendar() {
     grid.innerHTML = '';
     const year = uiState.calendarDate.getFullYear();
     const month = uiState.calendarDate.getMonth();
-    const dict = getDict();
+    const lang = getLang();
+    const dict = getDict(lang);
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const weekStart = getWeekStart();
@@ -32,40 +61,157 @@ export function renderCalendar() {
         weekdaysEl.innerHTML = orderedWeekdays(weekStart).map(dow => `<div>${esc(dict.daysShort[dow])}</div>`).join('');
     }
 
-    for (let i = 0; i < leadBlank; i++) {
-        grid.appendChild(document.createElement('div'));
+    let renderedCells = 0;
+    for (let i = 0; i < leadBlank && renderedCells < MAX_CALENDAR_CELLS; i++) {
+        const spacer = document.createElement('div');
+        spacer.setAttribute('aria-hidden', 'true');
+        grid.appendChild(spacer);
+        renderedCells++;
     }
 
-    for (let d = 1; d <= totalDays; d++) {
+    for (let d = 1; d <= totalDays && renderedCells < MAX_CALENDAR_CELLS; d++) {
         const tempDate = new Date(year, month, d);
         const key = getDateKey(tempDate);
         const meds = getMedsForDate(tempDate, { startDate });
-        const isToday = key === todayKey;
-        const isInjection = meds.some(m => m.schedule && m.schedule.type === 'monthly');
-
-        let dotClass = 'bg-transparent';
-        if (meds.length > 0) {
-            const state = readJSON(`meds_${key}`, {});
-            const done = meds.filter(m => state[m.key || m.id]).length;
-            const allDone = done === meds.length;
-            if (key < todayKey) dotClass = allDone ? 'bg-emerald-600' : 'bg-rose-600';
-            else if (key === todayKey) dotClass = allDone ? 'bg-emerald-600' : 'bg-amber-500';
-            else dotClass = 'bg-slate-400';
-        }
-        const ring = isInjection ? ' ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-800' : '';
+        const state = meds.length ? readJSON(`meds_${key}`, {}) : {};
+        const done = meds.filter(m => state[m.key || m.id]).length;
+        const model = dayRingModel({
+            total: meds.length,
+            done,
+            dateKey: key,
+            todayKey,
+            isMonthly: meds.some(m => m.schedule && m.schedule.type === 'monthly')
+        });
 
         const cell = document.createElement('button');
         cell.type = 'button';
-        cell.className = `min-h-[48px] rounded-xl flex flex-col items-center justify-center t-caption font-bold tabular-nums border transition cursor-pointer ${isToday ? 'border-[var(--color-primary)] bg-indigo-50 dark:bg-indigo-950/40 text-[var(--color-primary-text)] dark:text-indigo-300 font-black' : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-main)] hover:border-[var(--color-primary)]'}`;
+        cell.className = `cal-day-cell min-h-[48px] rounded-xl flex items-center justify-center relative transition cursor-pointer${model.isToday ? ' cal-day-today' : ''}`;
         cell.dataset.action = 'select-calendar-day';
         cell.dataset.dateKey = key;
-        cell.setAttribute('aria-label', `${d} ${dict.monthNames[month]}`);
+        cell.dataset.status = model.status;
+        if (model.isToday) cell.setAttribute('aria-current', 'date');
+        cell.setAttribute('aria-label', formatCalendarDayAria(d, dict.monthNames[month], model, lang));
+
+        const ringStyle = model.status === 'partial' ? ` style="--ring-deg:${model.deg}deg"` : '';
+        const badgeHtml = model.total > 0
+            ? `<span class="cal-day-badge tabular-nums" aria-hidden="true">${model.total}</span>`
+            : '';
+        const monthlyDotHtml = model.isMonthly
+            ? '<span class="cal-day-monthly-dot" aria-hidden="true"></span>'
+            : '';
+
         cell.innerHTML = `
-            <span class="tabular-nums">${d}</span>
-            <span class="w-2 h-2 rounded-full mt-1 ${dotClass}${ring}" aria-hidden="true"></span>
+            <span class="cal-day-ring cal-day-ring--${model.status}${model.isMonthly ? ' cal-day-ring--monthly' : ''}"${ringStyle} aria-hidden="true">
+                <span class="cal-day-core">
+                    <span class="cal-day-num tabular-nums">${d}</span>
+                </span>
+            </span>
+            ${badgeHtml}
+            ${monthlyDotHtml}
         `;
         grid.appendChild(cell);
+        renderedCells++;
     }
+}
+
+export function openCalendarDaySheet(dateKey) {
+    if (!isValidYMD(dateKey)) return;
+    const modal = document.getElementById('calendar-day-modal');
+    if (!modal) return;
+    uiState.calendarSelectedDateKey = dateKey;
+
+    const [yy, mm, dd] = dateKey.split('-').map(Number);
+    const tempDate = new Date(yy, mm - 1, dd);
+    const lang = getLang();
+    const dict = getDict(lang);
+    const todayKey = getDateKey(new Date());
+    const startDate = getStartDate();
+    const meds = getMedsForDate(tempDate, { startDate });
+    const state = meds.length ? readJSON(`meds_${dateKey}`, {}) : {};
+    const done = meds.filter(m => state[m.key || m.id]).length;
+    const model = dayRingModel({
+        total: meds.length,
+        done,
+        dateKey,
+        todayKey,
+        isMonthly: meds.some(m => m.schedule && m.schedule.type === 'monthly')
+    });
+
+    const titleEl = document.getElementById('calendar-day-title');
+    if (titleEl) {
+        const dayName = dict.dayNames[tempDate.getDay()] || '';
+        const monthName = dict.monthNames[tempDate.getMonth()] || '';
+        titleEl.innerText = `${dayName}، ${dd} ${monthName} ${yy}`;
+    }
+
+    const subEl = document.getElementById('calendar-day-subtitle');
+    if (subEl) {
+        const summary = model.total > 0
+            ? t('calendarDaySummary', { done: model.done, total: model.total }, lang)
+            : t('calendarDayEmpty', {}, lang);
+        subEl.innerText = model.isToday ? `${summary} • ${t('calendarTodayNote', {}, lang)}` : summary;
+    }
+
+    const bodyEl = document.getElementById('calendar-day-body');
+    if (bodyEl) {
+        if (meds.length === 0) {
+            bodyEl.innerHTML = `<div class="p-4 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-center t-caption font-bold text-[var(--text-muted)]">${esc(t('calendarDayEmpty', {}, lang))}</div>`;
+        } else {
+            bodyEl.innerHTML = meds.map(m => {
+                const medKey = m.key || m.id;
+                const isTaken = Boolean(state[medKey]);
+                const meta = getDoseMeta(dateKey, medKey);
+                let pillLabel = t('calendarDoseScheduled', {}, lang);
+                let pillCls = 'bg-slate-100 dark:bg-slate-800 text-[var(--text-muted)] border-[var(--border-subtle)]';
+                if (isTaken) {
+                    const takenTime = meta && meta.takenAt ? ` (${meta.takenAt})` : '';
+                    pillLabel = `${t('calendarDoseTaken', {}, lang)}${takenTime}`;
+                    pillCls = 'bg-[var(--color-success-bg)] text-[var(--color-success)] border-[var(--color-success-border)]';
+                } else if (meta && meta.status === 'skipped') {
+                    pillLabel = t('calendarDoseSkipped', {}, lang);
+                    pillCls = 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-subtle)]';
+                } else if (dateKey < todayKey) {
+                    pillLabel = t('calendarDoseMissed', {}, lang);
+                    pillCls = 'bg-[var(--color-danger-bg)] text-[var(--color-danger)] border-[var(--color-danger-border)]';
+                }
+                const monthlyTag = m.schedule && m.schedule.type === 'monthly'
+                    ? `<span class="px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 t-caption font-bold shrink-0">${esc(t('calendarMonthlyBadge', {}, lang))}</span>`
+                    : '';
+                return `
+                    <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="text-xl shrink-0" aria-hidden="true">${medIcon(m)}</span>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="t-body font-extrabold text-[var(--text-main)] truncate"><bdi>${esc(m.name)}</bdi></span>
+                                    ${monthlyTag}
+                                </div>
+                                <div class="t-caption text-[var(--text-muted)] tabular-nums truncate"><bdi>${esc(m.timeStr || '')} · ${esc(m.dose || '')}</bdi></div>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full border t-caption font-extrabold shrink-0 tabular-nums ${pillCls}">${esc(pillLabel)}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    const openBtn = document.getElementById('calendar-day-open-btn');
+    if (openBtn) openBtn.dataset.dateKey = dateKey;
+
+    openModal('calendar-day-modal');
+}
+
+export function closeCalendarDaySheet() {
+    closeModal('calendar-day-modal');
+}
+
+export function openCalendarDayInDaily(dateKey = uiState.calendarSelectedDateKey) {
+    if (!isValidYMD(dateKey)) return;
+    const [yy, mm, dd] = dateKey.split('-').map(Number);
+    uiState.currentDate = new Date(yy, mm - 1, dd);
+    closeCalendarDaySheet();
+    if (typeof uiShell.switchView === 'function') uiShell.switchView('daily');
 }
 
 export function renderWeeklyAccordion() {

@@ -211,12 +211,14 @@
                 <div>الأحد</div><div>الإثنين</div><div>الثلاثاء</div><div>الأربعاء</div><div>الخميس</div><div>الجمعة</div><div>السبت</div>
             </div>
             <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 text-center"></div>
-            <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span><span data-i18n="legendScheduled">مجدول</span></span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span><span data-i18n="legendDone">مكتمل</span></span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-rose-600 inline-block"></span><span data-i18n="legendMissed">فاتتك جرعة</span></span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span><span data-i18n="legendToday">اليوم (قيد التنفيذ)</span></span>
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] t-caption font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block ring-2 ring-purple-600 ring-offset-1 dark:ring-offset-slate-900"></span><span data-i18n="legendMonthly">يوم دواء شهري</span></span>
+            <div id="calendar-legend" class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--scheduled" aria-hidden="true"></span><span data-i18n="legendScheduled">مجدول</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--partial" aria-hidden="true"></span><span data-i18n="legendPartial">منجز جزئياً</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--complete" aria-hidden="true"></span><span data-i18n="legendDone">مكتمل</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--missed" aria-hidden="true"></span><span data-i18n="legendMissed">فاتتك جرعة</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--empty" aria-hidden="true"></span><span data-i18n="legendEmpty">بلا جرعات</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--today" aria-hidden="true"></span><span data-i18n="legendTodayRing">اليوم</span></span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--monthly" aria-hidden="true"></span><span data-i18n="legendMonthly">يوم دواء شهري</span></span>
             </div>
         </div>
     </section>
@@ -1076,6 +1078,27 @@
         <div class="sheet-footer flex gap-2">
             <button type="button" data-action="close-metric-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
             <button type="button" data-action="save-metric" class="flex-1 btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Calendar Day Doses (F5) -->
+<div id="calendar-day-modal" role="dialog" aria-modal="true" aria-labelledby="calendar-day-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <div class="min-w-0">
+                <h3 id="calendar-day-title" class="t-title text-[var(--text-main)] truncate"></h3>
+                <p id="calendar-day-subtitle" class="t-caption font-bold text-[var(--color-primary-text)] truncate tabular-nums"></p>
+            </div>
+            <button type="button" data-action="close-calendar-day" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="calendar-day-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div id="calendar-day-body" class="sheet-body modal-scroll space-y-2.5"></div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="close-calendar-day" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" id="calendar-day-open-btn" data-action="open-calendar-day" class="flex-1 btn-primary" data-i18n="calendarDayOpenBtn">فتح اليوم</button>
         </div>
     </div>
 </div>

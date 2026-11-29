@@ -138,6 +138,62 @@ export function dayStats(date, opts = {}) {
     };
 }
 
+export function dayRingModel(day = {}) {
+    let total = 0;
+    let done = 0;
+    let isToday = false;
+    let isPast = false;
+    let isFuture = false;
+    let isMonthly = false;
+
+    if (day instanceof Date || (day && day.date instanceof Date && typeof day.total !== 'number')) {
+        const d = day instanceof Date ? day : day.date;
+        const dateKey = getDateKey(d);
+        const todayKey = (day && day.todayKey) || getDateKey((day && day.today) || new Date());
+        const opts = day instanceof Date ? {} : { store: day.store, startDate: day.startDate };
+        const meds = getMedsForDate(d, opts);
+        const state = readJSON(`meds_${dateKey}`, {}, opts.store);
+        total = meds.length;
+        done = meds.filter(m => state[m.key || m.id]).length;
+        isMonthly = meds.some(m => m.schedule && m.schedule.type === 'monthly');
+        isToday = dateKey === todayKey;
+        isPast = dateKey < todayKey;
+        isFuture = dateKey > todayKey;
+    } else if (day && typeof day === 'object') {
+        total = Math.max(0, Number(day.total) || 0);
+        done = Math.max(0, Math.min(total, Number(day.done) || 0));
+        const hasKeys = Boolean(day.dateKey && day.todayKey);
+        isToday = Boolean(day.isToday ?? (hasKeys && day.dateKey === day.todayKey));
+        isPast = Boolean(day.isPast ?? (!isToday && hasKeys && day.dateKey < day.todayKey));
+        isFuture = Boolean(day.isFuture ?? (!isToday && !isPast && (hasKeys ? day.dateKey > day.todayKey : total > 0)));
+        isMonthly = Boolean(day.isMonthly);
+    }
+
+    const ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : 0;
+    const pct = Math.round(ratio * 100);
+    const deg = Math.round(ratio * 360);
+
+    let status = 'empty';
+    if (total === 0) status = 'empty';
+    else if (done >= total) status = 'complete';
+    else if (isPast) status = 'missed';
+    else if (done > 0) status = 'partial';
+    else status = 'scheduled';
+
+    return {
+        status,
+        ratio,
+        pct,
+        deg,
+        done,
+        total,
+        isToday,
+        isPast,
+        isFuture,
+        isMonthly
+    };
+}
+
 export function computeStreak({ now = new Date(), store, startDate } = {}) {
     const sDate = startDate ?? getStartDate(store, now);
     let streak = 0;

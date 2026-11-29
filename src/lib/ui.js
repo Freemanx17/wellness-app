@@ -87,7 +87,7 @@ import {
     selectDrugGuideForm,
     showMoreDrugGuideProducts
 } from '../views/drugGuide.js';
-import { changeMonth, renderCalendar, renderWeeklyAccordion } from '../views/calendar.js';
+import { changeMonth, closeCalendarDaySheet, openCalendarDayInDaily, openCalendarDaySheet, renderCalendar, renderWeeklyAccordion } from '../views/calendar.js';
 import {
     closeApptSheet,
     closeMetricSheet,
@@ -275,6 +275,11 @@ export function applyTranslations() {
     const emModal = document.getElementById('emergency-modal');
     if (emModal && !emModal.classList.contains('hidden')) renderEmergencyCardBody();
 
+    const calDayModal = document.getElementById('calendar-day-modal');
+    if (calDayModal && !calDayModal.classList.contains('hidden') && uiState.calendarSelectedDateKey) {
+        openCalendarDaySheet(uiState.calendarSelectedDateKey);
+    }
+
     const bloodSel = document.getElementById('profile-blood-input');
     if (bloodSel && bloodSel.options.length && bloodSel.options[0].value === '') {
         bloodSel.options[0].textContent = t('bloodTypeNone', {}, lang);
@@ -319,6 +324,7 @@ function injectStaticIcons() {
         'appt-close-icon': ICONS.close,
         'note-close-icon': ICONS.close,
         'metric-close-icon': ICONS.close,
+        'calendar-day-close-icon': ICONS.close,
         'dg-search-icon': ICONS.search,
         'dg-detail-close-icon': ICONS.close,
         'add-close-icon': ICONS.close,
@@ -694,7 +700,8 @@ export function bindEvents() {
         'appt-form-modal': closeApptSheet,
         'note-form-modal': closeNoteSheet,
         'metric-form-modal': closeMetricSheet,
-        'profile-form-modal': closeProfileSheet
+        'profile-form-modal': closeProfileSheet,
+        'calendar-day-modal': closeCalendarDaySheet
     };
 
     document.addEventListener('click', (e) => {
@@ -738,12 +745,9 @@ export function bindEvents() {
             case 'disable-pin': disablePinLock(); break;
             case 'unlock-pin': unlockWithPin(); break;
             case 'change-month': changeMonth(parseInt(el.dataset.delta, 10)); break;
-            case 'select-calendar-day': {
-                const [yy, mm, dd] = el.dataset.dateKey.split('-').map(Number);
-                uiState.currentDate = new Date(yy, mm - 1, dd);
-                switchView('daily');
-                break;
-            }
+            case 'select-calendar-day': openCalendarDaySheet(el.dataset.dateKey); break;
+            case 'close-calendar-day': closeCalendarDaySheet(); break;
+            case 'open-calendar-day': openCalendarDayInDaily(el.dataset.dateKey); break;
             case 'open-note-sheet': openNoteSheet(); break;
             case 'close-note-sheet': closeNoteSheet(); break;
             case 'save-note': saveStructuredNote(); break;
