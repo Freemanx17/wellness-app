@@ -39,12 +39,15 @@ import {
     updateInventoryAlert,
     updateMissedBadge
 } from '../views/daily.js';
-import { renderMedsList, setMedsFilter, updateMedsDrugGuideVisibility } from '../views/meds.js';
+import { orderedWeekdays } from './schedule.js';
+import { renderMedsList, setMedsFilter, setMedsSort, updateMedsDrugGuideVisibility } from '../views/meds.js';
 import {
     applyScanGuideSuggestion,
     closeScannerCapture,
     closeScanReviewModal,
     confirmScannedMed,
+    cropBoxFromReview,
+    focusNameLookupFromReview,
     formatRegHelperHtml,
     lookupByRegistrationFromCapture,
     lookupByRegistrationInReview,
@@ -59,6 +62,8 @@ import {
     scanAnotherBox,
     selectCandidateBrand,
     selectRegChoice,
+    showMoreCandidateBrands,
+    toggleCaptureRegLookup,
     toggleScannerPrivacy,
     updateMedsScannerVisibility,
     updateScanField
@@ -139,21 +144,26 @@ import {
     setFontScale,
     setMotion,
     setTheme,
+    setWeekStartPref,
     setupImportGuard,
     shareBackupCode,
     shareReport,
     toggleContrast,
+    toggleConfettiDosePref,
     toggleDrugGuideAutoUpdate,
     toggleDrugGuideWifiOnly,
     toggleModule,
     toggleRem2,
     toggleReportEdit,
     toggleSection,
+    toggleSoundCheckPref,
     triggerImportJson,
+    updateFeedbackToggles,
     updateHijriModal,
     updateLangButtons,
     updateReportEditUI,
     updateThemeButtons,
+    updateWeekStartButtons,
     updateDrugGuideSectionVisibility
 } from '../views/settings.js';
 import {
@@ -231,7 +241,7 @@ export function applyTranslations() {
 
     const weekdaysEl = document.getElementById('calendar-weekdays');
     if (weekdaysEl && Array.isArray(dict.daysShort)) {
-        weekdaysEl.innerHTML = dict.daysShort.map(d => `<div>${esc(d)}</div>`).join('');
+        weekdaysEl.innerHTML = orderedWeekdays().map(dow => `<div>${esc(dict.daysShort[dow])}</div>`).join('');
     }
 
     const navLabels = [
@@ -275,8 +285,6 @@ export function applyTranslations() {
         }
     }
 
-    const captureRegHelper = document.getElementById('scan-capture-reg-helper');
-    if (captureRegHelper) captureRegHelper.innerHTML = formatRegHelperHtml(lang);
     const dgRegHelper = document.getElementById('dg-reg-helper');
     if (dgRegHelper) dgRegHelper.innerHTML = formatRegHelperHtml(lang);
 
@@ -336,6 +344,8 @@ function injectStaticIcons() {
         'icon-lang': ICONS.globe,
         'icon-motion': ICONS.activity,
         'icon-hijri': ICONS.calendarDays,
+        'icon-weekStart': ICONS.calendar,
+        'icon-feedback': ICONS.volume2,
         'icon-backup': ICONS.database,
         'icon-modules': ICONS.sliders,
         'icon-drugGuide': ICONS.book,
@@ -346,7 +356,7 @@ function injectStaticIcons() {
         const el = document.getElementById(id);
         if (el) el.innerHTML = svg;
     });
-    ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'].forEach(sec => {
+    ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'weekStart', 'feedback', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'].forEach(sec => {
         const chev = document.getElementById('chev-' + sec);
         if (chev) chev.innerHTML = ICONS.chevronDown;
     });
@@ -778,6 +788,7 @@ export function bindEvents() {
             case 'set-theme': setTheme(el.dataset.dark === 'true'); break;
             case 'set-font': setFontScale(parseInt(el.dataset.level, 10)); break;
             case 'set-lang': setAppLang(el.dataset.lang); break;
+            case 'set-week-start': setWeekStartPref(el.dataset.weekStart); break;
             case 'set-add-mode': setAddMode(el.dataset.mode); break;
             case 'save-med': saveCustomMed(); break;
             case 'add-water': adjustWater(parseInt(el.dataset.delta, 10)); break;
@@ -798,6 +809,7 @@ export function bindEvents() {
             case 'open-scanner': openScannerCapture(); break;
             case 'close-scanner-capture': closeScannerCapture(); break;
             case 'toggle-scanner-privacy': toggleScannerPrivacy(); break;
+            case 'toggle-capture-reg': toggleCaptureRegLookup(); break;
             case 'scan-photo': runPhotoScan(); break;
             case 'scan-barcode': runBarcodeScan(); break;
             case 'scan-pick-image': runPickImageScan(); break;
@@ -805,6 +817,9 @@ export function bindEvents() {
             case 'scan-reg-lookup-review': lookupByRegistrationInReview(); break;
             case 'scan-pick-reg-choice': selectRegChoice(el.dataset.choiceIndex); break;
             case 'scan-pick-brand-candidate': selectCandidateBrand(el.dataset.productIndex); break;
+            case 'scan-show-more-brands': showMoreCandidateBrands(); break;
+            case 'scan-crop-box': cropBoxFromReview(); break;
+            case 'scan-focus-name': focusNameLookupFromReview(); break;
             case 'scan-guide-lookup': lookupScanGuideFromInput(); break;
             case 'scan-pick-guide-item': applyScanGuideSuggestion(el.dataset.drugId, el.dataset.productIndex); break;
             case 'scan-manual-entry': openManualEntryFromScanner(); break;
@@ -823,12 +838,15 @@ export function bindEvents() {
         if (action === 'toggle-med') toggleMed(el.dataset.medKey);
         else if (action === 'toggle-rem2') toggleRem2();
         else if (action === 'toggle-contrast') toggleContrast();
+        else if (action === 'toggle-sound-check') toggleSoundCheckPref(el.checked);
+        else if (action === 'toggle-confetti-dose') toggleConfettiDosePref(el.checked);
         else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
         else if (action === 'dg-toggle-auto-update') toggleDrugGuideAutoUpdate(el.checked);
         else if (action === 'dg-toggle-wifi-only') toggleDrugGuideWifiOnly(el.checked);
         else if (action === 'metric-type-change') updateMetricPlaceholder();
         else if (action === 'metrics-filter') { uiState.metricsFilter = el.value || 'all'; renderMetricsList(); }
         else if (action === 'stats-days') renderStats();
+        else if (action === 'set-meds-sort') setMedsSort(el.value);
         else if (action === 'duration-change') onDurationChange();
         else if (action === 'save-user-name') saveUserName();
         else if (action === 'import-json-file') handleImportJsonFile(el);
@@ -952,6 +970,8 @@ export function initApp() {
     if (canShare()) document.getElementById('share-btn')?.classList.remove('hidden');
     setupImportGuard();
     updateThemeButtons();
+    updateWeekStartButtons();
+    updateFeedbackToggles();
     updateDrugGuideSectionVisibility();
     renderProfileSettings();
     renderSettingsSummaries();

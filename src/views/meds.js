@@ -1,11 +1,112 @@
-import { MED_TYPES } from '../lib/constants.js';
-import { getInventoryStatus } from '../lib/dose.js';
+import { DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
+import { getDoseMeta, getInventoryStatus } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
 import { isModuleEnabled } from '../lib/modules.js';
-import { daysBetween, esc, medIcon, readArr } from '../lib/storage.js';
+import { expandSlots, medOccursOn } from '../lib/schedule.js';
+import { daysBetween, esc, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from '../lib/storage.js';
 import { formatInvChips, isMedCourseEnded, slotLabel, uiState } from './shared.js';
 import { updateMedsScannerVisibility } from './scanner.js';
+
+export const MEDS_SORT_KEY = 'wellness_meds_sort';
+export const VALID_MEDS_SORTS = ['newest', 'oldest', 'name', 'nextDose'];
+
+export function getMedsSort(customStore) {
+    const val = safeGet(MEDS_SORT_KEY, 'newest', customStore);
+    return VALID_MEDS_SORTS.includes(val) ? val : 'newest';
+}
+
+export function setMedsSort(mode, customStore) {
+    const clean = VALID_MEDS_SORTS.includes(mode) ? mode : 'newest';
+    safeSet(MEDS_SORT_KEY, clean, { store: customStore });
+    if (typeof document !== 'undefined') renderMedsList();
+    return clean;
+}
+
+function medCreationOrder(med, fallbackIdx = 0) {
+    if (med && Number.isFinite(med.createdAt)) return med.createdAt;
+    const match = String(med?.id || '').match(/(\d{10,})/);
+    if (match) return parseInt(match[1], 10);
+    return fallbackIdx;
+}
+
+function nextDoseTimestamp(med, { now = new Date(), store, startDate } = {}) {
+    if (!med || typeof med !== 'object') return Infinity;
+    const sDate = startDate ?? getStartDate(store, now);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayKey = getDateKey(today);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    for (let i = 0; i <= 366; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+        const dk = getDateKey(d);
+        if (dk < sDate) continue;
+        if (!medOccursOn(med, d)) continue;
+        const slots = expandSlots(med);
+        if (!slots.length) continue;
+
+        const dayState = i === 0 ? readJSON(`meds_${todayKey}`, {}, store) : {};
+        const candidates = slots
+            .filter(sl => {
+                if (i !== 0) return true;
+                const mk = sl.key || sl.id;
+                if (dayState[mk]) return false;
+                const dm = getDoseMeta(todayKey, mk, store);
+                if (dm && dm.status === 'skipped') return false;
+                return true;
+            })
+            .map(sl => {
+                const [hh, mm] = String(sl.time || DEFAULT_TIMES[sl.order] || '08:00').split(':').map(Number);
+                const mins = (Number.isFinite(hh) ? hh : 8) * 60 + (Number.isFinite(mm) ? mm : 0);
+                return { mins };
+            })
+            .sort((a, b) => a.mins - b.mins);
+
+        if (!candidates.length) continue;
+        if (i === 0) {
+            const upcoming = candidates.find(c => c.mins >= nowMins) || candidates[0];
+            return d.getTime() + upcoming.mins * 60000;
+        }
+        return d.getTime() + candidates[0].mins * 60000;
+    }
+    return Infinity;
+}
+
+export function sortMedsList(meds, mode = 'newest', { now = new Date(), store, startDate, lang = 'ar' } = {}) {
+    const cleanMode = VALID_MEDS_SORTS.includes(mode) ? mode : 'newest';
+    const items = (Array.isArray(meds) ? meds : []).map((item, idx) => ({
+        item,
+        idx,
+        created: medCreationOrder(item, idx),
+        startKey: typeof item?.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.startDate) ? item.startDate : '',
+        nextTs: cleanMode === 'nextDose' ? nextDoseTimestamp(item, { now, store, startDate }) : 0
+    }));
+
+    items.sort((a, b) => {
+        if (cleanMode === 'oldest') {
+            const sa = a.startKey || '9999-99-99';
+            const sb = b.startKey || '9999-99-99';
+            if (sa !== sb) return sa.localeCompare(sb);
+            if (a.created !== b.created) return a.created - b.created;
+            return a.idx - b.idx;
+        }
+        if (cleanMode === 'name') {
+            const cmp = String(a.item?.name || '').localeCompare(String(b.item?.name || ''), lang, { sensitivity: 'base' });
+            if (cmp !== 0) return cmp;
+            return a.idx - b.idx;
+        }
+        if (cleanMode === 'nextDose') {
+            if (a.nextTs !== b.nextTs) return a.nextTs - b.nextTs;
+            return a.idx - b.idx;
+        }
+        // newest (default)
+        if (a.startKey !== b.startKey) return b.startKey.localeCompare(a.startKey);
+        if (a.created !== b.created) return b.created - a.created;
+        return b.idx - a.idx;
+    });
+
+    return items.map(x => x.item);
+}
 
 export function updateMedsDrugGuideVisibility() {
     const entry = document.getElementById('meds-drug-guide-entry');
@@ -74,7 +175,10 @@ export function renderMedsList() {
     const lang = getLang();
     const dict = getDict(lang);
     updateMedsFilterButtons();
-    const all = readArr('customMeds').sort((a, b) => a.order - b.order);
+    const sortMode = getMedsSort();
+    const sortSel = document.getElementById('meds-sort-select');
+    if (sortSel) sortSel.value = sortMode;
+    const all = sortMedsList(readArr('customMeds'), sortMode, { lang });
     if (all.length === 0) {
         box.innerHTML = `<div class="card p-8 text-center t-body text-slate-600 dark:text-slate-300 leading-relaxed space-y-3">
             <div class="text-[var(--color-primary)] dark:text-indigo-300">${ICONS.emptyMeds}</div>

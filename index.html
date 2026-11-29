@@ -129,7 +129,7 @@
                     <span id="daily-more-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
                     <span class="min-w-0">
                         <span class="t-title block text-slate-900 dark:text-slate-100" data-i18n="dailyMoreTitle">المزيد</span>
-                        <span class="t-caption block text-slate-500 dark:text-slate-300" data-i18n="dailyMoreSub">القادم، ملخص الأسبوع، الماء والقياسات</span>
+                        <span class="t-caption block text-slate-500 dark:text-slate-300" data-i18n="dailyMoreSub">القادم، تقدّم العلاج، الماء والقياسات</span>
                     </span>
                 </span>
                 <span id="daily-more-chev" class="text-slate-500 dark:text-slate-300 transition-transform duration-200 shrink-0" aria-hidden="true"></span>
@@ -173,6 +173,15 @@
                 <button type="button" id="meds-filter-alerts" data-action="set-meds-filter" data-filter="alerts" aria-pressed="false" class="chip" data-i18n="filterAlerts">تنبيه مخزون/صلاحية</button>
             </div>
         </div>
+        <div class="flex items-center justify-between gap-2 px-1">
+            <label for="meds-sort-select" class="t-caption font-bold text-[var(--text-muted)] shrink-0" data-i18n="medsSortLabel">الترتيب:</label>
+            <select id="meds-sort-select" data-action="set-meds-sort" class="field !w-auto min-w-[170px] !py-2 !rounded-xl t-caption font-bold">
+                <option value="newest" data-i18n="medsSortNewest">الأحدث بدءاً (الافتراضي)</option>
+                <option value="oldest" data-i18n="medsSortOldest">الأقدم</option>
+                <option value="name" data-i18n="medsSortName">الاسم</option>
+                <option value="nextDose" data-i18n="medsSortNextDose">الجرعة القادمة</option>
+            </select>
+        </div>
         <div id="meds-list" class="space-y-2.5"></div>
     </section>
 
@@ -198,8 +207,8 @@
                     <span id="cal-next-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
                 </button>
             </div>
-            <div id="calendar-weekdays" class="grid grid-cols-7 gap-1 text-center t-caption font-bold mb-1">
-                <div>أحد</div><div>إثنين</div><div>ثلاثاء</div><div>أربعاء</div><div>خميس</div><div>جمعة</div><div>سبت</div>
+            <div id="calendar-weekdays" class="grid grid-cols-7 gap-0.5 text-center font-bold mb-1">
+                <div>الأحد</div><div>الإثنين</div><div>الثلاثاء</div><div>الأربعاء</div><div>الخميس</div><div>الجمعة</div><div>السبت</div>
             </div>
             <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 text-center"></div>
             <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
@@ -311,7 +320,7 @@
             </div>
         </div>
 
-        <!-- Group 3: المظهر والعرض (theme · font · lang · motion · hijri) -->
+        <!-- Group 3: المظهر والعرض (theme · font · lang · motion · hijri · weekStart) -->
         <div class="space-y-2" data-settings-group="appearance">
             <h3 class="t-caption font-extrabold text-[var(--text-muted)] px-1" data-i18n="grpAppearance">المظهر والعرض</h3>
             <div class="card settings-accordion-card">
@@ -370,6 +379,37 @@
                         <div class="min-w-[120px] text-center"><div id="hijri-preview" class="calli text-xl text-[var(--color-primary-text)]"></div><div id="hijri-offset-label" class="t-caption text-[var(--text-muted)] mt-1"></div></div>
                         <button type="button" data-action="hijri-offset" data-delta="-1" aria-label="إنقاص يوم هجري" data-i18n-aria="ariaHijriMinus" class="btn-secondary w-12 h-12 text-xl font-black">−</button>
                     </div>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="weekStart" aria-expanded="false" aria-controls="sec-weekStart" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-weekStart" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secWeekStart">بداية الأسبوع</span><span id="summary-weekStart" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-weekStart" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-weekStart" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="weekStartDesc">اختر اليوم الذي يبدأ به الأسبوع في التقويم وتقدّم العلاج:</p>
+                    <div class="segmented" role="group" aria-label="بداية الأسبوع" data-i18n-aria="secWeekStart">
+                        <button type="button" id="week-start-6" data-action="set-week-start" data-week-start="6" class="segmented-btn" data-i18n="weekSat">السبت</button>
+                        <button type="button" id="week-start-0" data-action="set-week-start" data-week-start="0" class="segmented-btn" data-i18n="weekSun">الأحد</button>
+                        <button type="button" id="week-start-1" data-action="set-week-start" data-week-start="1" class="segmented-btn" data-i18n="weekMon">الاثنين</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card settings-accordion-card">
+                <button type="button" data-action="toggle-section" data-section="feedback" aria-expanded="false" aria-controls="sec-feedback" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-feedback" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secFeedback">الأصوات والاحتفال</span><span id="summary-feedback" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-feedback" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
+                <div id="sec-feedback" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="feedbackDesc">تحكّم في الرنّة الخفيفة وقصاصات الاحتفال عند تأشير الجرعات.</p>
+                    <label class="flex items-start gap-3 t-caption font-bold text-[var(--text-main)] leading-relaxed min-h-[48px] p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
+                        <input type="checkbox" id="sound-check-toggle" data-action="toggle-sound-check" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                        <span class="space-y-0.5">
+                            <span class="block font-extrabold text-[var(--text-main)]" data-i18n="soundCheckLabel">رنّة خفيفة عند التأشير على جرعة</span>
+                            <span class="block font-normal text-[var(--text-muted)]" data-i18n="soundCheckHint">نغمتان قصيرتان هادئتان مولّدتان محلياً دون ملف صوتي، وتعملان بشكل مستقل عن الوضع الهادئ.</span>
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-3 t-caption font-bold text-[var(--text-main)] leading-relaxed min-h-[48px] p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
+                        <input type="checkbox" id="confetti-dose-toggle" data-action="toggle-confetti-dose" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                        <span class="space-y-0.5">
+                            <span class="block font-extrabold text-[var(--text-main)]" data-i18n="confettiDoseLabel">قصاصات احتفال خفيفة عند كل جرعة</span>
+                            <span class="block font-normal text-[var(--text-muted)]" data-i18n="confettiDoseHint">تتوقف القصاصات تلقائياً عند تفعيل الوضع الهادئ أو تقليل الحركة في الجهاز.</span>
+                        </span>
+                    </label>
                 </div>
             </div>
         </div>
@@ -860,11 +900,13 @@
                 </button>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
-                <label for="scan-capture-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block" data-i18n="scanRegInputLabel">البحث برقم التسجيل</label>
-                <input type="text" id="scan-capture-reg-input" dir="ltr" placeholder="003/12 E 020/97/25" class="field w-full !font-mono">
+            <div class="pt-0.5 text-center">
+                <button type="button" id="scan-capture-reg-toggle" data-action="toggle-capture-reg" aria-expanded="false" aria-controls="scan-capture-reg-box" class="inline-flex items-center justify-center min-h-[48px] px-3 t-caption font-bold text-[var(--color-primary-text)] underline underline-offset-4" data-i18n="scanRegToggleLink">ابحث برقم التسجيل</button>
+            </div>
+            <div id="scan-capture-reg-box" class="hidden p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+                <label for="scan-capture-reg-input" class="sr-only" data-i18n="scanRegInputLabel">البحث برقم التسجيل</label>
+                <input type="text" id="scan-capture-reg-input" dir="ltr" data-i18n-placeholder="scanRegInputPlaceholder" placeholder="مثال: 003/12 E 020/97/25" class="field w-full !font-mono">
                 <button type="button" data-action="scan-reg-lookup-capture" class="w-full btn-secondary" data-i18n="scanRegLookupBtn">بحث برقم التسجيل</button>
-                <p id="scan-capture-reg-helper" class="t-caption text-[var(--text-muted)] leading-relaxed">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: <bdi dir="ltr">003/12 E 020/97/25</bdi> أو <bdi dir="ltr">020/003 … 12 E</bdi>)</p>
             </div>
         </div>
     </div>

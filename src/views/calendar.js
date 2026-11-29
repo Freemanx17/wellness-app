@@ -1,7 +1,6 @@
-import { CHIP_ORDER } from '../lib/constants.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
-import { getMedsForDate, getMedsForWeekday } from '../lib/schedule.js';
+import { getMedsForDate, getMedsForWeekday, getWeekStart, orderedWeekdays } from '../lib/schedule.js';
 import { esc, getDateKey, getStartDate, medIcon, readArr, readJSON } from '../lib/storage.js';
 import { uiState } from './shared.js';
 
@@ -19,6 +18,8 @@ export function renderCalendar() {
     const dict = getDict();
 
     const firstDayIndex = new Date(year, month, 1).getDay();
+    const weekStart = getWeekStart();
+    const leadBlank = (firstDayIndex - weekStart + 7) % 7;
     const totalDays = new Date(year, month + 1, 0).getDate();
     const todayKey = getDateKey(new Date());
     const startDate = getStartDate();
@@ -26,7 +27,12 @@ export function renderCalendar() {
     const titleEl = document.getElementById('calendar-month-year');
     if (titleEl) titleEl.innerText = `${dict.monthNames[month]} ${year}`;
 
-    for (let i = 0; i < firstDayIndex; i++) {
+    const weekdaysEl = document.getElementById('calendar-weekdays');
+    if (weekdaysEl && Array.isArray(dict.daysShort)) {
+        weekdaysEl.innerHTML = orderedWeekdays(weekStart).map(dow => `<div>${esc(dict.daysShort[dow])}</div>`).join('');
+    }
+
+    for (let i = 0; i < leadBlank; i++) {
         grid.appendChild(document.createElement('div'));
     }
 
@@ -70,7 +76,7 @@ export function renderWeeklyAccordion() {
     const dict = getDict(lang);
     const todayDow = new Date().getDay();
 
-    CHIP_ORDER.forEach(dow => {
+    orderedWeekdays().forEach(dow => {
         const meds = getMedsForWeekday(dow);
         const isToday = dow === todayDow;
 

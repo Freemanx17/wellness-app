@@ -523,20 +523,71 @@ export function extractPackStockFromText(rawText) {
     return { value: '', confidence: 'low' };
 }
 
-const OCR_NOISE_LINE_RE = /^(?:exp|per|fab|mfg|lot|batch|ppa|prix|liste|list|voie|usage|oral|conserver|laboratoire|laboratoires|labo|produit|marque|enreg|n°|tel|fax|www\.|http|barcode|\d[\d\s\-\/.:]+)$/i;
+const OCR_NOISE_LINE_RE = /^(?:exp|per|fab|mfg|prod|dom|lot|batch|ppa|prix|tarif|ref|code|sn|qr|gtin|ean|cip|amm|nhrn|liste|list|voie|usage|oral|conserver|laboratoire|laboratoires|labo|lab|labs|produit|marque|enreg|n°|tel|fax|www\.|http|barcode|\d[\d\s\-\/.:]+)$/i;
+
+const CODE_PREFIX_RE = /^(?:EXP|PER|FAB|MFG|PROD|DOM|LOT|BATCH|PPA|PRIX|REF|CODE|SN|QR|GTIN|EAN|CIP|AMM|NHRN|LISTE|ENREG|N°|TEL|FAX|WWW)\b(?:\s|[:.\-\/#]|$)/i;
+
+const BOILERPLATE_PHRASE_RE = /(hors de port[eé]e|a l['’ ]?abri|abri de la lumi[eè]re|tenir hors|ne pas d[eé]passer|ne pas avaler|voie orale|usage externe|keep out of reach|store below|store away|protect from light|oral use|external use|consultez votre|read the leaflet|date de p[eé]remption|date d['’ ]?expiration|expiry date|batch number|num[eé]ro de lot|num[eé]ro d['’ ]?enregistrement|n°\s*(?:de\s*lot|d['’ ]?enregistrement)|bo[iî]te de|etui de|[eé]tui de|flacon de|tube de|pack of|box of|conserver [aà]|sur ordonnance|prescription only|sans ordonnance|agiter avant|shake well|لا تتجاوز|يحفظ بعيدا)/i;
 
 const GENERIC_OCR_WORDS = new Set([
-    'laboratoire', 'laboratoires', 'labo', 'pharma', 'pharmaceutique', 'pharmaceutiques',
-    'algerie', 'algeria', 'medical', 'medicale', 'institut', 'groupe', 'societe', 'sante',
-    'sarl', 'spa', 'eurl', 'boite', 'etui', 'flacon', 'tube', 'voie', 'orale', 'cutanee',
-    'externe', 'usage', 'pour', 'sans', 'sucre', 'comprime', 'comprimes', 'gelule', 'gelules',
-    'capsule', 'capsules', 'sirop', 'creme', 'pommade', 'solution', 'suspension', 'gouttes',
-    'collyre', 'injectable', 'poudre', 'sachet', 'sachets', 'suppositoire', 'suppositoires',
+    'laboratoire', 'laboratoires', 'labo', 'lab', 'labs', 'pharma', 'pharmaceutique', 'pharmaceutiques',
+    'pharmaceutical', 'pharmaceuticals', 'algerie', 'algeria', 'france', 'spain', 'medical', 'medicale',
+    'institut', 'groupe', 'group', 'societe', 'sante', 'health', 'sarl', 'spa', 'eurl', 'made',
+    'fabrique', 'distributed', 'manufactured', 'fabricant', 'titulaire', 'conditionnement',
+    'boite', 'etui', 'flacon', 'tube', 'pack', 'box', 'voie', 'orale', 'oral', 'cutanee', 'externe',
+    'external', 'usage', 'use', 'pour', 'for', 'sans', 'sucre', 'sugar', 'free', 'avec', 'with',
+    'dans', 'par', 'les', 'des', 'une', 'sur', 'aux', 'est', 'and', 'the', 'conserver', 'store',
+    'tenir', 'hors', 'portee', 'abri', 'lumiere', 'humidite', 'chaleur', 'light', 'moisture',
+    'keep', 'out', 'reach', 'protect', 'from', 'below', 'above', 'away', 'celsius',
+    'comprime', 'comprimes', 'comprim', 'pellicule', 'pellicules', 'orodispersible', 'effervescent', 'effervescents',
+    'tablet', 'tablets', 'gelule', 'gelules', 'capsule', 'capsules', 'sirop', 'syrup', 'creme', 'cream',
+    'pommade', 'ointment', 'solution', 'suspension', 'gouttes', 'drops', 'collyre', 'injectable',
+    'poudre', 'powder', 'sachet', 'sachets', 'suppositoire', 'suppositoires', 'suppository',
     'buvable', 'dermique', 'ophtalmique', 'nasal', 'auriculaire', 'ovule', 'ovules',
-    'mg', 'ml', 'ui', 'iu', 'mcg', 'avec', 'dans', 'par', 'les', 'des', 'une', 'sur',
-    'adulte', 'adultes', 'enfant', 'enfants', 'nourrisson', 'liste', 'ppa', 'lot',
-    'exp', 'fab', 'mfg', 'per', 'enreg', 'medicament', 'generique'
+    'mg', 'ml', 'ui', 'iu', 'mcg', 'gr', 'adulte', 'adultes', 'adult', 'enfant', 'enfants',
+    'child', 'children', 'nourrisson', 'infant', 'liste', 'list', 'ppa', 'prix', 'tarif',
+    'lot', 'batch', 'exp', 'expiry', 'expire', 'expiration', 'peremption', 'per', 'fab', 'mfg',
+    'prod', 'dom', 'ref', 'code', 'sn', 'qr', 'gtin', 'ean', 'cip', 'amm', 'nhrn',
+    'enreg', 'enregistrement', 'medicament', 'medicine', 'generique', 'generic',
+    'notice', 'leaflet', 'posologie', 'dosage', 'excipient', 'excipients', 'composition',
+    'indications', 'prescription', 'ordonnance', 'only', 'read', 'date', 'numero',
+    'day', 'days', 'jour', 'jours', 'fois', 'times', 'ne', 'pas', 'depasser',
+    'consultez', 'votre', 'avant', 'apres', 'chaque', 'prise'
 ]);
+
+export function looksLikeDrugName(rawLine) {
+    const line = String(rawLine || '')
+        .replace(/[®™©|*_~`]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (line.length < 4) return false;
+    if (isLikelyOcrGibberishLine(line)) return false;
+    if (/^\d+$/.test(line.replace(/[\s\-\/.]/g, ''))) return false;
+    if (OCR_NOISE_LINE_RE.test(line)) return false;
+    if (CODE_PREFIX_RE.test(line)) return false;
+    if (BOILERPLATE_PHRASE_RE.test(line)) return false;
+
+    // Reject long numbers (>= 3 digits) and mixed alphanumeric code tokens (e.g. X1Y2Z3, 24A112)
+    if (/\d{3,}/.test(line)) return false;
+    if (/[A-Za-zÀ-ÿ]\d[A-Za-zÀ-ÿ]|\d[A-Za-zÀ-ÿ]\d/.test(line)) return false;
+
+    const latinLetters = (line.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+    if (latinLetters < 4) return false;
+
+    const nonSpace = line.replace(/\s+/g, '');
+    if (!nonSpace.length || (latinLetters / nonSpace.length) < 0.8) return false;
+
+    const words = line
+        .split(/\s+/)
+        .map((w) => w.replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9]+$/g, ''))
+        .filter((w) => (w.match(/[A-Za-zÀ-ÿ]/g) || []).length >= 3);
+    if (!words.length) return false;
+
+    const nonGenericWords = words.filter((w) => !GENERIC_OCR_WORDS.has(normalizeText(w).replace(/[^a-z0-9]/g, '')));
+    if (!nonGenericWords.length) return false;
+
+    return true;
+}
 
 export function extractNameCandidatesFromText(rawText) {
     const lines = String(rawText || '')
@@ -550,9 +601,8 @@ export function extractNameCandidatesFromText(rawText) {
         if (isLikelyOcrGibberishLine(line)) continue;
         if (/^\d+$/.test(line.replace(/[\s\-\/.]/g, ''))) continue;
         if (OCR_NOISE_LINE_RE.test(line)) continue;
-        if (/^(?:EXP|PER|FAB|MFG|LOT|PPA|LISTE|ENREG)\b/i.test(line)) continue;
-        // Skip generic storage/leaflet sentences
-        if (/(hors de port[eé]e|ne pas d[eé]passer|keep out of reach|consultez votre|read the leaflet|لا تتجاوز|يحفظ بعيدا)/i.test(line)) continue;
+        if (CODE_PREFIX_RE.test(line)) continue;
+        if (BOILERPLATE_PHRASE_RE.test(line)) continue;
 
         // Strip trailing strength + form tokens to get cleaner drug/brand name
         const cleanedName = line
@@ -562,20 +612,10 @@ export function extractNameCandidatesFromText(rawText) {
             .replace(/[\-\/:]+$/, '')
             .trim();
 
-        // If the entire line was a form/strength expression (e.g. "Crème" or "0.05%"), skip it
-        if (!cleanedName || cleanedName.length < 3) continue;
-        if (isLikelyOcrGibberishLine(cleanedName)) continue;
-        if (/^\d+$/.test(cleanedName)) continue;
+        if (!looksLikeDrugName(cleanedName)) continue;
 
-        // Require at least 3 letters, at least one >=3-letter word, and at least one non-generic word
-        const alphaCount = (cleanedName.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g) || []).length;
-        if (alphaCount < 3) continue;
-        const words = cleanedName.split(/\s+/).filter((w) => (w.match(/[A-Za-zÀ-ÿ\u0621-\u064A]/g) || []).length >= 3);
-        if (!words.length) continue;
-        const hasNonGenericWord = words.some((w) => !GENERIC_OCR_WORDS.has(normalizeText(w).replace(/[^a-z0-9\u0621-\u064A]/g, '')));
-        if (!hasNonGenericWord) continue;
-
-        const isAllCapsBrand = /^[A-Z0-9\s\-+]{3,}$/.test(cleanedName) && /[A-Z]{3,}/.test(cleanedName);
+        const alphaCount = (cleanedName.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+        const isAllCapsBrand = /^[A-Z0-9\s\-+]{4,}$/.test(cleanedName) && /[A-Z]{4,}/.test(cleanedName);
         const score = (alphaCount / Math.max(1, cleanedName.length)) * 10 - i * 0.4 + (isAllCapsBrand ? 3 : 0);
         scored.push({ text: cleanedName.slice(0, 80), rawLine: line, score });
     }
@@ -599,6 +639,7 @@ export function extractFromOcrText(rawText, opts = {}) {
     const rawLines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const gibberishCount = rawLines.filter((l) => isLikelyOcrGibberishLine(l)).length;
     const arabicChars = (text.match(/[\u0621-\u064A]/g) || []).length;
+    const latinAlphaChars = (text.match(/[A-Za-zÀ-ÿ]/g) || []).length;
     const latinWords = (text.replace(/[®™©]/g, ' ').match(/[A-Za-zÀ-ÿ]{3,}/g) || []).filter(
         (w) => !isLikelyOcrGibberishLine(w) && !GENERIC_OCR_WORDS.has(normalizeText(w))
     );
@@ -607,8 +648,8 @@ export function extractFromOcrText(rawText, opts = {}) {
     const expiry = extractExpiryFromText(text, opts);
     const hasClinicalKeyword = /(comprim|gelule|capsule|tablet|sirop|syrup|buvable|goutte|collyre|drop|creme|cream|pommade|ointment|gel\b|inject|seringue|ampoule|spray|aerosol|inhal|patch|sachet|suppos|\b(?:exp|per|fab|mfg|lot|mg|mcg|ug|ui|iu|ml)\b|%|قرص|أقراص|كبسول|شراب|قطر|كريم|مرهم|حقن|بخاخ|لصق)/i.test(norm);
 
-    const arabicDominantNoLatin = arabicChars >= 6 && latinWords.length === 0;
-    const suspectedNonLatin = text.trim().length > 0 && ((gibberishCount > 0 && nameCandidates.length === 0) || arabicDominantNoLatin);
+    const arabicDominant = arabicChars >= 6 && (latinWords.length === 0 || arabicChars > latinAlphaChars);
+    const suspectedNonLatin = text.trim().length > 0 && ((gibberishCount > 0 && nameCandidates.length === 0) || arabicDominant);
     if (suspectedNonLatin) {
         nameCandidates = [];
     }
@@ -732,7 +773,11 @@ function buildCandidateBrandsList(guide, drug, strengthCompact = '') {
         });
     }
     list.sort((a, b) => Number(b.strengthMatches) - Number(a.strengthMatches));
-    return list.slice(0, 12);
+    const capped = list.slice(0, 12);
+    return {
+        primary: capped.slice(0, 3),
+        extra: capped.slice(3)
+    };
 }
 
 function findMatchingProductInDrug(drug, ocrData, guide, ocrTokens) {
@@ -857,8 +902,8 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
         }
     }
 
-    // 2) Fuzzy match using clean OCR candidate lines / tokens against products and drugs
-    if (ocrData.suspectedNonLatin && (!ocrData.nameCandidates || !ocrData.nameCandidates.length)) {
+    // 2) Evidence-gated guide match (brand + strength OR substance + strength); without evidence -> no guide suggestions
+    if (ocrData.suspectedNonLatin || !strengthCompact) {
         return null;
     }
 
@@ -1001,7 +1046,9 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
         } else {
             best.brandUnspecified = true;
             best.confidence = 'medium';
-            best.candidateBrands = buildCandidateBrandsList(guide, best.drug, strengthCompact);
+            const brandsList = buildCandidateBrandsList(guide, best.drug, strengthCompact);
+            best.candidateBrands = brandsList.primary;
+            best.extraCandidateBrands = brandsList.extra;
         }
     }
 
@@ -1155,11 +1202,13 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
             expiryRawMatch,
             regInput: regInput ? String(regInput).trim() : null
         },
-        ocrWarning: ocr.suspectedNonLatin ? 'non-latin' : null,
+        ocrWarning: (ocr.suspectedNonLatin && !guideMatch) ? 'non-latin' : null,
         regNotFound,
         regChoices: guideMatch?.regChoices || [],
         brandUnspecified: Boolean(guideMatch?.brandUnspecified),
         candidateBrands: guideMatch?.candidateBrands || [],
+        extraCandidateBrands: guideMatch?.extraCandidateBrands || [],
+        showAllCandidateBrands: false,
         diag: {
             method: guideMatch?.method || 'none',
             score: guideMatch?.score ?? 0,

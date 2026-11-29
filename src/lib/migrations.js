@@ -3,7 +3,7 @@ import { MEAL_MODES } from './dose.js';
 import { getDateKey, getStore, isValidHHMM } from './storage.js';
 
 export const SCHEMA_VERSION_KEY = 'wellness_schema_version';
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 function normalizeLegacyMed(med) {
     if (!med || typeof med !== 'object' || Array.isArray(med)) return { med, changed: false };
@@ -88,6 +88,34 @@ export const migrations = [
                     createdAt: Date.now()
                 }];
                 store.setItem('wellness_structured_notes', JSON.stringify(migratedNotes));
+            }
+        }
+    },
+    {
+        version: 2,
+        name: 'normalize_week_start_and_meds_sort',
+        up(store) {
+            const rawWeekStart = store.getItem('wellness_week_start');
+            if (rawWeekStart !== null && !['6', '0', '1'].includes(String(rawWeekStart))) {
+                store.setItem('wellness_week_start', '0');
+            }
+            const rawSort = store.getItem('wellness_meds_sort');
+            if (rawSort !== null && !['newest', 'oldest', 'name', 'nextDose'].includes(String(rawSort))) {
+                store.setItem('wellness_meds_sort', 'newest');
+            }
+        }
+    },
+    {
+        version: 3,
+        name: 'normalize_sound_and_confetti_prefs',
+        up(store) {
+            const rawSound = store.getItem('wellness_sound_check');
+            if (rawSound !== null && rawSound !== '0' && rawSound !== '1') {
+                store.setItem('wellness_sound_check', '1');
+            }
+            const rawConfetti = store.getItem('wellness_confetti_dose');
+            if (rawConfetti !== null && rawConfetti !== '0' && rawConfetti !== '1') {
+                store.setItem('wellness_confetti_dose', '1');
             }
         }
     }

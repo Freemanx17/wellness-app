@@ -773,6 +773,21 @@ html.high-contrast .brand-title {
     .date-field-wrap[data-empty="true"] .date-empty-placeholder {
         display: flex;
     }
+
+    #calendar-weekdays > div {
+        font-size: 0.6875rem;
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: clip;
+        letter-spacing: -0.01em;
+    }
+    .day-strip-dow {
+        font-size: 0.6875rem;
+        line-height: 1.15;
+        font-weight: 700;
+        white-space: nowrap;
+    }
 }
 
 @layer utilities {
@@ -816,6 +831,7 @@ select:focus-visible,
 .dose-swipe-card {
     position: relative;
     z-index: 1;
+    overflow: hidden;
     touch-action: pan-y;
     transition: transform 0.22s ease, background-color 0.25s ease, border-color 0.25s ease;
 }
@@ -862,7 +878,7 @@ select:focus-visible,
 .view-enter { animation: viewIn .28s ease; }
 .pop-in { animation: pop-in .3s ease-out; }
 .confetti-piece {
-    position: absolute; top: 0; width: 7px; height: 11px; border-radius: 2px;
+    position: absolute; top: 0; z-index: 2; width: 7px; height: 11px; border-radius: 2px;
     animation: confetti-fall 1.8s ease-out forwards; pointer-events: none;
 }
 

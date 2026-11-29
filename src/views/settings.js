@@ -17,6 +17,13 @@ import {
 } from '../lib/drugGuide.js';
 import { invalidateDrugGuideCache } from './drugGuide.js';
 import { applyDocumentDirection, getDict, getLang, setLang, t } from '../lib/i18n.js';
+import {
+    isDoseConfettiEnabled,
+    isSoundCheckEnabled,
+    playCheckChime,
+    setDoseConfettiEnabled,
+    setSoundCheckEnabled
+} from '../lib/feedback.js';
 import { ICONS } from '../lib/icons.js';
 import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
 import { getModules, isModuleEnabled, setModuleEnabled } from '../lib/modules.js';
@@ -30,7 +37,7 @@ import {
 } from '../lib/notifications.js';
 import { BLOOD_TYPES, getMedProfile, hasMedProfileData, saveMedProfile } from '../lib/profile.js';
 import { buildDoctorReport, pctOf } from '../lib/reports.js';
-import { computeStats } from '../lib/schedule.js';
+import { computeStats, getWeekStart, orderedWeekdays, setWeekStart } from '../lib/schedule.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import {
     daysWord,
@@ -166,6 +173,59 @@ export function setFontScale(l) {
     showToast(t('toastFontChanged'), '🔠');
 }
 
+export function updateWeekStartButtons() {
+    const active = String(getWeekStart());
+    ['6', '0', '1'].forEach(code => {
+        const btn = document.getElementById('week-start-' + code);
+        if (!btn) return;
+        btn.className = 'segmented-btn' + (active === code ? ' is-active' : '');
+        btn.setAttribute('aria-pressed', String(active === code));
+    });
+}
+
+export function setWeekStartPref(val) {
+    const next = setWeekStart(val);
+    updateWeekStartButtons();
+    renderSettingsSummaries();
+    uiShell.applyTranslations();
+    uiShell.renderDailyView();
+    if (uiState.currentView === 'monthly') uiShell.renderCalendar();
+    if (uiState.currentView === 'weekly') uiShell.renderWeeklyAccordion();
+    if (uiState.currentView === 'reports' || !document.getElementById('sec-stats')?.classList.contains('hidden')) {
+        renderStats();
+    }
+    showToast(t('toastWeekStartSaved'), '📅');
+    return next;
+}
+
+export function updateFeedbackToggles() {
+    const soundEl = document.getElementById('sound-check-toggle');
+    if (soundEl) soundEl.checked = isSoundCheckEnabled();
+    const confettiEl = document.getElementById('confetti-dose-toggle');
+    if (confettiEl) confettiEl.checked = isDoseConfettiEnabled();
+}
+
+export function toggleSoundCheckPref(enabled) {
+    const soundEl = document.getElementById('sound-check-toggle');
+    const next = typeof enabled === 'boolean' ? enabled : (soundEl ? !!soundEl.checked : !isSoundCheckEnabled());
+    setSoundCheckEnabled(next);
+    updateFeedbackToggles();
+    renderSettingsSummaries();
+    if (next) playCheckChime();
+    showToast(t(next ? 'toastSoundCheckOn' : 'toastSoundCheckOff'), next ? '🔔' : '🔕');
+    return next;
+}
+
+export function toggleConfettiDosePref(enabled) {
+    const confettiEl = document.getElementById('confetti-dose-toggle');
+    const next = typeof enabled === 'boolean' ? enabled : (confettiEl ? !!confettiEl.checked : !isDoseConfettiEnabled());
+    setDoseConfettiEnabled(next);
+    updateFeedbackToggles();
+    renderSettingsSummaries();
+    showToast(t(next ? 'toastConfettiDoseOn' : 'toastConfettiDoseOff'), next ? '🎉' : '✨');
+    return next;
+}
+
 export function updateLangButtons() {
     const active = getLang();
     ['ar', 'fr', 'en'].forEach(code => {
@@ -239,6 +299,8 @@ export function toggleSection(id, force) {
     if (id === 'stats') renderStats();
     if (id === 'motion') updateMotionButtons();
     if (id === 'hijri') updateHijriModal();
+    if (id === 'weekStart') updateWeekStartButtons();
+    if (id === 'feedback') updateFeedbackToggles();
     if (id === 'theme') { updateThemeButtons(); applyHighContrast(); }
     if (id === 'font') updateFontButtons();
     if (id === 'lang') updateLangButtons();
@@ -735,12 +797,19 @@ export function renderStats() {
         return;
     }
     const col = x => !x.t ? 'bg-slate-200 dark:bg-slate-700' : x.d === x.t ? 'bg-emerald-600' : x.d / x.t >= 0.5 ? 'bg-amber-500' : 'bg-rose-500';
-    const days = st.wd.map((w, i) => ({ i, p: w.t ? w.d / w.t : -1 })).filter(x => x.p >= 0);
+    const order = orderedWeekdays();
+    const orderedRows = Array.isArray(st.wdOrdered) ? st.wdOrdered : order.map(dow => ({ dow, ...(st.wd[dow] || { t: 0, d: 0 }) }));
+    const days = orderedRows.map(w => ({ i: w.dow, p: w.t ? w.d / w.t : -1 })).filter(x => x.p >= 0);
     const bestD = days.reduce((a, b) => (b.p > a.p ? b : a), days[0]);
     const worstD = days.reduce((a, b) => (b.p < a.p ? b : a), days[0]);
+    const wdStrip = `<div class="grid grid-cols-7 gap-1 pt-1 border-t border-[var(--border-subtle)]">${orderedRows.map(w => {
+        const pct = w.t ? pctOf(w.d, w.t) : null;
+        return `<div class="flex flex-col items-center gap-0.5 text-center"><span class="day-strip-dow text-[var(--text-muted)]">${esc(dict.daysShort[w.dow])}</span><span class="t-caption font-bold tabular-nums text-[var(--text-main)]">${pct === null ? '—' : pct + '%'}</span></div>`;
+    }).join('')}</div>`;
     box.innerHTML = `
         <div class="flex items-end justify-between gap-2"><span class="calli text-4xl text-[var(--color-primary-text)] dark:text-indigo-300 tabular-nums">${pctOf(st.D, st.T)}%</span><span class="t-caption tabular-nums text-end">${esc(t('dosesOfTotal', { d: st.D, t: st.T }, lang))}${st.best >= 2 ? ' • ' + esc(t('longestStreak', {}, lang)) + ' ' + esc(daysWord(st.best, lang)) : ''}</span></div>
         <div class="flex items-end gap-0.5 h-12">${st.per.map(x => `<div class="flex-1 rounded-sm ${col(x)}" style="height:${6 + Math.round(36 * (x.t ? x.d / x.t : 0))}px"></div>`).join('')}</div>
+        ${wdStrip}
         <div class="t-caption leading-relaxed tabular-nums">${bestD ? `${esc(t('bestDayLabel', {}, lang))} <b>${esc(dict.dayNames[bestD.i])}</b> (${Math.round(bestD.p * 100)}%)` : ''}${worstD && worstD.i !== bestD.i ? `<br>${esc(t('worstDayLabel', {}, lang))} <b>${esc(dict.dayNames[worstD.i])}</b> (${Math.round(worstD.p * 100)}%)` : ''}</div>
         <div class="space-y-2">${st.meds.map(m => `<div><div class="flex justify-between gap-2 t-caption font-semibold text-[var(--text-main)]"><span class="truncate"><bdi>${m.icon} ${esc(m.name)}</bdi></span><span class="tabular-nums shrink-0">${pctOf(m.d, m.t)}%</span></div><div class="h-2.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden mt-1"><div class="h-2.5 rounded-full bg-[var(--color-primary)]" style="width:${pctOf(m.d, m.t)}%"></div></div></div>`).join('')}</div>`;
 }
@@ -1278,6 +1347,18 @@ export function renderSettingsSummaries() {
     const motionKey = m === 'full' ? 'motionFull' : m === 'low' ? 'motionLow' : 'motionAuto';
     setSum('motion', t(motionKey, {}, lang));
     setSum('hijri', hijriText(new Date(), undefined, lang));
+    const ws = getWeekStart();
+    setSum('weekStart', t(ws === 6 ? 'weekSat' : ws === 1 ? 'weekMon' : 'weekSun', {}, lang));
+    const soundOn = isSoundCheckEnabled();
+    const confettiOn = isDoseConfettiEnabled();
+    const fbKey = soundOn && confettiOn
+        ? 'sumFeedbackBoth'
+        : soundOn
+            ? 'sumFeedbackSoundOnly'
+            : confettiOn
+                ? 'sumFeedbackConfettiOnly'
+                : 'sumFeedbackOff';
+    setSum('feedback', t(fbKey, {}, lang));
 
     const lastBackup = parseInt(String(safeGet('wellness_last_backup') || '0'), 10);
     if (!Number.isFinite(lastBackup) || lastBackup <= 0) {

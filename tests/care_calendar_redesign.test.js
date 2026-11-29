@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { CHIP_ORDER, TAB_GROUPS } from '../src/lib/constants.js';
+import { TAB_GROUPS } from '../src/lib/constants.js';
 import { getDict } from '../src/lib/i18n.js';
+import { orderedWeekdays } from '../src/lib/schedule.js';
 import { resetScrollLock, getScrollLockCount } from '../src/lib/scrollLock.js';
 import { getDateKey } from '../src/lib/storage.js';
 
@@ -278,8 +279,9 @@ test('D4: weekly accordion expands only today, Care sheets lock/unlock scroll, a
         // 1. Weekly accordion: only today's day is expanded by default
         renderWeeklyAccordion();
         const weeklyItems = elems.get('weekly-accordion').children;
-        assert.equal(weeklyItems.length, CHIP_ORDER.length);
-        const todayIdx = CHIP_ORDER.indexOf(new Date().getDay());
+        const weekOrder = orderedWeekdays(store);
+        assert.equal(weeklyItems.length, weekOrder.length);
+        const todayIdx = weekOrder.indexOf(new Date().getDay());
         weeklyItems.forEach((el, idx) => {
             assert.equal(el.tagName, 'DETAILS');
             assert.equal(Boolean(el.open), idx === todayIdx, `only today (${todayIdx}) should be open`);

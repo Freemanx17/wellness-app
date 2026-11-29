@@ -89,9 +89,13 @@ export function validateBackup(raw) {
             if (v !== 'true' && v !== 'false') return null;
         } else if (k === 'wellness_hijri_offset') {
             if (!/^-?[0-3]$/.test(v)) return null;
+        } else if (k === 'wellness_week_start') {
+            if (!['6', '0', '1'].includes(v)) return null;
+        } else if (k === 'wellness_meds_sort') {
+            if (!['newest', 'oldest', 'name', 'nextDose'].includes(v)) return null;
         } else if (k === 'wellness_motion') {
             if (!['auto', 'full', 'low'].includes(v)) return null;
-        } else if (k === 'wellness_notify' || k === 'wellness_rem2' || k === 'wellness_high_contrast') {
+        } else if (k === 'wellness_notify' || k === 'wellness_rem2' || k === 'wellness_high_contrast' || k === 'wellness_sound_check' || k === 'wellness_confetti_dose') {
             if (!/^[01]$/.test(v)) return null;
         } else if (k === 'wellness_lang') {
             if (!['ar', 'fr', 'en'].includes(v)) return null;

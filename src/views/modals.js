@@ -1,4 +1,4 @@
-import { CHIP_ORDER, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
+import { DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
 import { decryptBackupJSON } from '../lib/backup.js';
 import {
     applyDoseSkipped,
@@ -29,7 +29,7 @@ import {
 } from '../lib/inbox.js';
 import { enableNotifications, fetchDeliveredNotifications, isDoseResolved } from '../lib/notifications.js';
 import { getMedProfile, hasMedProfileData } from '../lib/profile.js';
-import { apptDateTime, getAppointments, getMedsForDate } from '../lib/schedule.js';
+import { apptDateTime, getAppointments, getMedsForDate, orderedWeekdays } from '../lib/schedule.js';
 import {
     daysWord,
     esc,
@@ -420,7 +420,7 @@ function renderAddDays() {
     const box = document.getElementById('add-days-box');
     const dict = getDict();
     box.innerHTML = '';
-    CHIP_ORDER.forEach(dow => {
+    orderedWeekdays().forEach(dow => {
         const active = uiState.addDays.includes(dow);
         const b = document.createElement('button');
         b.type = 'button';
@@ -499,7 +499,7 @@ export function saveCustomMed() {
         if (uiState.addDays.length === 0) { openSched(); showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
         days = [...uiState.addDays].sort((a, b) => a - b);
         schedule = { type: 'weekdays' };
-        const dayLabels = CHIP_ORDER.filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
+        const dayLabels = orderedWeekdays().filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
         whenText = lang === 'ar' ? 'يؤخذ أيام: ' + dayLabels : dayLabels;
     } else if (uiState.addMode === 'monthly') {
         const n = parseInt(document.getElementById('custom-month-day').value, 10);

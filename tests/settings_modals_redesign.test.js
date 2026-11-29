@@ -106,9 +106,9 @@ test('D5: index.html and input.css upgrade Settings, Drug Guide, 7 .sheet modals
     for (const grp of ['account', 'alerts', 'appearance', 'data', 'features', 'help']) {
         assert.ok(settingsHtml.includes(`data-settings-group="${grp}"`), `missing settings group ${grp}`);
     }
-    assert.equal((settingsHtml.match(/settings-accordion-card/g) || []).length, 15);
-    assert.equal((settingsHtml.match(/class="list-row/g) || []).length, 15);
-    assert.equal((settingsHtml.match(/class="segmented"/g) || []).length, 4);
+    assert.equal((settingsHtml.match(/settings-accordion-card/g) || []).length, 17);
+    assert.equal((settingsHtml.match(/class="list-row/g) || []).length, 17);
+    assert.equal((settingsHtml.match(/class="segmented"/g) || []).length, 5);
     for (const sec of SECTIONS) {
         if (sec === 'stats' || sec === 'report') continue;
         assert.ok(settingsHtml.includes(`id="icon-${sec}"`), `missing icon-${sec}`);
@@ -143,9 +143,11 @@ test('D5: index.html and input.css upgrade Settings, Drug Guide, 7 .sheet modals
     assert.ok(scanCapHtml.includes('id="scanner-privacy-box" class="hidden'));
     assert.ok(scanCapHtml.includes('data-action="scan-photo" class="btn-primary'));
     assert.ok(scanCapHtml.includes('data-action="scan-pick-image" class="btn-primary'));
+    assert.ok(scanCapHtml.includes('id="scan-capture-reg-toggle"'));
+    assert.ok(scanCapHtml.includes('id="scan-capture-reg-box" class="hidden'));
     assert.ok(scanCapHtml.includes('id="scan-capture-reg-input" dir="ltr"'));
     assert.ok(scanCapHtml.includes('class="field w-full !font-mono"'));
-    assert.ok(scanCapHtml.includes('<bdi dir="ltr">003/12 E 020/97/25</bdi>'));
+    assert.ok(scanCapHtml.includes('003/12 E 020/97/25'));
 
     const sheetIds = [
         'drug-guide-detail-modal',
@@ -260,6 +262,7 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         'scan-review-close-icon', 'confirm-icon', 'pin-lock-icon',
         'theme-dark', 'theme-light', 'font-1', 'font-2', 'font-3',
         'lang-ar', 'lang-fr', 'lang-en', 'motion-auto', 'motion-full', 'motion-low',
+        'week-start-6', 'week-start-0', 'week-start-1', 'sound-check-toggle', 'confetti-dose-toggle',
         'high-contrast-check', 'modules-list', 'guide-container', 'setup-card',
         'emergency-card-body', 'inbox-modal', 'inbox-list', 'inbox-mark-all-btn', 'inbox-clear-all-btn',
         'dg-search-disclaimer', 'dg-results-list', 'dg-detail-modal', 'drug-guide-detail-modal',
@@ -318,13 +321,12 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         ]) {
             assert.ok(elems.get(id).innerHTML.includes('<svg'), `${id} populated with SVG`);
         }
-        for (const sec of ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about']) {
+        for (const sec of ['modules', 'drugGuide', 'profile', 'security', 'notify', 'battery', 'motion', 'hijri', 'weekStart', 'feedback', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about']) {
             assert.ok(elems.get('icon-' + sec).innerHTML.includes('<svg'), `icon-${sec} has row SVG`);
             assert.ok(elems.get('chev-' + sec).innerHTML.includes('<svg'), `chev-${sec} has chevron SVG`);
             assert.ok(elems.get('summary-' + sec).innerText.length > 0, `summary-${sec} populated`);
         }
         assert.ok(elems.get('profile-summary-card').innerHTML.includes('O+'));
-        assert.ok(elems.get('scan-capture-reg-helper').innerHTML.includes('<bdi dir="ltr">'));
         assert.ok(elems.get('dg-reg-helper').innerHTML.includes('<bdi dir="ltr">'));
 
         // 2. Segmented groups in Settings
@@ -344,6 +346,11 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         settings.setAppLang('fr');
         assert.equal(elems.get('lang-fr').className, 'segmented-btn is-active');
         assert.equal(elems.get('lang-ar').className, 'segmented-btn');
+
+        settings.setWeekStartPref('6');
+        assert.equal(elems.get('week-start-6').className, 'segmented-btn is-active');
+        assert.equal(elems.get('week-start-0').className, 'segmented-btn');
+        settings.setWeekStartPref('0');
 
         // 3. Accordion toggle + Settings templates
         settings.toggleSection('modules', true);
@@ -459,7 +466,7 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         assert.ok(scanHtml.includes('var(--color-warning-bg)'));
         assert.ok(scanHtml.includes('var(--bg-subtle)'));
         assert.ok(scanHtml.includes('id="scan-review-reg-input" dir="ltr"'));
-        assert.ok(scanHtml.includes('<bdi dir="ltr">003/12 E 020/97/25</bdi>'));
+        assert.ok(scanHtml.includes('003/12 E 020/97/25'));
         assert.equal(scanHtml.includes('text-[10px]'), false);
 
         scanner.updateScanField('name', 'DOLIPRANE 500');

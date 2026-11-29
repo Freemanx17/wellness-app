@@ -1,5 +1,6 @@
 import { CELEBRATION_MSGS, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
 import { applyDoseTaken, getDoseMeta, getInventoryStatus } from '../lib/dose.js';
+import { decideDoseFeedback, isCalmModeActive, isReducedMotionActive, playCheckChime } from '../lib/feedback.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
 import {
@@ -12,7 +13,7 @@ import {
     saveWaterConfig
 } from '../lib/modules.js';
 import { getNotifyHealthStatus } from '../lib/notifications.js';
-import { apptDateTime, computeStreak, dayStats, getAppointments, getMedsForDate, nextOccurrence } from '../lib/schedule.js';
+import { apptDateTime, computeStreak, computeWeeklyProgress, dayStats, getAppointments, getMedsForDate, getWeekDates, nextOccurrence } from '../lib/schedule.js';
 import {
     dayLabel,
     daysBetween,
@@ -143,22 +144,35 @@ export function goToMissedDay() {
     }
 }
 
-function launchConfetti(host) {
-    try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch {}
-    try { if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch {}
-    if (document.documentElement.classList.contains('calm')) return;
-    const colors = ['#fde047', '#f472b6', '#60a5fa', '#ffffff', '#a7f3d0'];
-    for (let i = 0; i < 26; i++) {
+export function launchConfetti(host, opts = {}) {
+    if (!host) return false;
+    const isDoseMode = opts.mode === 'dose';
+    if (!isDoseMode && opts.vibrate !== false) {
+        try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch {}
+    }
+    if (isReducedMotionActive() || isCalmModeActive()) return false;
+    const count = Number.isFinite(opts.count) ? opts.count : (isDoseMode ? 14 : 26);
+    const durationMs = Number.isFinite(opts.durationMs) ? opts.durationMs : (isDoseMode ? 600 : 1800);
+    const maxDelayMs = Number.isFinite(opts.maxDelayMs) ? opts.maxDelayMs : (isDoseMode ? 80 : 400);
+    const cleanupMs = Number.isFinite(opts.cleanupMs) ? opts.cleanupMs : (isDoseMode ? 700 : 2400);
+    const colors = Array.isArray(opts.colors) && opts.colors.length
+        ? opts.colors
+        : (isDoseMode
+            ? ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#3b82f6']
+            : ['#fde047', '#f472b6', '#60a5fa', '#ffffff', '#a7f3d0']);
+    for (let i = 0; i < count; i++) {
         const el = document.createElement('span');
         el.className = 'confetti-piece';
         el.style.left = (Math.random() * 100) + '%';
         el.style.background = colors[i % colors.length];
-        el.style.animationDelay = (Math.random() * 0.4) + 's';
+        el.style.animationDuration = `${durationMs}ms`;
+        el.style.animationDelay = `${Math.round(Math.random() * maxDelayMs)}ms`;
         host.appendChild(el);
     }
     setTimeout(() => {
-        host.querySelectorAll('.confetti-piece').forEach(n => n.remove());
-    }, 2400);
+        try { host.querySelectorAll?.('.confetti-piece')?.forEach?.(n => n.remove()); } catch {}
+    }, cleanupMs);
+    return true;
 }
 
 function renderCelebration(isToday, total, done, streak, justCompleted) {
@@ -193,32 +207,16 @@ function renderWeeklySummary() {
     const startDate = getStartDate();
     const lang = getLang();
     const dict = getDict(lang);
-    let total = 0;
-    let done = 0;
-    let missed = 0;
-    const cols = [];
-    for (let i = 6; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-        if (getDateKey(d) < startDate) {
-            cols.push({ d, st: { total: 0, done: 0 }, i });
-            continue;
-        }
-        const st = dayStats(d, { startDate });
-        total += st.total;
-        done += st.done;
-        if (i > 0) missed += st.total - st.done;
-        cols.push({ d, st, i });
-    }
+    const { cols, total, done, missed, pct } = computeWeeklyProgress({ now, startDate });
     if (total === 0) { box.innerHTML = ''; return; }
-    const pct = Math.round((done / total) * 100);
     const mood = pct >= 90 ? t('moodGreat', {}, lang) : pct >= 70 ? t('moodGood', {}, lang) : t('moodKeepGoing', {}, lang);
     const missedPart = missed ? t('missedCountPart', { n: missed }, lang) : '';
     box.innerHTML = `<div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-3">
         <div class="flex justify-between items-center gap-2"><h3 class="font-extrabold t-body text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))} <button type="button" data-action="open-settings" data-section="stats" class="t-caption text-[var(--color-primary)] dark:text-indigo-300 font-bold ms-2 min-h-[36px] px-1 underline">${esc(t('detailsLink', {}, lang))}</button></h3><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300">${pct}%</span></div>
         <div class="flex items-end justify-between gap-1.5 h-16">${cols.map(c => {
             const p = c.st.total ? c.st.done / c.st.total : 0;
-            const color = !c.st.total ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-600' : c.i === 0 ? 'bg-amber-500' : 'bg-rose-500';
-            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="t-caption text-slate-500 dark:text-slate-300">${esc(dict.daysShort[c.d.getDay()])}</span></div>`;
+            const color = (c.isFuture || !c.st.total) ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-600' : c.isToday ? 'bg-amber-500' : 'bg-rose-500';
+            return `<div class="flex-1 flex flex-col items-center gap-1"><div class="w-full rounded-md ${color}" style="height:${6 + Math.round(34 * p)}px"></div><span class="t-caption text-slate-500 dark:text-slate-300">${esc(dict.daysShort[c.dow])}</span></div>`;
         }).join('')}</div>
         <p class="t-caption text-slate-600 dark:text-slate-300 leading-relaxed">${esc(t('weeklySummaryLine', { done, total, missed: missedPart, mood }, lang))}</p></div>`;
 }
@@ -672,12 +670,9 @@ function renderDayStrip(cur, now, lang, dict) {
     const curDay = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
     const selectedKey = getDateKey(curDay);
     const todayKeyNow = getDateKey(today);
-    const diffFromToday = Math.round((curDay - today) / 86400000);
-    const center = Math.abs(diffFromToday) <= 3 ? today : curDay;
+    const weekDates = getWeekDates(curDay);
 
-    const buttons = [];
-    for (let offset = -3; offset <= 3; offset++) {
-        const d = new Date(center.getFullYear(), center.getMonth(), center.getDate() + offset);
+    const buttons = weekDates.map(d => {
         const k = getDateKey(d);
         const deltaFromCur = Math.round((d - curDay) / 86400000);
         const isSelected = k === selectedKey;
@@ -688,14 +683,14 @@ function renderDayStrip(cur, now, lang, dict) {
                 ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] dark:text-indigo-200 ring-1 ring-[var(--color-primary)]'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
         const dotCls = isSelected ? 'bg-white' : 'bg-[var(--color-primary)]';
-        buttons.push(`
-            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[48px] min-w-[42px] flex-1 rounded-xl px-1 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
-                <span class="t-caption font-bold leading-none">${esc(dict.daysShort[d.getDay()])}</span>
+        return `
+            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[48px] min-w-[42px] flex-1 rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
+                <span class="day-strip-dow leading-none">${esc(dict.daysShort[d.getDay()])}</span>
                 <span class="t-body font-extrabold tabular-nums leading-tight">${d.getDate()}</span>
                 <span class="w-1.5 h-1.5 rounded-full ${isTodayItem ? dotCls : 'opacity-0'}" aria-hidden="true"></span>
             </button>
-        `);
-    }
+        `;
+    });
     strip.innerHTML = buttons.join('');
 }
 
@@ -986,6 +981,24 @@ export function renderDailyView() {
     }
 }
 
+function findDoseCardHost(medKey) {
+    const container = document.getElementById('medications-container');
+    if (!container || typeof container.querySelectorAll !== 'function') return null;
+    const wraps = Array.from(container.querySelectorAll('.dose-swipe-wrap'));
+    const wrap = wraps.find(el => el.dataset && el.dataset.medKey === medKey);
+    if (!wrap) return null;
+    return wrap.querySelector?.('.dose-swipe-card') || wrap;
+}
+
+function triggerDoseFeedback(medKeys = [], fullCelebration = false) {
+    const decision = decideDoseFeedback({ checked: true, userGesture: true, fullCelebration });
+    if (decision.chime) playCheckChime();
+    if (decision.doseConfetti) {
+        const host = findDoseCardHost(medKeys[0]) || document.getElementById('medications-container');
+        if (host) launchConfetti(host, { mode: 'dose' });
+    }
+}
+
 function applyToggle(medId) {
     const dateKey = getDateKey(uiState.currentDate);
     const before = dayStats(uiState.currentDate);
@@ -997,9 +1010,15 @@ function applyToggle(medId) {
         try { navigator.vibrate && navigator.vibrate(18); } catch {}
     }
     const after = dayStats(uiState.currentDate);
-    uiState.celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
+    const willCelebrateFull = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
+    uiState.celebrateNext = willCelebrateFull;
     renderDailyView();
     uiShell.updateInboxBadge?.();
+    if (nowChecked) {
+        const isTodayView = dateKey === getDateKey(new Date());
+        const fullCelebration = willCelebrateFull && isTodayView && isModuleEnabled('streak');
+        triggerDoseFeedback([medId], fullCelebration);
+    }
 }
 
 export function focusDoseCard({ medId = '', medKey = '' } = {}) {
@@ -1082,6 +1101,7 @@ export function completeSlotDoses(slotOrder) {
     const savedState = readJSON(`meds_${dateKey}`, {});
     const slotMeds = getMedsForDate(uiState.currentDate).filter(m => m.order === slotOrder);
     let completed = 0;
+    const completedKeys = [];
     let hasSensitivePending = false;
 
     slotMeds.forEach(med => {
@@ -1095,6 +1115,7 @@ export function completeSlotDoses(slotOrder) {
         }
         applyDoseTaken(dateKey, med, true);
         completed++;
+        completedKeys.push(medKey);
     });
 
     if (!completed) {
@@ -1104,9 +1125,14 @@ export function completeSlotDoses(slotOrder) {
 
     try { navigator.vibrate && navigator.vibrate(18); } catch {}
     const after = dayStats(uiState.currentDate);
-    uiState.celebrateNext = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
+    const willCelebrateFull = after.total > 0 && after.done === after.total && !(before.total > 0 && before.done === before.total);
+    uiState.celebrateNext = willCelebrateFull;
+    if (completedKeys.length === 1) uiState.lastCheckedKey = completedKeys[0];
     renderDailyView();
     uiShell.updateInboxBadge?.();
+    const isTodayView = dateKey === getDateKey(new Date());
+    const fullCelebration = willCelebrateFull && isTodayView && isModuleEnabled('streak');
+    triggerDoseFeedback(completedKeys, fullCelebration);
     const msg = hasSensitivePending
         ? `${t('toastSlotCompleted', {}, lang)} ${t('toastSlotSkippedSensitive', {}, lang)}`
         : t('toastSlotCompleted', {}, lang);

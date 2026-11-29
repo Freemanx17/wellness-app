@@ -3,7 +3,7 @@ import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProduc
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { buildScanReviewDraft, extractPackStockFromText, guessMedTypeFromText, hasClinicalUnit, parseGS1Barcode } from '../lib/scan.js';
-import { findByRegistration, parseRegistrationCandidates, REGISTRATION_EXAMPLES } from '../lib/scanReg.js';
+import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
 import { dgState } from './drugGuide.js';
@@ -171,6 +171,19 @@ export function toggleScannerPrivacy() {
     return !hidden;
 }
 
+export function toggleCaptureRegLookup() {
+    if (typeof document === 'undefined') return false;
+    const box = document.getElementById('scan-capture-reg-box');
+    const btn = document.getElementById('scan-capture-reg-toggle');
+    if (!box) return false;
+    const hidden = box.classList.toggle('hidden');
+    if (btn) btn.setAttribute('aria-expanded', String(!hidden));
+    if (!hidden) {
+        document.getElementById('scan-capture-reg-input')?.focus?.();
+    }
+    return !hidden;
+}
+
 export function openScannerCapture(opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('scanner', opts.store)) {
@@ -180,9 +193,13 @@ export function openScannerCapture(opts = {}) {
     if (typeof document !== 'undefined') {
         const box = document.getElementById('scanner-privacy-box');
         const btn = document.getElementById('scanner-privacy-toggle');
+        const regBox = document.getElementById('scan-capture-reg-box');
+        const regBtn = document.getElementById('scan-capture-reg-toggle');
         const statusEl = document.getElementById('scanner-capture-status');
         if (box) box.classList.add('hidden');
         if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (regBox) regBox.classList.add('hidden');
+        if (regBtn) regBtn.setAttribute('aria-expanded', 'false');
         if (statusEl) {
             statusEl.innerText = '';
             statusEl.classList.add('hidden');
@@ -656,25 +673,31 @@ export function renderScanReviewModal(opts = {}) {
         ? `<div id="scan-reg-notfound" role="alert" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed">${regNotFoundMsg}</div>`
         : '';
 
+    const extraBrands = Array.isArray(draft.extraCandidateBrands) ? draft.extraCandidateBrands : [];
+    const visibleBrands = (draft.showAllCandidateBrands && extraBrands.length)
+        ? [...(draft.candidateBrands || []), ...extraBrands]
+        : (draft.candidateBrands || []);
+    const hasMoreBrands = !draft.showAllCandidateBrands && extraBrands.length > 0;
+
     const brandUnspecifiedHtml = (draft.brandUnspecified && Array.isArray(draft.candidateBrands) && draft.candidateBrands.length > 0)
         ? `<div id="scan-candidate-brands" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-2">
             <div class="t-caption font-bold text-[var(--color-primary-text)]">${esc(t('scanBrandUnspecified', {}, lang))}</div>
             <div class="space-y-1.5 max-h-44 overflow-y-auto">
-                ${draft.candidateBrands.map((b) => `
+                ${visibleBrands.map((b) => `
                     <button type="button" data-action="scan-pick-brand-candidate" data-product-index="${b.productIndex}" class="w-full text-start p-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--color-primary)] transition-colors">
                         <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(b.brandName)}</div>
                         <div class="t-caption text-[var(--text-muted)]">${esc(b.dosage || '')}${b.laboratory ? ` · ${esc(b.laboratory)}` : ''}${b.registrationNumber ? ` · <bdi dir="ltr">${esc(b.registrationNumber)}</bdi>` : ''}</div>
                     </button>`).join('')}
             </div>
+            ${hasMoreBrands ? `<button type="button" id="scan-show-more-brands-btn" data-action="scan-show-more-brands" class="w-full btn-secondary t-caption">${esc(t('scanShowMoreBrandsBtn', { count: extraBrands.length }, lang))}</button>` : ''}
         </div>`
         : '';
 
     const manualRegLookupHtml = `
-        <div id="scan-reg-manual-box" class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-2">
+        <div id="scan-reg-manual-box" class="pt-2 border-t border-[var(--border-subtle)] space-y-2">
             <label for="scan-review-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block">${esc(t('scanRegInputLabel', {}, lang))}</label>
-            <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(REGISTRATION_EXAMPLES[0])}" class="field w-full !font-mono">
+            <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(t('scanRegInputPlaceholder', {}, lang))}" class="field w-full !font-mono">
             <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="w-full btn-secondary t-caption">${esc(t('scanRegLookupBtn', {}, lang))}</button>
-            <p class="t-caption text-[var(--text-muted)] leading-relaxed">${formatRegHelperHtml(lang)}</p>
         </div>`;
 
     let guideHtml = '';
@@ -703,7 +726,19 @@ export function renderScanReviewModal(opts = {}) {
     const nonLatinWarnHtml = draft.ocrWarning === 'non-latin'
         ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed space-y-2" role="alert">
             <div>${esc(t('scannerArabicOcrWarn', {}, lang))}</div>
-            <button type="button" data-action="scan-again" class="btn-secondary !min-h-[38px] !py-1.5 !px-3 t-caption">${esc(t('scanRetakeBtn', {}, lang))}</button>
+            <button type="button" data-action="scan-again" class="btn-secondary !px-3 t-caption">${esc(t('scanRetakeBtn', {}, lang))}</button>
+        </div>`
+        : '';
+
+    const unrecognizedHtml = (!draft.guideMatch && draft.ocrWarning !== 'non-latin')
+        ? `<div id="scan-unrecognized-box" class="p-3.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2.5" role="status">
+            <div class="t-caption font-extrabold text-[var(--text-main)] leading-relaxed">${esc(t('scanUnrecognizedTitle', {}, lang))}</div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="scan-crop-box" class="btn-secondary t-caption !px-2">${esc(t('scanCropBoxBtn', {}, lang))}</button>
+                <button type="button" data-action="scan-again" class="btn-secondary t-caption !px-2">${esc(t('scanSecondPhotoBtn', {}, lang))}</button>
+                <button type="button" data-action="scan-focus-name" class="btn-secondary t-caption !px-2">${esc(t('scanSearchByNameBtn', {}, lang))}</button>
+                <button type="button" data-action="scan-manual-entry" class="btn-secondary t-caption !px-2">${esc(t('scanManualBtn', {}, lang))}</button>
+            </div>
         </div>`
         : '';
 
@@ -715,12 +750,13 @@ export function renderScanReviewModal(opts = {}) {
     const diagPanelHtml = `
         <details id="scan-diag-panel" class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)]">
             <summary class="cursor-pointer font-bold text-[var(--text-main)] select-none">${esc(t('scanDiagTitle', {}, lang))}</summary>
-            <div class="mt-2 space-y-1 t-caption">
+            <div class="mt-2 space-y-2 t-caption">
                 <div><span class="font-bold">${esc(t('scanDiagMethodLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.method || 'none')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagScoreLabel', {}, lang))}</span> <span dir="ltr">${esc(String(Number(draft.diag?.score ?? 0).toFixed(2)))}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagReasonLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.reason || '—')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
                 <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono t-caption">${esc(draft.rawText || '—')}</pre>
+                ${manualRegLookupHtml}
             </div>
         </details>`;
 
@@ -729,7 +765,7 @@ export function renderScanReviewModal(opts = {}) {
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = nonLatinWarnHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + manualRegLookupHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
+    body.innerHTML = nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
     return draft;
 }
 
@@ -1107,3 +1143,29 @@ export function selectCandidateBrand(productIndex, opts = {}) {
     return applyScanGuideSuggestion(draft.guideMatch.drug.id, Number(productIndex), opts);
 }
 
+export function showMoreCandidateBrands(opts = {}) {
+    const draft = scanState.draft;
+    if (!draft || !Array.isArray(draft.extraCandidateBrands) || !draft.extraCandidateBrands.length) return null;
+    draft.showAllCandidateBrands = true;
+    renderScanReviewModal({ ...opts, draft });
+    return draft;
+}
+
+export function cropBoxFromReview(opts = {}) {
+    const lang = opts.lang || getLang();
+    scanAnotherBox(opts);
+    showToast(t('scanCropHintToast', {}, lang), '📷');
+}
+
+export function focusNameLookupFromReview(opts = {}) {
+    if (typeof document === 'undefined') return null;
+    const input = document.getElementById('scan-rev-name');
+    if (input && typeof input.focus === 'function') {
+        input.focus();
+        input.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+    if (input && String(input.value || '').trim().length >= 2) {
+        return lookupScanGuideFromInput(opts);
+    }
+    return null;
+}

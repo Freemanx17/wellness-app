@@ -1,5 +1,75 @@
 import { DEFAULT_TIMES, SLOT_LABEL } from './constants.js';
-import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON } from './storage.js';
+import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from './storage.js';
+
+export const WEEK_START_KEY = 'wellness_week_start';
+export const VALID_WEEK_STARTS = ['6', '0', '1'];
+export const DEFAULT_WEEK_START = 0;
+
+export function normalizeWeekStart(val) {
+    const s = String(val ?? '').trim();
+    if (s === '6') return 6;
+    if (s === '1') return 1;
+    return DEFAULT_WEEK_START;
+}
+
+export function getWeekStart(customStore) {
+    return normalizeWeekStart(safeGet(WEEK_START_KEY, String(DEFAULT_WEEK_START), customStore));
+}
+
+export function setWeekStart(val, customStore) {
+    const norm = normalizeWeekStart(val);
+    safeSet(WEEK_START_KEY, String(norm), { store: customStore });
+    return norm;
+}
+
+export function orderedWeekdays(customStoreOrStart) {
+    const startDow = (typeof customStoreOrStart === 'number' || typeof customStoreOrStart === 'string')
+        ? normalizeWeekStart(customStoreOrStart)
+        : getWeekStart(customStoreOrStart);
+    return Array.from({ length: 7 }, (_, i) => (startDow + i) % 7);
+}
+
+export function getWeekDates(anchorDate = new Date(), customStoreOrStart) {
+    const startDow = (typeof customStoreOrStart === 'number' || typeof customStoreOrStart === 'string')
+        ? normalizeWeekStart(customStoreOrStart)
+        : getWeekStart(customStoreOrStart);
+    const anchor = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+    const offset = (anchor.getDay() - startDow + 7) % 7;
+    const weekStartDate = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - offset);
+    return Array.from({ length: 7 }, (_, i) => new Date(weekStartDate.getFullYear(), weekStartDate.getMonth(), weekStartDate.getDate() + i));
+}
+
+export function computeWeeklyProgress({ now = new Date(), store, startDate } = {}) {
+    const sDate = startDate ?? getStartDate(store, now);
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const todayKey = getDateKey(today);
+    const dates = getWeekDates(today, store);
+    let total = 0;
+    let done = 0;
+    let missed = 0;
+    const cols = dates.map(d => {
+        const dateKey = getDateKey(d);
+        const isToday = dateKey === todayKey;
+        const isFuture = dateKey > todayKey;
+        const isBeforeStart = dateKey < sDate;
+        if (isFuture || isBeforeStart) {
+            return { d, dateKey, dow: d.getDay(), st: { total: 0, done: 0 }, isToday, isFuture, isBeforeStart };
+        }
+        const st = dayStats(d, { store, startDate: sDate });
+        total += st.total;
+        done += st.done;
+        if (dateKey < todayKey) missed += st.total - st.done;
+        return { d, dateKey, dow: d.getDay(), st, isToday, isFuture, isBeforeStart };
+    });
+    return {
+        cols,
+        total,
+        done,
+        missed,
+        pct: total ? Math.round((done / total) * 100) : 0,
+        weekStart: getWeekStart(store)
+    };
+}
 
 export function expandSlots(m) {
     const validOrder = [1, 2, 3].includes(m.order) ? m.order : 2;
@@ -140,7 +210,8 @@ export function computeStats(days, { now = new Date(), store, startDate } = {}) 
         }
     });
 
-    return { T, D, per, wd, meds: Object.values(meds), best };
+    const wdOrdered = orderedWeekdays(store).map(dow => ({ dow, ...wd[dow] }));
+    return { T, D, per, wd, wdOrdered, meds: Object.values(meds), best };
 }
 
 export function getAppointments(customStore) {
