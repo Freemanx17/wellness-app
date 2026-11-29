@@ -43,8 +43,10 @@ import { orderedWeekdays } from './schedule.js';
 import { renderMedsList, setMedsFilter, setMedsSort, updateMedsDrugGuideVisibility } from '../views/meds.js';
 import {
     applyScanGuideSuggestion,
+    cancelScanCrop,
     closeScannerCapture,
     closeScanReviewModal,
+    confirmScanCrop,
     confirmScannedMed,
     cropBoxFromReview,
     focusNameLookupFromReview,
@@ -54,7 +56,10 @@ import {
     lookupScanGuideFromInput,
     openManualEntryFromScanner,
     openScannerCapture,
+    openSessionReviewFromCapture,
+    removeSessionPhotoSlot,
     renderScanGuideSuggestions,
+    resetScanCrop,
     runBarcodeScan,
     runImageFileScan,
     runPhotoScan,
@@ -62,11 +67,13 @@ import {
     scanAnotherBox,
     selectCandidateBrand,
     selectRegChoice,
+    selectScanSlot,
     showMoreCandidateBrands,
     toggleCaptureRegLookup,
     toggleScannerPrivacy,
     updateMedsScannerVisibility,
-    updateScanField
+    updateScanField,
+    useFullScanImage
 } from '../views/scanner.js';
 import {
     addProductToMeds,
@@ -331,6 +338,7 @@ function injectStaticIcons() {
         'scan-pick-icon': ICONS.image,
         'scan-barcode-icon': ICONS.barcode,
         'scan-manual-icon': ICONS.edit,
+        'scan-crop-close-icon': ICONS.close,
         'scan-review-close-icon': ICONS.close,
         'confirm-icon': ICONS.alertTriangle,
         'pin-lock-icon': ICONS.lock,
@@ -681,6 +689,7 @@ export function bindEvents() {
         'inbox-modal': closeInboxModal,
         'emergency-modal': closeEmergencyCard,
         'scanner-capture-modal': closeScannerCapture,
+        'scan-crop-modal': cancelScanCrop,
         'scan-review-modal': closeScanReviewModal,
         'appt-form-modal': closeApptSheet,
         'note-form-modal': closeNoteSheet,
@@ -819,12 +828,19 @@ export function bindEvents() {
             case 'scan-pick-brand-candidate': selectCandidateBrand(el.dataset.productIndex); break;
             case 'scan-show-more-brands': showMoreCandidateBrands(); break;
             case 'scan-crop-box': cropBoxFromReview(); break;
+            case 'scan-crop-confirm': confirmScanCrop(); break;
+            case 'scan-crop-full': useFullScanImage(); break;
+            case 'scan-crop-reset': resetScanCrop(); break;
+            case 'scan-crop-cancel': cancelScanCrop(); break;
+            case 'scan-select-slot': selectScanSlot(parseInt(el.dataset.slotIndex, 10)); break;
+            case 'scan-remove-slot': removeSessionPhotoSlot(parseInt(el.dataset.slotIndex, 10)); break;
+            case 'scan-open-session-review': openSessionReviewFromCapture(); break;
             case 'scan-focus-name': focusNameLookupFromReview(); break;
             case 'scan-guide-lookup': lookupScanGuideFromInput(); break;
             case 'scan-pick-guide-item': applyScanGuideSuggestion(el.dataset.drugId, el.dataset.productIndex); break;
             case 'scan-manual-entry': openManualEntryFromScanner(); break;
             case 'scan-confirm': confirmScannedMed({ explicitConfirm: true }); break;
-            case 'scan-again': scanAnotherBox(); break;
+            case 'scan-again': scanAnotherBox({ keepSession: el.dataset.keepSession === 'true' }); break;
             case 'close-scan-review': closeScanReviewModal(); break;
             default: break;
         }

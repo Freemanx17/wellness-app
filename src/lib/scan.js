@@ -1220,3 +1220,688 @@ export function buildScanReviewDraft({ barcodes = [], ocrText = '', guide = null
         rawText: String(ocrText || '')
     };
 }
+
+export const MAX_CROP_DIMENSION = 2048;
+export const MAX_SESSION_PHOTOS = 3;
+export const DEFAULT_CROP_RECT = Object.freeze({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 });
+
+export function clampCropRect(rect, minSize = 0.12) {
+    const min = Math.max(0.02, Math.min(0.5, Number(minSize) || 0.12));
+    const rawW = Number(rect?.w);
+    const rawH = Number(rect?.h);
+    const w = Number.isFinite(rawW) ? Math.max(min, Math.min(1, rawW)) : DEFAULT_CROP_RECT.w;
+    const h = Number.isFinite(rawH) ? Math.max(min, Math.min(1, rawH)) : DEFAULT_CROP_RECT.h;
+    const rawX = Number(rect?.x);
+    const rawY = Number(rect?.y);
+    const x = Number.isFinite(rawX) ? Math.max(0, Math.min(1 - w, rawX)) : Math.max(0, (1 - w) / 2);
+    const y = Number.isFinite(rawY) ? Math.max(0, Math.min(1 - h, rawY)) : Math.max(0, (1 - h) / 2);
+    return { x, y, w, h };
+}
+
+export function moveCropRect(rect, dxNorm = 0, dyNorm = 0, minSize = 0.12) {
+    const base = clampCropRect(rect, minSize);
+    const dx = Number.isFinite(Number(dxNorm)) ? Number(dxNorm) : 0;
+    const dy = Number.isFinite(Number(dyNorm)) ? Number(dyNorm) : 0;
+    return {
+        x: Math.max(0, Math.min(1 - base.w, base.x + dx)),
+        y: Math.max(0, Math.min(1 - base.h, base.y + dy)),
+        w: base.w,
+        h: base.h
+    };
+}
+
+export function resizeCropRectByCorner(startRect, corner, dxNorm = 0, dyNorm = 0, minSize = 0.12) {
+    const min = Math.max(0.05, Math.min(0.5, Number(minSize) || 0.12));
+    const base = clampCropRect(startRect, min);
+    const dx = Number.isFinite(Number(dxNorm)) ? Number(dxNorm) : 0;
+    const dy = Number.isFinite(Number(dyNorm)) ? Number(dyNorm) : 0;
+
+    let left = base.x;
+    let top = base.y;
+    let right = base.x + base.w;
+    let bottom = base.y + base.h;
+
+    if (corner === 'nw') {
+        left = Math.max(0, Math.min(right - min, base.x + dx));
+        top = Math.max(0, Math.min(bottom - min, base.y + dy));
+    } else if (corner === 'ne') {
+        right = Math.min(1, Math.max(left + min, base.x + base.w + dx));
+        top = Math.max(0, Math.min(bottom - min, base.y + dy));
+    } else if (corner === 'sw') {
+        left = Math.max(0, Math.min(right - min, base.x + dx));
+        bottom = Math.min(1, Math.max(top + min, base.y + base.h + dy));
+    } else if (corner === 'se') {
+        right = Math.min(1, Math.max(left + min, base.x + base.w + dx));
+        bottom = Math.min(1, Math.max(top + min, base.y + base.h + dy));
+    }
+
+    return {
+        x: left,
+        y: top,
+        w: right - left,
+        h: bottom - top
+    };
+}
+
+export function scaleToMaxSide(width, height, maxSide = MAX_CROP_DIMENSION) {
+    const w = Math.max(1, Math.round(Number(width) || 1));
+    const h = Math.max(1, Math.round(Number(height) || 1));
+    const cap = Math.max(64, Math.round(Number(maxSide) || MAX_CROP_DIMENSION));
+    const longest = Math.max(w, h);
+    if (longest <= cap) {
+        return { width: w, height: h, outWidth: w, outHeight: h, scale: 1, scaled: false };
+    }
+    const scale = cap / longest;
+    return {
+        width: w,
+        height: h,
+        outWidth: Math.max(1, Math.round(w * scale)),
+        outHeight: Math.max(1, Math.round(h * scale)),
+        scale,
+        scaled: true
+    };
+}
+
+export function computeCropRegion({
+    naturalWidth,
+    naturalHeight,
+    displayWidth = 0,
+    displayHeight = 0,
+    displayRect = null,
+    normRect = null,
+    maxSide = MAX_CROP_DIMENSION,
+    minSize = 0.05
+} = {}) {
+    const natW = Math.max(1, Math.round(Number(naturalWidth) || 0));
+    const natH = Math.max(1, Math.round(Number(naturalHeight) || 0));
+    if (!Number.isFinite(natW) || !Number.isFinite(natH) || natW <= 0 || natH <= 0) {
+        return null;
+    }
+
+    let resolvedNorm = normRect || DEFAULT_CROP_RECT;
+    if (displayRect && Number(displayWidth) > 0 && Number(displayHeight) > 0) {
+        const dw = Number(displayWidth);
+        const dh = Number(displayHeight);
+        resolvedNorm = {
+            x: Number(displayRect.left ?? displayRect.x ?? 0) / dw,
+            y: Number(displayRect.top ?? displayRect.y ?? 0) / dh,
+            w: Number(displayRect.width ?? displayRect.w ?? 0) / dw,
+            h: Number(displayRect.height ?? displayRect.h ?? 0) / dh
+        };
+    }
+
+    const clamped = clampCropRect(resolvedNorm, minSize);
+    const sx = Math.max(0, Math.min(natW - 1, Math.round(clamped.x * natW)));
+    const sy = Math.max(0, Math.min(natH - 1, Math.round(clamped.y * natH)));
+    const sw = Math.max(1, Math.min(natW - sx, Math.round(clamped.w * natW)));
+    const sh = Math.max(1, Math.min(natH - sy, Math.round(clamped.h * natH)));
+
+    const scaled = scaleToMaxSide(sw, sh, maxSide);
+    return {
+        normRect: clamped,
+        naturalWidth: natW,
+        naturalHeight: natH,
+        sx,
+        sy,
+        sw,
+        sh,
+        outWidth: scaled.outWidth,
+        outHeight: scaled.outHeight,
+        scale: scaled.scale,
+        scaled: scaled.scaled
+    };
+}
+
+function extractBoundingBox(node) {
+    if (!node || typeof node !== 'object') return null;
+    const bb = node.boundingBox;
+    if (bb && typeof bb === 'object') {
+        if (Number.isFinite(bb.left) && Number.isFinite(bb.top) && Number.isFinite(bb.right) && Number.isFinite(bb.bottom)) {
+            return { left: bb.left, top: bb.top, right: bb.right, bottom: bb.bottom };
+        }
+        if (Number.isFinite(bb.x) && Number.isFinite(bb.y) && Number.isFinite(bb.width) && Number.isFinite(bb.height)) {
+            return { left: bb.x, top: bb.y, right: bb.x + bb.width, bottom: bb.y + bb.height };
+        }
+    }
+    if (Array.isArray(node.cornerPoints) && node.cornerPoints.length >= 2) {
+        const xs = node.cornerPoints.map((p) => Number(p?.x)).filter(Number.isFinite);
+        const ys = node.cornerPoints.map((p) => Number(p?.y)).filter(Number.isFinite);
+        if (xs.length && ys.length) {
+            return {
+                left: Math.min(...xs),
+                top: Math.min(...ys),
+                right: Math.max(...xs),
+                bottom: Math.max(...ys)
+            };
+        }
+    }
+    return null;
+}
+
+function boxOverlapsCrop(box, rx1, ry1, rx2, ry2) {
+    if (!box) return true;
+    const bw = Math.max(0, box.right - box.left);
+    const bh = Math.max(0, box.bottom - box.top);
+    const cx = (box.left + box.right) / 2;
+    const cy = (box.top + box.bottom) / 2;
+    if (cx >= rx1 && cx <= rx2 && cy >= ry1 && cy <= ry2) return true;
+    const ix = Math.max(0, Math.min(box.right, rx2) - Math.max(box.left, rx1));
+    const iy = Math.max(0, Math.min(box.bottom, ry2) - Math.max(box.top, ry1));
+    const interArea = ix * iy;
+    const area = bw * bh;
+    return area > 0 && (interArea / area) >= 0.5;
+}
+
+export function filterOcrTextByCropRect(ocrRes, normRect, imageSize) {
+    const rawText = String(ocrRes?.text || '');
+    const blocks = Array.isArray(ocrRes?.blocks) ? ocrRes.blocks : [];
+    const imgW = Number(imageSize?.width || 0);
+    const imgH = Number(imageSize?.height || 0);
+    if (!blocks.length || imgW <= 0 || imgH <= 0 || !normRect) {
+        return rawText;
+    }
+
+    const clamped = clampCropRect(normRect, 0.02);
+    const rx1 = clamped.x * imgW;
+    const ry1 = clamped.y * imgH;
+    const rx2 = (clamped.x + clamped.w) * imgW;
+    const ry2 = (clamped.y + clamped.h) * imgH;
+
+    const keptLines = [];
+    let sawBox = false;
+
+    for (const block of blocks) {
+        const lines = Array.isArray(block?.lines) ? block.lines : [];
+        const linesWithBoxes = lines.filter((l) => extractBoundingBox(l));
+        if (linesWithBoxes.length > 0) {
+            sawBox = true;
+            for (const line of lines) {
+                const lb = extractBoundingBox(line) || extractBoundingBox(block);
+                if (boxOverlapsCrop(lb, rx1, ry1, rx2, ry2)) {
+                    const txt = String(line?.text || '').trim();
+                    if (txt) keptLines.push(txt);
+                }
+            }
+        } else {
+            const bb = extractBoundingBox(block);
+            if (bb) sawBox = true;
+            if (boxOverlapsCrop(bb, rx1, ry1, rx2, ry2)) {
+                const txt = String(block?.text || '').trim();
+                if (txt) keptLines.push(txt);
+            }
+        }
+    }
+
+    return sawBox ? keptLines.join('\n') : rawText;
+}
+
+function scoreStrengthCandidate(strVal) {
+    const s = String(strVal || '').trim();
+    if (!s) return -1;
+    if (/\//.test(s) && hasClinicalUnit(s)) return 100;
+    if (/%/.test(s)) return 95;
+    if (/\b(?:mg|mcg|ug|µg|ui|iu|mmol|meq)\b/i.test(s)) return 90;
+    if (/\bgr?\b/i.test(s)) return s.includes('.') ? 78 : 75;
+    if (/\bml\b/i.test(s)) return 50;
+    return 10;
+}
+
+function scoreExpiryCandidate(exp) {
+    if (!exp || !exp.value || exp.confidence === 'low') return -1;
+    let s = exp.confidence === 'high' ? 20 : 10;
+    const EXP_ANCHOR_RE = /\b(?:EXP(?:IRY|IRE|IRES|IRATION)?|P[EÉ]R(?:EMP(?:TION)?)?|VAL(?:ID(?:E|ITE)?)?)\b/i;
+    if (EXP_ANCHOR_RE.test(String(exp.rawLine || exp.rawMatch || ''))) s += 5;
+    return s;
+}
+
+export function mergeMultiPhotoScanDraft({
+    photos = [],
+    guide = null,
+    lang = 'ar',
+    refYear = new Date().getFullYear(),
+    today = undefined,
+    captureDate = undefined,
+    regInput = ''
+} = {}) {
+    const rawList = (Array.isArray(photos) ? photos : []).slice(0, MAX_SESSION_PHOTOS);
+    const normalized = [];
+
+    for (let i = 0; i < rawList.length; i++) {
+        const p = rawList[i];
+        if (!p || typeof p !== 'object') continue;
+        const slotIndex = Number.isInteger(p.slotIndex) && p.slotIndex >= 0 && p.slotIndex < MAX_SESSION_PHOTOS
+            ? p.slotIndex
+            : i;
+        const photoIndex = slotIndex + 1;
+        const ocrText = String(p.ocrText || '');
+        const barcodes = (Array.isArray(p.barcodes) ? p.barcodes : []).map((b) => {
+            const parsed = (b && typeof b === 'object' && 'isGS1' in b) ? { ...b } : parseGS1Barcode(b, refYear);
+            return parsed.raw ? { ...parsed, photoIndex } : null;
+        }).filter(Boolean);
+        const ocr = extractFromOcrText(ocrText, { today, captureDate: p.captureDate || captureDate });
+        const regRes = guide && ocrText.trim()
+            ? findByRegistration(guide, ocrText)
+            : { candidates: [], hits: [], notFound: [] };
+
+        normalized.push({
+            slotIndex,
+            photoIndex,
+            slotRole: p.slotRole || (slotIndex === 0 ? 'name' : slotIndex === 1 ? 'reg' : 'other'),
+            cropped: Boolean(p.cropped),
+            ocrText,
+            barcodes,
+            ocr,
+            regRes
+        });
+    }
+
+    const allBarcodes = normalized.flatMap((p) => p.barcodes);
+    const gs1 = allBarcodes.find((b) => b.isGS1) || allBarcodes[0] || null;
+
+    // Best OCR candidates across ALL photos (tracking source photoIndex)
+    let bestStrength = null;
+    for (const p of normalized) {
+        if (!p.ocr.strengthCandidate) continue;
+        const sc = scoreStrengthCandidate(p.ocr.strengthCandidate);
+        if (!bestStrength || sc > bestStrength.score) {
+            bestStrength = {
+                value: p.ocr.strengthCandidate,
+                confidence: p.ocr.strengthConfidence || 'medium',
+                photoIndex: p.photoIndex,
+                score: sc
+            };
+        }
+    }
+
+    let bestForm = null;
+    for (const p of normalized) {
+        if (p.ocr.formCandidate) {
+            bestForm = { value: p.ocr.formCandidate, photoIndex: p.photoIndex };
+            break;
+        }
+    }
+
+    let bestOcrName = null;
+    const mergedNameCandidates = [];
+    const candidatePhotoIndex = new Map();
+    const seenCandKeys = new Set();
+    for (const p of normalized) {
+        if (p.ocr.suspectedNonLatin) continue;
+        p.ocr.nameCandidates.forEach((cand, idx) => {
+            const k = normalizeText(cand);
+            if (k && !candidatePhotoIndex.has(k)) candidatePhotoIndex.set(k, p.photoIndex);
+            if (!bestOcrName) {
+                bestOcrName = { value: cand, photoIndex: p.photoIndex };
+            } else if (idx === 0 && p.slotIndex === 0 && bestOcrName.photoIndex > 1) {
+                bestOcrName = { value: cand, photoIndex: p.photoIndex };
+            }
+            if (k && !seenCandKeys.has(k)) {
+                seenCandKeys.add(k);
+                mergedNameCandidates.push(cand);
+            }
+        });
+    }
+
+    const strengthCompact = normStrengthCompact(bestStrength?.value || '');
+    const formCandidate = bestForm?.value || '';
+
+    // 1) Registration resolution across ALL photos (or manual regInput)
+    let guideMatch = null;
+    let regConflict = false;
+    const matchedKeysSet = new Set();
+    const regNotFoundCandidates = [];
+
+    const collectHits = () => {
+        const collected = [];
+        if (guide && String(regInput || '').trim()) {
+            const manualReg = findByRegistration(guide, String(regInput).trim());
+            for (const h of manualReg.hits) {
+                collected.push({ ...h, photoIndex: null });
+            }
+            for (const nf of manualReg.notFound || []) regNotFoundCandidates.push(nf);
+            return collected;
+        }
+
+        for (const p of normalized) {
+            for (const h of p.regRes.hits || []) {
+                collected.push({ ...h, photoIndex: p.photoIndex });
+            }
+            for (const nf of p.regRes.notFound || []) regNotFoundCandidates.push(nf);
+        }
+
+        if (guide && collected.length === 0) {
+            for (const bc of allBarcodes) {
+                if (!bc || !bc.nhrn || String(bc.nhrn).trim().length < 4) continue;
+                const normCode = String(bc.nhrn).toLowerCase().replace(/\s+/g, '');
+                for (const hit of searchProducts(guide, normCode, 10)) {
+                    const reg = String(hit.product[0] || '').toLowerCase().replace(/\s+/g, '');
+                    if (reg && (reg === normCode || normCode.includes(reg) || reg.includes(normCode))) {
+                        collected.push({
+                            drug: hit.drug,
+                            product: hit.product,
+                            key: hit.product[0],
+                            exact: true,
+                            nhrn: true,
+                            photoIndex: bc.photoIndex || null
+                        });
+                    }
+                }
+            }
+        }
+        return collected;
+    };
+
+    const rawRegHits = guide ? collectHits() : [];
+    if (rawRegHits.length > 0) {
+        const distinctRegNumbers = new Set();
+        const dedupMap = new Map();
+
+        for (const h of rawRegHits) {
+            const prodReg = String(h.product?.[0] || '').trim();
+            if (prodReg) distinctRegNumbers.add(prodReg);
+            if (h.key) matchedKeysSet.add(String(h.key));
+
+            const dedupKey = `${h.drug.id}|${prodReg || (h.drug.products || []).indexOf(h.product)}`;
+            const existing = dedupMap.get(dedupKey);
+            if (!existing || (h.exact && !existing.exact)) {
+                dedupMap.set(dedupKey, h);
+            }
+        }
+
+        const uniqueHits = [...dedupMap.values()].map((h) => {
+            const pDesc = describeProduct(guide, h.product);
+            let tie = h.exact ? 10 : 0;
+            if (strengthCompact && normStrengthCompact(pDesc.dosage) === strengthCompact) tie += 4;
+            if (formCandidate && guessMedTypeFromText(pDesc.form, '') === formCandidate) tie += 2;
+            return { ...h, productDescription: pDesc, description: describeDrug(guide, h.drug, lang), _tie: tie };
+        });
+
+        uniqueHits.sort((a, b) => b._tie - a._tie);
+        const top = uniqueHits[0];
+        regConflict = distinctRegNumbers.size > 1;
+
+        const regChoices = uniqueHits.length > 1
+            ? uniqueHits.map((h) => ({
+                drugId: h.drug.id,
+                productIndex: (h.drug.products || []).indexOf(h.product),
+                exact: h.exact,
+                key: h.key,
+                drug: h.drug,
+                product: h.product,
+                productDescription: h.productDescription,
+                description: h.description,
+                photoIndex: h.photoIndex || null
+            }))
+            : [];
+
+        guideMatch = {
+            drug: top.drug,
+            matchedProduct: top.product,
+            description: top.description,
+            productDescription: top.productDescription,
+            score: top.nhrn ? 0.98 : 1,
+            confidence: regConflict ? 'medium' : 'high',
+            method: 'registration',
+            matchReason: top.nhrn
+                ? 'gs1-nhrn'
+                : regConflict
+                    ? 'registration-conflict'
+                    : (top.exact ? 'registration-exact' : 'registration-key'),
+            matchedRegNumber: top.product[0],
+            matchedRegKey: top.key,
+            exactReg: Boolean(top.exact),
+            regChoices,
+            regNotFound: [...new Set(regNotFoundCandidates.filter((k) => !matchedKeysSet.has(k)))],
+            brandUnspecified: false,
+            candidateBrands: [],
+            photoIndex: top.photoIndex || null,
+            regConflict
+        };
+    }
+
+    // 2) Cross-photo evidence-gated guide match (e.g. Photo 1 brand + Photo 2 strength or Photo 2 Latin name)
+    if (!guideMatch && guide) {
+        const usableTexts = normalized.filter((p) => !p.ocr.suspectedNonLatin && p.ocrText.trim()).map((p) => p.ocrText);
+        const combinedOcr = {
+            rawText: usableTexts.join('\n'),
+            nameCandidate: mergedNameCandidates[0] || '',
+            nameCandidates: mergedNameCandidates,
+            strengthCandidate: bestStrength?.value || '',
+            strengthConfidence: bestStrength?.confidence || 'low',
+            formCandidate,
+            suspectedNonLatin: mergedNameCandidates.length === 0 && normalized.some((p) => p.ocr.suspectedNonLatin)
+        };
+        const crossMatch = matchScanWithGuide({
+            barcodes: allBarcodes,
+            ocr: combinedOcr,
+            guide,
+            lang,
+            regInput
+        });
+        if (crossMatch) {
+            let matchPhotoIndex = null;
+            if (crossMatch.matchedProduct) {
+                const brandNorm = normalizeText(crossMatch.productDescription?.brandName || crossMatch.matchedProduct[1] || '');
+                for (const p of normalized) {
+                    if (p.ocr.suspectedNonLatin) continue;
+                    const pNorm = normalizeText(p.ocrText);
+                    if (brandNorm && pNorm.includes(brandNorm)) {
+                        matchPhotoIndex = p.photoIndex;
+                        break;
+                    }
+                    for (const nc of p.ocr.nameCandidates) {
+                        if (diceSimilarity(nc, brandNorm) >= 0.78) {
+                            matchPhotoIndex = p.photoIndex;
+                            break;
+                        }
+                    }
+                    if (matchPhotoIndex) break;
+                }
+            }
+            if (!matchPhotoIndex && mergedNameCandidates[0]) {
+                matchPhotoIndex = candidatePhotoIndex.get(normalizeText(mergedNameCandidates[0])) || null;
+            }
+            guideMatch = {
+                ...crossMatch,
+                photoIndex: matchPhotoIndex,
+                regConflict: false
+            };
+        }
+    }
+
+    const regNotFound = guideMatch?.regNotFound?.length
+        ? guideMatch.regNotFound
+        : [...new Set(regNotFoundCandidates.filter((k) => !matchedKeysSet.has(k)))];
+
+    // Name field
+    let nameField = { value: '', source: 'manual', confidence: 'low', photoIndex: null };
+    if (guideMatch) {
+        let matchedName = '';
+        let conf = guideMatch.confidence;
+        if (guideMatch.brandUnspecified) {
+            matchedName = guideMatch.drug.name?.fr || guideMatch.drug.inn || guideMatch.description?.title;
+            conf = 'medium';
+        } else {
+            matchedName = guideMatch.productDescription?.brandName || guideMatch.description?.title || guideMatch.drug.inn;
+        }
+        nameField = {
+            value: String(matchedName || ''),
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            confidence: conf,
+            photoIndex: guideMatch.photoIndex || bestOcrName?.photoIndex || null
+        };
+    } else if (bestOcrName) {
+        nameField = {
+            value: bestOcrName.value,
+            source: 'ocr',
+            confidence: 'low',
+            photoIndex: bestOcrName.photoIndex
+        };
+    }
+
+    // Strength field
+    let strengthField = { value: '', source: 'manual', confidence: 'low', photoIndex: null };
+    const guideDosage = guideMatch?.productDescription?.dosage ? String(guideMatch.productDescription.dosage).trim() : '';
+    const guideDosageHasUnit = hasClinicalUnit(guideDosage);
+    const ocrStrengthHasUnit = hasClinicalUnit(bestStrength?.value);
+
+    if (guideDosage && (guideDosageHasUnit || !ocrStrengthHasUnit)) {
+        const matchingStrengthPhoto = (bestStrength && normStrengthCompact(bestStrength.value) === normStrengthCompact(guideDosage))
+            ? bestStrength.photoIndex
+            : (guideMatch.photoIndex || bestStrength?.photoIndex || null);
+        strengthField = {
+            value: guideDosage,
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            confidence: guideDosageHasUnit ? guideMatch.confidence : 'low',
+            photoIndex: matchingStrengthPhoto
+        };
+    } else if (bestStrength?.value) {
+        strengthField = {
+            value: bestStrength.value,
+            source: 'ocr',
+            confidence: bestStrength.confidence || 'medium',
+            photoIndex: bestStrength.photoIndex
+        };
+    } else if (guideMatch?.drug?.forms?.[0]?.strengths?.length === 1) {
+        const fallbackStrength = String(guideMatch.drug.forms[0].strengths[0]);
+        strengthField = {
+            value: fallbackStrength,
+            source: 'guide',
+            confidence: hasClinicalUnit(fallbackStrength) ? 'medium' : 'low',
+            photoIndex: guideMatch.photoIndex || null
+        };
+    }
+
+    // Form (type) field
+    let typeField = { value: 'pill', source: 'manual', confidence: 'low', photoIndex: null };
+    if (guideMatch?.productDescription?.form) {
+        const guessedGuideForm = guessMedTypeFromText(guideMatch.productDescription.form, guideMatch.drug.forms?.[0]?.type || 'pill');
+        typeField = {
+            value: guessedGuideForm,
+            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            confidence: guideMatch.confidence,
+            photoIndex: (bestForm && bestForm.value === guessedGuideForm) ? bestForm.photoIndex : (guideMatch.photoIndex || null)
+        };
+    } else if (bestForm?.value) {
+        typeField = {
+            value: bestForm.value,
+            source: 'ocr',
+            confidence: 'medium',
+            photoIndex: bestForm.photoIndex
+        };
+    } else if (guideMatch?.drug?.forms?.[0]?.type && MED_TYPES[guideMatch.drug.forms[0].type]) {
+        typeField = {
+            value: guideMatch.drug.forms[0].type,
+            source: 'guide',
+            confidence: 'medium',
+            photoIndex: guideMatch.photoIndex || null
+        };
+    }
+
+    // Expiry Date field across ANY photo (GS1 AI 17 > strongest anchored OCR EXP/PER)
+    let expiryField = { value: '', source: 'manual', confidence: 'low', photoIndex: null };
+    let expiryRawMatch = null;
+    const gs1WithExp = allBarcodes.find((b) => b.expiryDate);
+    if (gs1WithExp) {
+        expiryField = {
+            value: gs1WithExp.expiryDate,
+            source: 'gs1',
+            confidence: 'high',
+            photoIndex: gs1WithExp.photoIndex || null
+        };
+        expiryRawMatch = `GS1 (17) ${gs1WithExp.expiryRaw || gs1WithExp.expiryDate}`;
+    } else {
+        let bestExp = null;
+        for (const p of normalized) {
+            const sc = scoreExpiryCandidate(p.ocr.expiryCandidate);
+            if (sc >= 0 && (!bestExp || sc > bestExp.score)) {
+                bestExp = { exp: p.ocr.expiryCandidate, photoIndex: p.photoIndex, score: sc };
+            }
+        }
+        if (bestExp) {
+            expiryField = {
+                value: bestExp.exp.value,
+                source: 'ocr',
+                confidence: bestExp.exp.confidence,
+                photoIndex: bestExp.photoIndex
+            };
+            expiryRawMatch = bestExp.exp.rawLine || bestExp.exp.rawMatch || bestExp.exp.value;
+        }
+    }
+
+    // Optional pack stock across ANY photo
+    let stockField = { value: '', source: 'manual', confidence: 'low', photoIndex: null };
+    const photoWithStock = normalized.find((p) => p.ocr.stockCandidate);
+    if (photoWithStock) {
+        stockField = {
+            value: photoWithStock.ocr.stockCandidate,
+            source: 'ocr',
+            confidence: photoWithStock.ocr.stockConfidence || 'low',
+            photoIndex: photoWithStock.photoIndex
+        };
+    } else if (guideMatch?.productDescription?.packaging) {
+        const packExtracted = extractPackStockFromText(guideMatch.productDescription.packaging);
+        if (packExtracted.value) {
+            stockField = {
+                value: packExtracted.value,
+                source: 'guide',
+                confidence: 'low',
+                photoIndex: guideMatch.photoIndex || null
+            };
+        }
+    }
+
+    const gs1WithLot = allBarcodes.find((b) => b.lot);
+    const gs1WithGtin = allBarcodes.find((b) => b.gtin || b.ean13);
+    const anyNonLatinWithoutResolved = !guideMatch && !nameField.value && normalized.some((p) => p.ocr.suspectedNonLatin);
+
+    const rawText = normalized.length <= 1
+        ? String(normalized[0]?.ocrText || '')
+        : normalized
+            .filter((p) => p.ocrText.trim())
+            .map((p) => `[#${p.photoIndex}]\n${p.ocrText.trim()}`)
+            .join('\n\n');
+
+    return {
+        fields: {
+            name: nameField,
+            strength: strengthField,
+            type: typeField,
+            expiryDate: expiryField,
+            stock: stockField
+        },
+        meta: {
+            lot: gs1WithLot ? { value: gs1WithLot.lot, source: 'gs1', confidence: 'high', photoIndex: gs1WithLot.photoIndex || null } : null,
+            gtin: gs1WithGtin ? { value: gs1WithGtin.gtin || gs1WithGtin.ean13, source: 'gs1', confidence: 'high', photoIndex: gs1WithGtin.photoIndex || null } : null,
+            barcodeFormat: gs1 ? gs1.format : null,
+            expiryRawMatch,
+            regInput: regInput ? String(regInput).trim() : null
+        },
+        ocrWarning: anyNonLatinWithoutResolved ? 'non-latin' : null,
+        regConflict,
+        regNotFound,
+        regChoices: guideMatch?.regChoices || [],
+        brandUnspecified: Boolean(guideMatch?.brandUnspecified),
+        candidateBrands: guideMatch?.candidateBrands || [],
+        extraCandidateBrands: guideMatch?.extraCandidateBrands || [],
+        showAllCandidateBrands: false,
+        photosMeta: normalized.map((p) => ({
+            slotIndex: p.slotIndex,
+            photoIndex: p.photoIndex,
+            slotRole: p.slotRole,
+            cropped: p.cropped,
+            hasOcr: Boolean(p.ocrText.trim()),
+            barcodeCount: p.barcodes.length
+        })),
+        diag: {
+            method: guideMatch?.method || 'none',
+            score: guideMatch?.score ?? 0,
+            reason: guideMatch?.matchReason || (anyNonLatinWithoutResolved ? 'non-latin-rejected' : 'no-match'),
+            matchedRegNumber: guideMatch?.matchedRegNumber || null
+        },
+        guideMatch,
+        parsedBarcodes: allBarcodes,
+        rawText
+    };
+}
+

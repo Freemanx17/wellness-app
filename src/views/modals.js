@@ -1278,6 +1278,13 @@ export function closeTopModal() {
         closeAddModal();
         return true;
     }
+    const scanCropModal = document.getElementById('scan-crop-modal');
+    if (scanCropModal && !scanCropModal.classList.contains('hidden')) {
+        const cancelBtn = scanCropModal.querySelector?.('[data-action="scan-crop-cancel"]');
+        if (cancelBtn && typeof cancelBtn.click === 'function') cancelBtn.click();
+        else closeModal(scanCropModal);
+        return true;
+    }
     const scanReviewModal = document.getElementById('scan-review-modal');
     if (scanReviewModal && !scanReviewModal.classList.contains('hidden')) {
         closeModal(scanReviewModal);

@@ -1,8 +1,23 @@
 import { MED_TYPES } from '../lib/constants.js';
 import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
+import { ICONS } from '../lib/icons.js';
 import { isModuleEnabled } from '../lib/modules.js';
-import { buildScanReviewDraft, extractPackStockFromText, guessMedTypeFromText, hasClinicalUnit, parseGS1Barcode } from '../lib/scan.js';
+import {
+    buildScanReviewDraft,
+    computeCropRegion,
+    DEFAULT_CROP_RECT,
+    extractPackStockFromText,
+    filterOcrTextByCropRect,
+    guessMedTypeFromText,
+    hasClinicalUnit,
+    MAX_CROP_DIMENSION,
+    MAX_SESSION_PHOTOS,
+    mergeMultiPhotoScanDraft,
+    moveCropRect,
+    parseGS1Barcode,
+    resizeCropRectByCorner
+} from '../lib/scan.js';
 import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
@@ -31,13 +46,88 @@ function extractExifCaptureDate(photo) {
 export const scanState = {
     busy: false,
     draft: null,
-    lastError: null
+    lastError: null,
+    sessionPhotos: [null, null, null],
+    activeSlotIndex: 0,
+    pendingCrop: null
 };
+
+export function resetScanSession() {
+    scanState.sessionPhotos = [null, null, null];
+    scanState.activeSlotIndex = 0;
+    scanState.draft = null;
+}
 
 export function resetScanState() {
     scanState.busy = false;
     scanState.draft = null;
     scanState.lastError = null;
+    scanState.sessionPhotos = [null, null, null];
+    scanState.activeSlotIndex = 0;
+    scanState.pendingCrop = null;
+}
+
+function getFilledSessionPhotos() {
+    return (Array.isArray(scanState.sessionPhotos) ? scanState.sessionPhotos : [])
+        .filter(Boolean)
+        .sort((a, b) => a.slotIndex - b.slotIndex);
+}
+
+function slotLabelKey(slotIndex) {
+    if (slotIndex === 0) return 'scanSlot1Label';
+    if (slotIndex === 1) return 'scanSlot2Label';
+    return 'scanSlot3Label';
+}
+
+function slotRoleFor(slotIndex) {
+    if (slotIndex === 0) return 'name';
+    if (slotIndex === 1) return 'reg';
+    return 'other';
+}
+
+function nextEmptySlotIndex(preferredAfter = -1) {
+    for (let i = Math.max(0, preferredAfter + 1); i < MAX_SESSION_PHOTOS; i++) {
+        if (!scanState.sessionPhotos[i]) return i;
+    }
+    for (let i = 0; i < MAX_SESSION_PHOTOS; i++) {
+        if (!scanState.sessionPhotos[i]) return i;
+    }
+    return -1;
+}
+
+function renderSessionSlotChipsHtml(lang = getLang(), { interactive = true } = {}) {
+    const slots = [0, 1, 2];
+    const items = slots.map((idx) => {
+        const filled = Boolean(scanState.sessionPhotos[idx]);
+        const active = scanState.activeSlotIndex === idx;
+        const cls = `scan-slot-chip${filled ? ' is-filled' : ''}${active ? ' is-active' : ''}`;
+        const label = `${filled ? '✓ ' : ''}${t(slotLabelKey(idx), {}, lang)}`;
+        const removeBtn = (interactive && filled)
+            ? `<button type="button" data-action="scan-remove-slot" data-slot-index="${idx}" aria-label="${esc(t('scanSlotRemoveAria', { n: idx + 1 }, lang))}" class="icon-btn !min-w-[44px] !min-h-[44px] !rounded-xl shrink-0 border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]">${ICONS.close}</button>`
+            : '';
+        return `<div class="flex items-center gap-1 min-w-0">
+            <button type="button" data-action="scan-select-slot" data-slot-index="${idx}" aria-pressed="${String(active)}" class="${cls} min-w-0">${esc(label)}</button>
+            ${removeBtn}
+        </div>`;
+    }).join('');
+    return `<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">${items}</div>`;
+}
+
+function syncCaptureSessionUI(lang = getLang()) {
+    if (typeof document === 'undefined') return;
+    const slotsEl = document.getElementById('scan-capture-slots');
+    if (slotsEl) {
+        slotsEl.innerHTML = renderSessionSlotChipsHtml(lang);
+    }
+    const reviewWrap = document.getElementById('scan-session-review-wrap');
+    const reviewBtn = document.getElementById('scan-session-review-btn');
+    const count = getFilledSessionPhotos().length;
+    if (reviewWrap && reviewBtn) {
+        reviewWrap.classList.toggle('hidden', count === 0);
+        if (count > 0) {
+            reviewBtn.innerText = t('scanReviewSessionBtn', { count }, lang);
+        }
+    }
 }
 
 export function getCapacitorScannerPlugins() {
@@ -190,6 +280,9 @@ export function openScannerCapture(opts = {}) {
         showToast(t('scannerRequiresDrugGuide', {}, lang), 'ℹ️');
         return false;
     }
+    if (typeof opts.slotIndex === 'number' && opts.slotIndex >= 0 && opts.slotIndex < MAX_SESSION_PHOTOS) {
+        scanState.activeSlotIndex = opts.slotIndex;
+    }
     if (typeof document !== 'undefined') {
         const box = document.getElementById('scanner-privacy-box');
         const btn = document.getElementById('scanner-privacy-toggle');
@@ -204,6 +297,7 @@ export function openScannerCapture(opts = {}) {
             statusEl.innerText = '';
             statusEl.classList.add('hidden');
         }
+        syncCaptureSessionUI(lang);
         openModal('scanner-capture-modal');
     }
     return true;
@@ -234,6 +328,419 @@ function isPermDeniedError(err) {
     return msg.includes('denied') || msg.includes('permission') || code.includes('camr-0003');
 }
 
+function hasInteractiveCropSupport(opts = {}) {
+    if (opts.skipCrop) return false;
+    if (opts.forceCrop) return true;
+    if (typeof document === 'undefined') return false;
+    const modal = document.getElementById('scan-crop-modal');
+    const canvas = document.getElementById('scan-crop-canvas');
+    if (!modal || !canvas || typeof canvas.getContext !== 'function') return false;
+    return typeof Image !== 'undefined' || typeof opts.loadImage === 'function';
+}
+
+function resolvePreviewUrl({ file = null, photo = null, tempPath = '' }) {
+    if (file && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+        const objUrl = URL.createObjectURL(file);
+        return { previewUrl: objUrl, objectUrl: objUrl };
+    }
+    if (photo?.webPath) {
+        return { previewUrl: photo.webPath, objectUrl: '' };
+    }
+    const conv = typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.convertFileSrc === 'function'
+        ? window.Capacitor.convertFileSrc
+        : null;
+    const previewUrl = conv && tempPath ? conv(tempPath) : String(tempPath || '');
+    return { previewUrl, objectUrl: '' };
+}
+
+function updateCropBoxDom() {
+    if (typeof document === 'undefined') return;
+    const box = document.getElementById('scan-crop-box');
+    if (!box || !scanState.pendingCrop) return;
+    const r = scanState.pendingCrop.normRect || DEFAULT_CROP_RECT;
+    box.style.left = `${(r.x * 100).toFixed(2)}%`;
+    box.style.top = `${(r.y * 100).toFixed(2)}%`;
+    box.style.width = `${(r.w * 100).toFixed(2)}%`;
+    box.style.height = `${(r.h * 100).toFixed(2)}%`;
+}
+
+function bindCropInteractions() {
+    if (typeof document === 'undefined') return;
+    const stage = document.getElementById('scan-crop-stage');
+    if (!stage || stage._cropBound) return;
+    stage._cropBound = true;
+
+    let dragState = null;
+
+    stage.addEventListener('pointerdown', (e) => {
+        if (!scanState.pendingCrop) return;
+        const cornerEl = e.target?.closest?.('[data-crop-corner]');
+        const boxEl = e.target?.closest?.('#scan-crop-box');
+        if (!cornerEl && !boxEl) return;
+        const rect = stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+        dragState = {
+            pointerId: e.pointerId,
+            mode: cornerEl ? 'corner' : 'move',
+            corner: cornerEl ? cornerEl.dataset.cropCorner : null,
+            startX: e.clientX,
+            startY: e.clientY,
+            stageW: rect.width,
+            stageH: rect.height,
+            startRect: { ...scanState.pendingCrop.normRect }
+        };
+        try {
+            stage.setPointerCapture?.(e.pointerId);
+        } catch {
+            // Optional in synthetic DOMs
+        }
+        e.preventDefault();
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+        if (!dragState || !scanState.pendingCrop) return;
+        if (dragState.pointerId !== undefined && e.pointerId !== undefined && e.pointerId !== dragState.pointerId) return;
+        const dxNorm = (e.clientX - dragState.startX) / dragState.stageW;
+        const dyNorm = (e.clientY - dragState.startY) / dragState.stageH;
+
+        scanState.pendingCrop.normRect = dragState.mode === 'corner'
+            ? resizeCropRectByCorner(dragState.startRect, dragState.corner, dxNorm, dyNorm)
+            : moveCropRect(dragState.startRect, dxNorm, dyNorm);
+
+        updateCropBoxDom();
+        e.preventDefault();
+    });
+
+    const endDrag = () => {
+        dragState = null;
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+}
+
+async function cleanupPendingCrop(pending) {
+    if (!pending) return;
+    if (typeof document !== 'undefined') {
+        const img = document.getElementById('scan-crop-img');
+        if (img) img.removeAttribute('src');
+        const canvas = document.getElementById('scan-crop-canvas');
+        if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
+    }
+    if (pending.objectUrl) {
+        await cleanupTempPhoto(pending.objectUrl, pending.plugins);
+    }
+    if (pending.tempPath) {
+        await cleanupTempPhoto(pending.tempPath, pending.plugins, { cacheOnly: Boolean(pending.cleanupCacheOnly) });
+    }
+}
+
+export function openScanCropModal({
+    tempPath = '',
+    previewUrl = '',
+    objectUrl = '',
+    file = null,
+    source = 'CAMERA',
+    cleanupCacheOnly = false,
+    captureDate = undefined,
+    slotIndex = scanState.activeSlotIndex,
+    plugins = getCapacitorScannerPlugins(),
+    lang = getLang(),
+    opts = {}
+} = {}) {
+    const resolvedSlot = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < MAX_SESSION_PHOTOS
+        ? slotIndex
+        : 0;
+    const { previewUrl: derivedUrl, objectUrl: derivedObjUrl } = (!previewUrl && (file || tempPath))
+        ? resolvePreviewUrl({ file, tempPath })
+        : { previewUrl, objectUrl };
+
+    scanState.pendingCrop = {
+        tempPath,
+        previewUrl: derivedUrl || tempPath || '',
+        objectUrl: derivedObjUrl || objectUrl || '',
+        file,
+        source,
+        cleanupCacheOnly,
+        captureDate,
+        slotIndex: resolvedSlot,
+        plugins,
+        lang,
+        opts,
+        normRect: { ...DEFAULT_CROP_RECT }
+    };
+
+    if (typeof document !== 'undefined') {
+        const img = document.getElementById('scan-crop-img');
+        if (img) img.src = scanState.pendingCrop.previewUrl;
+        bindCropInteractions();
+        updateCropBoxDom();
+        openModal('scan-crop-modal');
+    }
+    return scanState.pendingCrop;
+}
+
+export function resetScanCrop() {
+    if (!scanState.pendingCrop) return null;
+    scanState.pendingCrop.normRect = { ...DEFAULT_CROP_RECT };
+    updateCropBoxDom();
+    return scanState.pendingCrop.normRect;
+}
+
+export async function cancelScanCrop() {
+    const pending = scanState.pendingCrop;
+    scanState.pendingCrop = null;
+    if (typeof document !== 'undefined') {
+        closeModal('scan-crop-modal');
+    }
+    await cleanupPendingCrop(pending);
+    return true;
+}
+
+function loadCropSourceImage(src, opts = {}) {
+    if (typeof opts.loadImage === 'function') {
+        return opts.loadImage(src);
+    }
+    return new Promise((resolve, reject) => {
+        if (typeof Image === 'undefined') {
+            reject(new Error('Image API unavailable'));
+            return;
+        }
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = (err) => reject(err || new Error('Failed to load image'));
+        img.src = src;
+    });
+}
+
+function canvasToBlobAndBase64(canvas, quality = 0.92) {
+    return new Promise((resolve) => {
+        let base64 = '';
+        try {
+            if (typeof canvas.toDataURL === 'function') {
+                const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                const comma = dataUrl.indexOf(',');
+                base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+            }
+        } catch {
+            base64 = '';
+        }
+        if (typeof canvas.toBlob === 'function') {
+            try {
+                canvas.toBlob((blob) => resolve({ blob: blob || null, base64 }), 'image/jpeg', quality);
+                return;
+            } catch {
+                // Fall back to base64 only
+            }
+        }
+        resolve({ blob: null, base64 });
+    });
+}
+
+async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, normRect = null, naturalSize = null } = {}) {
+    const BarcodeScanner = plugins.BarcodeScanner;
+    const TextRecognition = plugins.TextRecognition;
+    let barcodes = [];
+    let ocrText = '';
+
+    if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
+        try {
+            const payload = tempPath ? { path: tempPath } : (blob ? { blob } : null);
+            if (payload) {
+                const bcRes = await BarcodeScanner.readBarcodesFromImage(payload);
+                if (Array.isArray(bcRes?.barcodes)) {
+                    barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
+                }
+            }
+        } catch {
+            // Non-fatal
+        }
+    }
+
+    if (TextRecognition && typeof TextRecognition.processImage === 'function' && tempPath) {
+        try {
+            const ocrRes = await TextRecognition.processImage({ path: tempPath });
+            if (normRect && naturalSize && Array.isArray(ocrRes?.blocks) && ocrRes.blocks.length) {
+                ocrText = filterOcrTextByCropRect(ocrRes, normRect, naturalSize);
+            } else {
+                ocrText = String(ocrRes?.text || '');
+            }
+        } catch {
+            // Non-fatal
+        }
+    }
+
+    return { barcodes, ocrText };
+}
+
+async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDate, cropped, opts = {}, lang = getLang() }) {
+    scanState.sessionPhotos[slotIndex] = {
+        slotIndex,
+        photoIndex: slotIndex + 1,
+        slotRole: slotRoleFor(slotIndex),
+        cropped: Boolean(cropped),
+        ocrText: String(ocrText || ''),
+        barcodes: Array.isArray(barcodes) ? barcodes : [],
+        captureDate
+    };
+
+    const guide = await resolveLocalGuide(opts);
+    const filled = getFilledSessionPhotos();
+    const draft = filled.length <= 1 && !filled[0]?.cropped && filled[0]?.slotIndex === 0
+        ? {
+            ...buildScanReviewDraft({
+                barcodes: filled[0].barcodes,
+                ocrText: filled[0].ocrText,
+                guide,
+                lang,
+                captureDate: filled[0].captureDate
+            }),
+            photosMeta: [{ slotIndex: 0, photoIndex: 1, slotRole: 'name', cropped: false, hasOcr: Boolean(filled[0].ocrText.trim()), barcodeCount: filled[0].barcodes.length }],
+            regConflict: false
+        }
+        : mergeMultiPhotoScanDraft({
+            photos: filled,
+            guide,
+            lang,
+            captureDate
+        });
+
+    if (draft.fields) {
+        for (const k of Object.keys(draft.fields)) {
+            if (draft.fields[k] && draft.fields[k].source !== 'manual' && !draft.fields[k].photoIndex) {
+                draft.fields[k].photoIndex = slotIndex + 1;
+            }
+        }
+    }
+
+    closeScannerCapture();
+    if (draft.ocrWarning === 'non-latin') {
+        showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
+    } else if (!filled.some((p) => p.barcodes.length || p.ocrText.trim())) {
+        showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+    }
+    openScanReviewModal(draft, opts);
+    return { ok: true, draft };
+}
+
+async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = {}) {
+    const pending = scanState.pendingCrop;
+    if (!pending) return null;
+    scanState.pendingCrop = null;
+
+    const opts = { ...pending.opts, ...overrideOpts };
+    const lang = opts.lang || pending.lang || getLang();
+    const plugins = opts.plugins || pending.plugins || getCapacitorScannerPlugins();
+    const FS = plugins.Filesystem;
+
+    if (typeof document !== 'undefined') {
+        closeModal('scan-crop-modal');
+    }
+
+    setCaptureBusyUI(true, lang);
+    let croppedTempPath = '';
+    try {
+        const imgSrc = pending.previewUrl || pending.tempPath;
+        const img = await loadCropSourceImage(imgSrc, opts);
+        const natW = Math.max(1, Number(img?.naturalWidth || img?.width || 1000));
+        const natH = Math.max(1, Number(img?.naturalHeight || img?.height || 1000));
+
+        const activeNorm = useFullImage ? { x: 0, y: 0, w: 1, h: 1 } : (pending.normRect || DEFAULT_CROP_RECT);
+        const region = computeCropRegion({
+            naturalWidth: natW,
+            naturalHeight: natH,
+            normRect: activeNorm,
+            maxSide: MAX_CROP_DIMENSION
+        });
+
+        let croppedBlob = pending.file || null;
+        let croppedBase64 = '';
+        if (typeof opts.cropCanvas === 'function') {
+            const custom = await opts.cropCanvas(img, region, pending);
+            croppedBlob = custom?.blob || croppedBlob;
+            croppedBase64 = custom?.base64 || '';
+        } else if (typeof document !== 'undefined') {
+            const canvas = document.getElementById('scan-crop-canvas') || document.createElement('canvas');
+            const ctx = canvas.getContext && canvas.getContext('2d');
+            if (ctx) {
+                canvas.width = region.outWidth;
+                canvas.height = region.outHeight;
+                ctx.clearRect(0, 0, region.outWidth, region.outHeight);
+                ctx.drawImage(img, region.sx, region.sy, region.sw, region.sh, 0, 0, region.outWidth, region.outHeight);
+                const encoded = await canvasToBlobAndBase64(canvas);
+                croppedBlob = encoded.blob || croppedBlob;
+                croppedBase64 = encoded.base64 || '';
+                canvas.width = 0;
+                canvas.height = 0;
+            }
+        }
+
+        let detectPath = '';
+        let ranOnUneditedTemp = false;
+        if (croppedBase64 && FS && typeof FS.writeFile === 'function') {
+            try {
+                const fileName = `wellness_crop_${Date.now()}.jpg`;
+                const writeRes = await FS.writeFile({
+                    path: fileName,
+                    data: croppedBase64,
+                    directory: 'CACHE'
+                });
+                croppedTempPath = writeRes?.uri || '';
+                if (!croppedTempPath && typeof FS.getUri === 'function') {
+                    const uriRes = await FS.getUri({ path: fileName, directory: 'CACHE' });
+                    croppedTempPath = uriRes?.uri || '';
+                }
+                detectPath = croppedTempPath || fileName;
+            } catch {
+                croppedTempPath = '';
+            }
+        }
+
+        if (!detectPath && !croppedBlob && pending.tempPath) {
+            detectPath = pending.tempPath;
+            ranOnUneditedTemp = true;
+        }
+
+        const { barcodes, ocrText } = await runDetectionOnSource({
+            tempPath: detectPath,
+            blob: croppedBlob,
+            plugins,
+            normRect: ranOnUneditedTemp && !useFullImage ? region.normRect : null,
+            naturalSize: ranOnUneditedTemp ? { width: natW, height: natH } : null
+        });
+
+        return await finalizePhotoDetection({
+            slotIndex: pending.slotIndex,
+            ocrText,
+            barcodes,
+            captureDate: pending.captureDate,
+            cropped: !useFullImage,
+            opts,
+            lang
+        });
+    } catch {
+        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        if (croppedTempPath) {
+            await cleanupTempPhoto(croppedTempPath, plugins);
+        }
+        await cleanupPendingCrop(pending);
+        setCaptureBusyUI(false, lang);
+    }
+}
+
+export async function confirmScanCrop(opts = {}) {
+    return executeCropAndScan({ useFullImage: false }, opts);
+}
+
+export async function useFullScanImage(opts = {}) {
+    return executeCropAndScan({ useFullImage: true }, opts);
+}
+
 export async function runPhotoScan(opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('scanner', opts.store)) return null;
@@ -241,8 +748,6 @@ export async function runPhotoScan(opts = {}) {
 
     const plugins = opts.plugins || getCapacitorScannerPlugins();
     const Camera = plugins.Camera;
-    const BarcodeScanner = plugins.BarcodeScanner;
-    const TextRecognition = plugins.TextRecognition;
 
     const perm = await ensureCameraPermission({ ...opts, plugins, lang });
     if (!perm.granted) {
@@ -266,6 +771,7 @@ export async function runPhotoScan(opts = {}) {
 
     setCaptureBusyUI(true, lang);
     let tempPath = '';
+    let deferredToCrop = false;
     try {
         const photo = typeof Camera.getPhoto === 'function'
             ? await Camera.getPhoto({
@@ -288,40 +794,37 @@ export async function runPhotoScan(opts = {}) {
             return { ok: false, reason: 'cancelled' };
         }
 
-        let barcodes = [];
-        let ocrText = '';
+        const captureDate = extractExifCaptureDate(photo) || toLocalYMD(new Date());
+        const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
 
-        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
-            try {
-                const bcRes = await BarcodeScanner.readBarcodesFromImage({ path: tempPath });
-                if (Array.isArray(bcRes?.barcodes)) {
-                    barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
-                }
-            } catch {
-                // Non-fatal: many medication boxes have no barcode or blurry barcode
-            }
+        if (hasInteractiveCropSupport(opts)) {
+            const { previewUrl, objectUrl } = resolvePreviewUrl({ photo, tempPath });
+            openScanCropModal({
+                tempPath,
+                previewUrl,
+                objectUrl,
+                source: 'CAMERA',
+                cleanupCacheOnly: false,
+                captureDate,
+                slotIndex,
+                plugins,
+                lang,
+                opts
+            });
+            deferredToCrop = true;
+            return { ok: true, pendingCrop: true, slotIndex };
         }
 
-        if (TextRecognition && typeof TextRecognition.processImage === 'function') {
-            try {
-                const ocrRes = await TextRecognition.processImage({ path: tempPath });
-                ocrText = String(ocrRes?.text || '');
-            } catch {
-                // Non-fatal: continue with barcode or manual review
-            }
-        }
-
-        const guide = await resolveLocalGuide(opts);
-        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang, captureDate: toLocalYMD(new Date()) });
-
-        closeScannerCapture();
-        if (draft.ocrWarning === 'non-latin') {
-            showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
-        } else if (!barcodes.length && !ocrText.trim()) {
-            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
-        }
-        openScanReviewModal(draft, opts);
-        return { ok: true, draft };
+        const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
+        return await finalizePhotoDetection({
+            slotIndex,
+            ocrText,
+            barcodes,
+            captureDate,
+            cropped: false,
+            opts,
+            lang
+        });
     } catch (err) {
         if (isPermDeniedError(err)) {
             showToast(t('scannerPermDenied', {}, lang), '📷');
@@ -333,7 +836,9 @@ export async function runPhotoScan(opts = {}) {
         showToast(t('scannerNoDataFound', {}, lang), '⚠️');
         return { ok: false, reason: 'error' };
     } finally {
-        await cleanupTempPhoto(tempPath, plugins);
+        if (!deferredToCrop) {
+            await cleanupTempPhoto(tempPath, plugins);
+        }
         setCaptureBusyUI(false, lang);
     }
 }
@@ -405,8 +910,6 @@ export async function runPickImageScan(opts = {}) {
 
     const plugins = opts.plugins || getCapacitorScannerPlugins();
     const Camera = plugins.Camera;
-    const BarcodeScanner = plugins.BarcodeScanner;
-    const TextRecognition = plugins.TextRecognition;
 
     if (!Camera || typeof Camera.getPhoto !== 'function') {
         if (typeof document !== 'undefined') {
@@ -422,6 +925,7 @@ export async function runPickImageScan(opts = {}) {
 
     setCaptureBusyUI(true, lang);
     let tempPath = '';
+    let deferredToCrop = false;
     try {
         const photo = await Camera.getPhoto({
             quality: 90,
@@ -437,41 +941,37 @@ export async function runPickImageScan(opts = {}) {
             return { ok: false, reason: 'cancelled' };
         }
 
-        let barcodes = [];
-        let ocrText = '';
-
-        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
-            try {
-                const bcRes = await BarcodeScanner.readBarcodesFromImage({ path: tempPath });
-                if (Array.isArray(bcRes?.barcodes)) {
-                    barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
-                }
-            } catch {
-                // Non-fatal
-            }
-        }
-
-        if (TextRecognition && typeof TextRecognition.processImage === 'function') {
-            try {
-                const ocrRes = await TextRecognition.processImage({ path: tempPath });
-                ocrText = String(ocrRes?.text || '');
-            } catch {
-                // Non-fatal
-            }
-        }
-
-        const guide = await resolveLocalGuide(opts);
         const captureDate = extractExifCaptureDate(photo);
-        const draft = buildScanReviewDraft({ barcodes, ocrText, guide, lang, captureDate });
+        const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
 
-        closeScannerCapture();
-        if (draft.ocrWarning === 'non-latin') {
-            showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
-        } else if (!barcodes.length && !ocrText.trim()) {
-            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
+        if (hasInteractiveCropSupport(opts)) {
+            const { previewUrl, objectUrl } = resolvePreviewUrl({ photo, tempPath });
+            openScanCropModal({
+                tempPath,
+                previewUrl,
+                objectUrl,
+                source: 'PHOTOS',
+                cleanupCacheOnly: true,
+                captureDate,
+                slotIndex,
+                plugins,
+                lang,
+                opts
+            });
+            deferredToCrop = true;
+            return { ok: true, pendingCrop: true, slotIndex };
         }
-        openScanReviewModal(draft, opts);
-        return { ok: true, draft };
+
+        const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
+        return await finalizePhotoDetection({
+            slotIndex,
+            ocrText,
+            barcodes,
+            captureDate,
+            cropped: false,
+            opts,
+            lang
+        });
     } catch (err) {
         if (isPermDeniedError(err)) {
             showToast(t('scannerPermDenied', {}, lang), '🖼️');
@@ -483,7 +983,9 @@ export async function runPickImageScan(opts = {}) {
         showToast(t('scannerNoDataFound', {}, lang), '⚠️');
         return { ok: false, reason: 'error' };
     } finally {
-        await cleanupTempPhoto(tempPath, plugins, { cacheOnly: true });
+        if (!deferredToCrop) {
+            await cleanupTempPhoto(tempPath, plugins, { cacheOnly: true });
+        }
         setCaptureBusyUI(false, lang);
     }
 }
@@ -495,35 +997,120 @@ export async function runImageFileScan(inputEl, opts = {}) {
     if (!file) return null;
 
     const plugins = opts.plugins || getCapacitorScannerPlugins();
-    const BarcodeScanner = plugins.BarcodeScanner;
+    const captureDate = Number.isFinite(file.lastModified) ? toLocalYMD(new Date(file.lastModified)) : undefined;
+    const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
+
+    if (hasInteractiveCropSupport(opts)) {
+        const { previewUrl, objectUrl } = resolvePreviewUrl({ file });
+        if (inputEl) inputEl.value = '';
+        openScanCropModal({
+            file,
+            previewUrl,
+            objectUrl,
+            source: 'FILE',
+            cleanupCacheOnly: false,
+            captureDate,
+            slotIndex,
+            plugins,
+            lang,
+            opts
+        });
+        return { ok: true, pendingCrop: true, slotIndex };
+    }
+
     setCaptureBusyUI(true, lang);
-    let blobUrl = '';
     try {
-        let barcodes = [];
-        if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
-            try {
-                const res = await BarcodeScanner.readBarcodesFromImage({ blob: file });
-                if (Array.isArray(res?.barcodes)) {
-                    barcodes = res.barcodes.map((b) => parseGS1Barcode(b));
-                }
-            } catch {
-                // Non-fatal on web if plugin web bridge lacks BarcodeDetector
-            }
-        }
-        const guide = await resolveLocalGuide(opts);
-        const captureDate = Number.isFinite(file.lastModified) ? toLocalYMD(new Date(file.lastModified)) : undefined;
-        const draft = buildScanReviewDraft({ barcodes, ocrText: '', guide, lang, captureDate });
-        closeScannerCapture();
-        if (!barcodes.length) {
-            showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
-        }
-        openScanReviewModal(draft, opts);
-        return { ok: true, draft };
+        const { barcodes } = await runDetectionOnSource({ blob: file, plugins });
+        return await finalizePhotoDetection({
+            slotIndex,
+            ocrText: '',
+            barcodes,
+            captureDate,
+            cropped: false,
+            opts,
+            lang
+        });
     } finally {
-        if (blobUrl) await cleanupTempPhoto(blobUrl, plugins);
         if (inputEl) inputEl.value = '';
         setCaptureBusyUI(false, lang);
     }
+}
+
+export function selectScanSlot(slotIndex, opts = {}) {
+    const idx = Math.max(0, Math.min(MAX_SESSION_PHOTOS - 1, Number(slotIndex) || 0));
+    scanState.activeSlotIndex = idx;
+    const lang = opts.lang || getLang();
+
+    const reviewOpen = typeof document !== 'undefined'
+        && !document.getElementById('scan-review-modal')?.classList?.contains('hidden');
+    if (reviewOpen) {
+        closeScanReviewModal();
+        openScannerCapture({ ...opts, lang, slotIndex: idx });
+        return idx;
+    }
+
+    syncCaptureSessionUI(lang);
+    return idx;
+}
+
+export function removeSessionPhotoSlot(slotIndex, opts = {}) {
+    const idx = Number(slotIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SESSION_PHOTOS) return null;
+    scanState.sessionPhotos[idx] = null;
+    const lang = opts.lang || getLang();
+    const remaining = getFilledSessionPhotos();
+
+    const reviewOpen = typeof document !== 'undefined'
+        && !document.getElementById('scan-review-modal')?.classList?.contains('hidden');
+    if (reviewOpen) {
+        if (!remaining.length) {
+            scanState.draft = null;
+            scanState.activeSlotIndex = 0;
+            closeScanReviewModal();
+            openScannerCapture({ ...opts, lang, slotIndex: 0 });
+            return null;
+        }
+        const draft = mergeMultiPhotoScanDraft({
+            photos: remaining,
+            guide: opts.guide || dgState.guide,
+            lang
+        });
+        scanState.draft = draft;
+        renderScanReviewModal({ ...opts, draft, lang });
+        return draft;
+    }
+
+    syncCaptureSessionUI(lang);
+    return remaining;
+}
+
+export function addAnotherPhotoToSession(opts = {}) {
+    const lang = opts.lang || getLang();
+    const nextIdx = nextEmptySlotIndex(scanState.activeSlotIndex);
+    if (nextIdx < 0) {
+        showToast(t('scanMultiSlotsFullToast', {}, lang), 'ℹ️');
+        scanState.activeSlotIndex = MAX_SESSION_PHOTOS - 1;
+    } else {
+        scanState.activeSlotIndex = nextIdx;
+    }
+    closeScanReviewModal();
+    openScannerCapture({ ...opts, lang, slotIndex: scanState.activeSlotIndex });
+    return scanState.activeSlotIndex;
+}
+
+export async function openSessionReviewFromCapture(opts = {}) {
+    const lang = opts.lang || getLang();
+    const filled = getFilledSessionPhotos();
+    if (!filled.length) return null;
+    const guide = await resolveLocalGuide(opts);
+    const draft = mergeMultiPhotoScanDraft({
+        photos: filled,
+        guide,
+        lang
+    });
+    closeScannerCapture();
+    openScanReviewModal(draft, opts);
+    return draft;
 }
 
 function sourceLabelKey(src) {
@@ -548,7 +1135,10 @@ function fieldBoxClass(conf) {
 }
 
 function renderFieldMetaRow(fieldKey, field, lang) {
-    const srcText = t(sourceLabelKey(field.source), {}, lang);
+    const baseSrc = t(sourceLabelKey(field.source), {}, lang);
+    const srcText = (field.photoIndex && field.source !== 'manual')
+        ? `${baseSrc} · ${t('scanPhotoShort', { n: field.photoIndex }, lang)}`
+        : baseSrc;
     const confText = t(confidenceLabelKey(field.confidence), {}, lang);
     const confTone = field.confidence === 'high'
         ? 'text-[var(--color-success)]'
@@ -580,6 +1170,11 @@ export function renderScanReviewModal(opts = {}) {
     const lang = opts.lang || getLang();
     const dict = getDict(lang);
     const f = draft.fields;
+
+    const hasSessionSlots = getFilledSessionPhotos().length > 0 || (Array.isArray(draft.photosMeta) && draft.photosMeta.length > 0);
+    const sessionSlotsHtml = hasSessionSlots
+        ? `<div id="scan-session-slots" class="p-2.5 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">${renderSessionSlotChipsHtml(lang)}</div>`
+        : '';
 
     const buildFieldCard = (fieldKey, labelKey, inputHtml) => {
         const field = f[fieldKey] || { value: '', source: 'manual', confidence: 'low' };
@@ -648,18 +1243,19 @@ export function renderScanReviewModal(opts = {}) {
             </div>`;
     }
 
-    const regMatchedHtml = (draft.guideMatch?.method === 'registration' && draft.guideMatch?.matchedRegNumber)
+    const regMatchedHtml = (draft.guideMatch?.method === 'registration' && draft.guideMatch?.matchedRegNumber && !draft.regConflict)
         ? `<div id="scan-reg-matched-badge" class="p-3 rounded-2xl bg-[var(--color-success-bg)] border border-[var(--color-success-border)] t-caption font-bold text-[var(--color-success)]">✅ ${esc(t('scanRegMatchBadge', {}, lang))}: <bdi dir="ltr">${esc(draft.guideMatch.matchedRegNumber)}</bdi></div>`
         : '';
 
+    const regChoicesHeading = draft.regConflict ? t('scanRegConflictTitle', {}, lang) : t('scanRegMultipleTitle', {}, lang);
     const regChoicesHtml = (Array.isArray(draft.regChoices) && draft.regChoices.length > 1)
         ? `<div id="scan-reg-choices" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-2">
-            <div class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('scanRegMultipleTitle', {}, lang))}</div>
+            <div class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(regChoicesHeading)}</div>
             <div class="space-y-1.5 max-h-44 overflow-y-auto">
                 ${draft.regChoices.map((c, idx) => `
                     <button type="button" data-action="scan-pick-reg-choice" data-choice-index="${idx}" class="w-full text-start p-2.5 rounded-xl bg-[var(--bg-surface)] border ${c.product?.[0] === draft.guideMatch?.matchedRegNumber ? 'border-[var(--color-primary)] ring-1 ring-[var(--color-primary)]' : 'border-[var(--border-subtle)]'}">
                         <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(c.productDescription?.brandName || c.description?.title || '')}</div>
-                        <div class="t-caption text-[var(--text-muted)]">${esc(c.productDescription?.dosage || '')}${c.productDescription?.form ? ` · ${esc(c.productDescription.form)}` : ''} · <bdi dir="ltr">${esc(c.product?.[0] || '')}</bdi></div>
+                        <div class="t-caption text-[var(--text-muted)]">${esc(c.productDescription?.dosage || '')}${c.productDescription?.form ? ` · ${esc(c.productDescription.form)}` : ''} · <bdi dir="ltr">${esc(c.product?.[0] || '')}</bdi>${c.photoIndex ? ` · ${esc(t('scanPhotoShort', { n: c.photoIndex }, lang))}` : ''}</div>
                     </button>`).join('')}
             </div>
         </div>`
@@ -726,7 +1322,7 @@ export function renderScanReviewModal(opts = {}) {
     const nonLatinWarnHtml = draft.ocrWarning === 'non-latin'
         ? `<div id="scan-nonlatin-warn" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed space-y-2" role="alert">
             <div>${esc(t('scannerArabicOcrWarn', {}, lang))}</div>
-            <button type="button" data-action="scan-again" class="btn-secondary !px-3 t-caption">${esc(t('scanRetakeBtn', {}, lang))}</button>
+            <button type="button" data-action="scan-again" data-keep-session="true" class="btn-secondary !px-3 t-caption">${esc(t('scanRetakeBtn', {}, lang))}</button>
         </div>`
         : '';
 
@@ -735,7 +1331,7 @@ export function renderScanReviewModal(opts = {}) {
             <div class="t-caption font-extrabold text-[var(--text-main)] leading-relaxed">${esc(t('scanUnrecognizedTitle', {}, lang))}</div>
             <div class="grid grid-cols-2 gap-2">
                 <button type="button" data-action="scan-crop-box" class="btn-secondary t-caption !px-2">${esc(t('scanCropBoxBtn', {}, lang))}</button>
-                <button type="button" data-action="scan-again" class="btn-secondary t-caption !px-2">${esc(t('scanSecondPhotoBtn', {}, lang))}</button>
+                <button type="button" data-action="scan-again" data-keep-session="true" class="btn-secondary t-caption !px-2">${esc(t('scanSecondPhotoBtn', {}, lang))}</button>
                 <button type="button" data-action="scan-focus-name" class="btn-secondary t-caption !px-2">${esc(t('scanSearchByNameBtn', {}, lang))}</button>
                 <button type="button" data-action="scan-manual-entry" class="btn-secondary t-caption !px-2">${esc(t('scanManualBtn', {}, lang))}</button>
             </div>
@@ -765,7 +1361,7 @@ export function renderScanReviewModal(opts = {}) {
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
+    body.innerHTML = sessionSlotsHtml + nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
     return draft;
 }
 
@@ -786,6 +1382,7 @@ export function updateScanField(fieldKey, value, opts = {}) {
     f.value = String(value ?? '');
     f.source = 'manual';
     f.confidence = 'high';
+    f.photoIndex = null;
 
     if (typeof document !== 'undefined') {
         const lang = opts.lang || getLang();
@@ -837,6 +1434,8 @@ export function confirmScannedMed({ explicitConfirm = false } = {}, opts = {}) {
 
     const payload = { name, strength, type, expiryDate, stock };
     closeScanReviewModal();
+    scanState.sessionPhotos = [null, null, null];
+    scanState.activeSlotIndex = 0;
 
     const addFn = opts.onConfirmAdd || openAddFromScan;
     addFn(payload);
@@ -844,8 +1443,13 @@ export function confirmScannedMed({ explicitConfirm = false } = {}, opts = {}) {
 }
 
 export function scanAnotherBox(opts = {}) {
+    if (opts.keepSession) {
+        return addAnotherPhotoToSession(opts);
+    }
+    resetScanSession();
     closeScanReviewModal();
     openScannerCapture(opts);
+    return 0;
 }
 
 export function openManualEntryFromScanner(opts = {}) {
@@ -959,6 +1563,7 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
     };
     draft.brandUnspecified = false;
     draft.candidateBrands = [];
+    draft.regConflict = false;
     draft.diag = {
         method: product ? 'brand' : 'substance',
         score: 0.95,
@@ -970,7 +1575,8 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
     draft.fields.name = {
         value: String(chosenName || ''),
         source: 'guide',
-        confidence: 'high'
+        confidence: 'high',
+        photoIndex: null
     };
 
     const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
@@ -979,7 +1585,8 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
         draft.fields.strength = {
             value: guideDosage,
             source: 'guide',
-            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low'
+            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low',
+            photoIndex: null
         };
     }
 
@@ -987,7 +1594,8 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
     draft.fields.type = {
         value: MED_TYPES[guessedType] ? guessedType : 'pill',
         source: 'guide',
-        confidence: 'high'
+        confidence: 'high',
+        photoIndex: null
     };
 
     if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
@@ -996,7 +1604,8 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
             draft.fields.stock = {
                 value: packExtracted.value,
                 source: 'guide',
-                confidence: 'low'
+                confidence: 'low',
+                photoIndex: null
             };
         }
     }
@@ -1045,13 +1654,16 @@ export async function lookupByRegistrationInReview(rawInput, opts = {}) {
 
     const regRes = guide ? findByRegistration(guide, query) : { candidates: [], hits: [], notFound: [] };
     if (regRes.hits.length > 0) {
-        const nextDraft = buildScanReviewDraft({
-            barcodes: prev.parsedBarcodes || [],
-            ocrText: prev.rawText || '',
-            guide,
-            lang,
-            regInput: query
-        });
+        const filled = getFilledSessionPhotos();
+        const nextDraft = filled.length > 0
+            ? mergeMultiPhotoScanDraft({ photos: filled, guide, lang, regInput: query })
+            : buildScanReviewDraft({
+                barcodes: prev.parsedBarcodes || [],
+                ocrText: prev.rawText || '',
+                guide,
+                lang,
+                regInput: query
+            });
         if (prev.fields?.expiryDate?.value && !nextDraft.fields.expiryDate.value) {
             nextDraft.fields.expiryDate = { ...prev.fields.expiryDate };
             nextDraft.meta.expiryRawMatch = prev.meta?.expiryRawMatch || null;
@@ -1096,8 +1708,10 @@ export function selectRegChoice(choiceIndex, opts = {}) {
         matchedRegKey: choice.key,
         exactReg: choice.exact,
         regChoices: draft.regChoices,
-        regNotFound: draft.regNotFound || []
+        regNotFound: draft.regNotFound || [],
+        photoIndex: choice.photoIndex || null
     };
+    draft.regConflict = false;
     draft.brandUnspecified = false;
     draft.candidateBrands = [];
     draft.diag = {
@@ -1108,14 +1722,20 @@ export function selectRegChoice(choiceIndex, opts = {}) {
     };
 
     const chosenName = productDescription?.brandName || description?.title || choice.drug?.inn || '';
-    draft.fields.name = { value: String(chosenName), source: 'reg', confidence: 'high' };
+    draft.fields.name = {
+        value: String(chosenName),
+        source: 'reg',
+        confidence: 'high',
+        photoIndex: choice.photoIndex || null
+    };
 
     const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
     if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(draft.fields.strength?.value))) {
         draft.fields.strength = {
             value: guideDosage,
             source: 'reg',
-            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low'
+            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low',
+            photoIndex: choice.photoIndex || null
         };
     }
 
@@ -1123,13 +1743,19 @@ export function selectRegChoice(choiceIndex, opts = {}) {
     draft.fields.type = {
         value: MED_TYPES[guessedType] ? guessedType : 'pill',
         source: 'reg',
-        confidence: 'high'
+        confidence: 'high',
+        photoIndex: choice.photoIndex || null
     };
 
     if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
         const packExtracted = extractPackStockFromText(productDescription.packaging);
         if (packExtracted.value) {
-            draft.fields.stock = { value: packExtracted.value, source: 'guide', confidence: 'low' };
+            draft.fields.stock = {
+                value: packExtracted.value,
+                source: 'guide',
+                confidence: 'low',
+                photoIndex: choice.photoIndex || null
+            };
         }
     }
 
@@ -1153,7 +1779,8 @@ export function showMoreCandidateBrands(opts = {}) {
 
 export function cropBoxFromReview(opts = {}) {
     const lang = opts.lang || getLang();
-    scanAnotherBox(opts);
+    closeScanReviewModal();
+    openScannerCapture(opts);
     showToast(t('scanCropHintToast', {}, lang), '📷');
 }
 

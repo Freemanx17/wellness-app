@@ -873,6 +873,7 @@
                 <p class="t-caption text-[var(--text-main)] leading-relaxed" data-i18n="scannerPrivacyNote">🔒 تتم قراءة الباركود والنص محلياً على جهازك فقط، ولا تُرفع أي صورة أو بيانات، وتُحذف الصورة المؤقتة فوراً بعد القراءة.</p>
                 <p class="t-caption text-[var(--color-primary-text)] leading-relaxed" data-i18n="scannerOcrLangHint">💡 صوّر الوجه الذي فيه الكتابة بالحروف اللاتينية (الفرنسية أو الإنجليزية)</p>
             </div>
+            <div id="scan-capture-slots" class="space-y-2"></div>
             <div id="scanner-capture-status" role="status" class="hidden p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] t-caption font-bold text-[var(--color-primary-text)] text-center"></div>
 
             <!-- Primary Actions: 2 prominent buttons -->
@@ -887,6 +888,10 @@
                 </button>
             </div>
             <input type="file" id="scan-image-file" accept="image/*" data-action="scan-image-file" class="hidden">
+
+            <div id="scan-session-review-wrap" class="hidden">
+                <button type="button" id="scan-session-review-btn" data-action="scan-open-session-review" class="w-full btn-primary"></button>
+            </div>
 
             <!-- Secondary Row: quick barcode & manual entry + registration lookup -->
             <div class="grid grid-cols-2 gap-2">
@@ -907,6 +912,42 @@
                 <label for="scan-capture-reg-input" class="sr-only" data-i18n="scanRegInputLabel">البحث برقم التسجيل</label>
                 <input type="text" id="scan-capture-reg-input" dir="ltr" data-i18n-placeholder="scanRegInputPlaceholder" placeholder="مثال: 003/12 E 020/97/25" class="field w-full !font-mono">
                 <button type="button" data-action="scan-reg-lookup-capture" class="w-full btn-secondary" data-i18n="scanRegLookupBtn">بحث برقم التسجيل</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Box Crop Before OCR -->
+<div id="scan-crop-modal" role="dialog" aria-modal="true" aria-labelledby="scan-crop-title" aria-label="نافذة قص صورة علبة الدواء" data-i18n-aria="ariaScanCropModal" class="fixed inset-0 bg-black/75 z-[54] hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="scan-crop-title" class="t-title text-[var(--text-main)]" data-i18n="scanCropModalTitle">قصّ صورة العلبة</h3>
+            <button type="button" data-action="scan-crop-cancel" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="scan-crop-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body space-y-3">
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed text-center" data-i18n="scanCropInstructions">اسحب الإطار أو الزوايا الأربع لتحديد اسم الدواء ورقم التسجيل فقط</p>
+            <div id="scan-crop-stage-wrap" class="flex items-center justify-center bg-slate-950 rounded-2xl p-2 overflow-hidden">
+                <div id="scan-crop-stage" class="scan-crop-stage relative inline-block select-none">
+                    <img id="scan-crop-img" alt="" draggable="false" class="block max-w-full max-h-[50vh] object-contain pointer-events-none select-none">
+                    <div id="scan-crop-box" class="scan-crop-box" style="left:10%;top:10%;width:80%;height:80%">
+                        <div class="scan-crop-grid" aria-hidden="true"></div>
+                        <button type="button" data-crop-corner="nw" aria-label="تغيير الزاوية العلوية اليسرى" data-i18n-aria="ariaCropCornerNW" class="scan-crop-handle scan-crop-handle-nw"></button>
+                        <button type="button" data-crop-corner="ne" aria-label="تغيير الزاوية العلوية اليمنى" data-i18n-aria="ariaCropCornerNE" class="scan-crop-handle scan-crop-handle-ne"></button>
+                        <button type="button" data-crop-corner="sw" aria-label="تغيير الزاوية السفلية اليسرى" data-i18n-aria="ariaCropCornerSW" class="scan-crop-handle scan-crop-handle-sw"></button>
+                        <button type="button" data-crop-corner="se" aria-label="تغيير الزاوية السفلية اليمنى" data-i18n-aria="ariaCropCornerSE" class="scan-crop-handle scan-crop-handle-se"></button>
+                    </div>
+                </div>
+            </div>
+            <canvas id="scan-crop-canvas" class="hidden"></canvas>
+        </div>
+        <div class="sheet-footer space-y-2">
+            <button type="button" id="scan-crop-confirm-btn" data-action="scan-crop-confirm" class="w-full btn-primary" data-i18n="scanCropConfirmBtn">تأكيد القص</button>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="scan-crop-full" class="btn-secondary t-caption !px-2" data-i18n="scanCropFullBtn">استخدام الصورة كاملة</button>
+                <button type="button" data-action="scan-crop-reset" class="btn-secondary t-caption !px-2" data-i18n="scanCropResetBtn">إعادة</button>
             </div>
         </div>
     </div>
