@@ -252,10 +252,170 @@ test('F8 Rule 4: schema v5 migration, legacy restore, and backup/restore with da
     assert.deepEqual(JSON.parse(decRes.data[DAILY_MSG_THEMES_KEY]), ['healing', 'comfort']);
 });
 
-test('F8 UI: index.html includes daily-message-card, theme container, and Tanzil attribution', () => {
+test('F8 UI: index.html places daily-message-card above next-dose-card and includes Tanzil attribution', () => {
     const html = readFileSync('index.html', 'utf8');
-    assert.ok(html.includes('id="daily-message-card"'));
-    assert.ok(html.includes('id="daily-msg-themes-box"'));
+    const dailyMsgIdx = html.indexOf('id="daily-message-card"');
+    const nextDoseIdx = html.indexOf('id="next-dose-card"');
+    assert.ok(dailyMsgIdx > 0);
+    assert.ok(nextDoseIdx > dailyMsgIdx, 'daily-message-card must appear above next-dose-card');
     assert.ok(html.includes('data-i18n="aboutTanzilAttribution"'));
     assert.ok(html.includes('Tanzil'));
+    assert.equal(html.includes('id="daily-msg-themes-box"'), false, 'themes box should render directly under dailyMessage in settings.js');
 });
+
+function makeClassList(initial = '') {
+    const set = new Set(String(initial).split(/\s+/).filter(Boolean));
+    return {
+        add: (...cls) => cls.forEach(c => c && set.add(c)),
+        remove: (...cls) => cls.forEach(c => set.delete(c)),
+        toggle: (c, force) => {
+            if (force === undefined) {
+                if (set.has(c)) { set.delete(c); return false; }
+                set.add(c); return true;
+            }
+            if (force) { set.add(c); return true; }
+            set.delete(c); return false;
+        },
+        contains: (c) => set.has(c)
+    };
+}
+
+test('F8 UI & Settings: themes box sits directly under dailyMessage module and toggleSection compensates upper collapse jump', async () => {
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevStore = globalThis.localStorage;
+
+    const store = createMemoryStore({ wellness_lang: 'ar' });
+    const modulesBox = { innerHTML: '' };
+
+    const secModules = { classList: makeClassList('') };
+    const secAbout = { classList: makeClassList('hidden') };
+    const chevModules = { style: { transform: 'rotate(180deg)' } };
+    const chevAbout = { style: { transform: '' } };
+
+    let simulatedScrollY = 500;
+    const cardModules = {
+        getBoundingClientRect: () => ({ top: 100 - simulatedScrollY })
+    };
+    const cardAbout = {
+        getBoundingClientRect: () => {
+            const collapsedDelta = secModules.classList.contains('hidden') ? 400 : 0;
+            return { top: 620 - collapsedDelta - simulatedScrollY };
+        }
+    };
+    secAbout.getBoundingClientRect = () => ({
+        top: cardAbout.getBoundingClientRect().top + 56,
+        bottom: cardAbout.getBoundingClientRect().top + 260
+    });
+
+    const btnModules = {
+        attrs: { 'aria-expanded': 'true' },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        closest(sel) { return sel === '.settings-accordion-card' ? cardModules : null; },
+        getBoundingClientRect: () => ({ top: 68 }) // simulated sticky while expanded
+    };
+    const btnAbout = {
+        attrs: { 'aria-expanded': 'false' },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] ?? null; },
+        closest(sel) { return sel === '.settings-accordion-card' ? cardAbout : null; },
+        getBoundingClientRect: () => ({ top: cardAbout.getBoundingClientRect().top })
+    };
+
+    const scrollCalls = [];
+    globalThis.localStorage = store;
+    globalThis.window = {
+        innerHeight: 720,
+        scrollBy: (xOrOpts, y) => {
+            const dy = typeof xOrOpts === 'object' ? (xOrOpts.top || 0) : (y || 0);
+            simulatedScrollY = Math.max(0, simulatedScrollY + dy);
+            scrollCalls.push(dy);
+        }
+    };
+    globalThis.document = {
+        documentElement: { classList: makeClassList('') },
+        getElementById: (id) => {
+            if (id === 'modules-list') return modulesBox;
+            if (id === 'sec-modules') return secModules;
+            if (id === 'sec-about') return secAbout;
+            if (id === 'chev-modules') return chevModules;
+            if (id === 'chev-about') return chevAbout;
+            return null;
+        },
+        querySelector: (sel) => {
+            if (sel === 'header') return { getBoundingClientRect: () => ({ bottom: 60 }) };
+            if (sel === '[data-action="toggle-section"][data-section="modules"]') return btnModules;
+            if (sel === '[data-action="toggle-section"][data-section="about"]') return btnAbout;
+            return null;
+        }
+    };
+
+    try {
+        const settings = await import('../src/views/settings.js');
+
+        // 1. Themes box sits directly after dailyMessage and before water
+        settings.renderModulesSettings();
+        const html = modulesBox.innerHTML;
+        const posDailyMsg = html.indexOf('data-module-key="dailyMessage"');
+        const posThemes = html.indexOf('id="daily-msg-themes-box"');
+        const posWater = html.indexOf('data-module-key="water"');
+        assert.ok(posDailyMsg > 0 && posThemes > posDailyMsg && posWater > posThemes);
+
+        // Disabling dailyMessage hides themes box without losing saved themes
+        setDailyMsgThemes(['ease'], store);
+        setModuleEnabled('dailyMessage', false, store);
+        settings.renderModulesSettings();
+        assert.equal(modulesBox.innerHTML.includes('id="daily-msg-themes-box"'), false);
+        assert.deepEqual(getDailyMsgThemes(store), ['ease']);
+
+        // 2. Opening "about" while tall "modules" above collapses compensates -400 jump so "about" stays at ~120px instead of jumping above screen
+        const beforeTop = cardAbout.getBoundingClientRect().top;
+        assert.equal(beforeTop, 120);
+        settings.toggleSection('about');
+        assert.equal(secAbout.classList.contains('hidden'), false);
+        assert.equal(btnAbout.getAttribute('aria-expanded'), 'true');
+        assert.ok(scrollCalls[0] < -350, 'compensates upward shift when upper section collapses');
+        assert.equal(cardAbout.getBoundingClientRect().top, 120);
+    } finally {
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+        globalThis.localStorage = prevStore;
+    }
+});
+
+test('F8 Asset & Runtime: built assets/data/daily-messages.json loads cleanly and renders daily message card', async () => {
+    const built = JSON.parse(readFileSync('assets/data/daily-messages.json', 'utf8'));
+    assert.ok(Array.isArray(built.items) && built.items.length >= 50);
+
+    const prevDoc = globalThis.document;
+    const prevStore = globalThis.localStorage;
+    const store = createMemoryStore({ wellness_lang: 'ar' });
+    const cardBox = { innerHTML: '', classList: makeClassList('hidden') };
+
+    globalThis.localStorage = store;
+    globalThis.document = {
+        getElementById: (id) => (id === 'daily-message-card' ? cardBox : null)
+    };
+
+    try {
+        const daily = await import('../src/views/daily.js');
+        daily.resetDailyMessageRuntime();
+        const res = await daily.initDailyMessage({
+            loader: async () => built.items,
+            now: new Date(),
+            store
+        });
+        assert.equal(res.loaded, true);
+        assert.equal(res.count, built.items.length);
+        assert.equal(res.allowed, true);
+        assert.equal(cardBox.classList.contains('hidden'), false);
+        assert.ok(cardBox.innerHTML.includes('رسالة اليوم'));
+        assert.ok(cardBox.innerHTML.includes('dismiss-daily-message'));
+        daily.resetDailyMessageRuntime();
+    } finally {
+        globalThis.document = prevDoc;
+        globalThis.localStorage = prevStore;
+    }
+});
+

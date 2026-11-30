@@ -1,10 +1,11 @@
 import { t } from '../lib/i18n.js';
-import { daysWord, esc, getHighContrast, safeGet } from '../lib/storage.js';
+import { daysWord, esc, getDateKey, getHighContrast, safeGet } from '../lib/storage.js';
 
 const initNow = new Date();
 
 export const uiState = {
     currentDate: initNow,
+    activeTodayKey: getDateKey(initNow),
     calendarDate: new Date(initNow.getFullYear(), initNow.getMonth(), 1),
     isDark: safeGet('darkMode') === 'true',
     isHighContrast: getHighContrast(),

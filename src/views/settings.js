@@ -279,6 +279,14 @@ export function toggleSection(id, force) {
     clearBackupBoxes();
     const body = document.getElementById('sec-' + id);
     if (!body) return;
+    const openBtn = document.querySelector(`[data-action="toggle-section"][data-section="${id}"]`);
+    const anchorEl = openBtn?.closest?.('.settings-accordion-card') || openBtn;
+    const prevBtnTop = (openBtn && typeof openBtn.getBoundingClientRect === 'function')
+        ? openBtn.getBoundingClientRect().top
+        : null;
+    const prevAnchorTop = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
+        ? anchorEl.getBoundingClientRect().top
+        : null;
     const willOpen = force === true || body.classList.contains('hidden');
     SECTIONS.forEach(x => {
         const sec = document.getElementById('sec-' + x);
@@ -288,11 +296,18 @@ export function toggleSection(id, force) {
         if (chev) chev.style.transform = '';
         if (btn) btn.setAttribute('aria-expanded', 'false');
     });
-    if (!willOpen) return;
+    if (!willOpen) {
+        if (force !== true && typeof window !== 'undefined' && anchorEl && typeof anchorEl.getBoundingClientRect === 'function') {
+            const afterAnchorTop = anchorEl.getBoundingClientRect().top;
+            if (Number.isFinite(prevBtnTop) && Number.isFinite(afterAnchorTop) && afterAnchorTop < prevBtnTop - 2) {
+                window.scrollBy?.(0, afterAnchorTop - prevBtnTop);
+            }
+        }
+        return;
+    }
     body.classList.remove('hidden');
     const openChev = document.getElementById('chev-' + id);
     if (openChev) openChev.style.transform = 'rotate(180deg)';
-    const openBtn = document.querySelector(`[data-action="toggle-section"][data-section="${id}"]`);
     if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
 
     if (id === 'modules') renderModulesSettings();
@@ -315,6 +330,28 @@ export function toggleSection(id, force) {
     if (id === 'lang') updateLangButtons();
     if (id === 'backup') renderBackupMediaOption();
     if (id === 'name') document.getElementById('user-name-input').value = getUserName();
+
+    if (force !== true && anchorEl && typeof window !== 'undefined' && typeof anchorEl.getBoundingClientRect === 'function') {
+        const afterAnchorTop = anchorEl.getBoundingClientRect().top;
+        if (Number.isFinite(prevAnchorTop) && Number.isFinite(afterAnchorTop) && Math.abs(afterAnchorTop - prevAnchorTop) > 1) {
+            window.scrollBy?.(0, afterAnchorTop - prevAnchorTop);
+        }
+        const headerEl = document.querySelector('header');
+        const safeTop = (headerEl?.getBoundingClientRect?.().bottom || 68) + 8;
+        const safeBottom = (window.innerHeight || 720) - 96;
+        const anchorRect = anchorEl.getBoundingClientRect();
+        const bodyRect = typeof body.getBoundingClientRect === 'function' ? body.getBoundingClientRect() : null;
+        if (anchorRect.top < safeTop) {
+            window.scrollBy?.({ top: anchorRect.top - safeTop, behavior: 'smooth' });
+        } else if (bodyRect && bodyRect.bottom > safeBottom) {
+            const maxDeltaToKeepHeaderVisible = Math.max(0, anchorRect.top - safeTop);
+            const neededDelta = bodyRect.bottom - safeBottom;
+            const delta = Math.min(neededDelta, maxDeltaToKeepHeaderVisible);
+            if (delta > 4) {
+                window.scrollBy?.({ top: delta, behavior: 'smooth' });
+            }
+        }
+    }
 }
 
 export function renderModulesSettings() {
@@ -322,6 +359,7 @@ export function renderModulesSettings() {
     if (!box) return;
     const lang = getLang();
     const mods = getModules();
+    const activeThemes = mods.dailyMessage ? getDailyMsgThemes() : [];
     const defs = [
         ['dailyMessage', 'modDailyMsgTitle', 'modDailyMsgDesc'],
         ['water', 'modWaterTitle', 'modWaterDesc'],
@@ -335,6 +373,20 @@ export function renderModulesSettings() {
     ];
     box.innerHTML = defs.map(([key, titleKey, descKey]) => {
         const lockedByGuide = key === 'scanner' && !mods.drugGuide;
+        const themesSubHtml = key === 'dailyMessage' && mods.dailyMessage ? `
+            <div id="daily-msg-themes-box" class="ms-2 p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-2.5">
+                <div class="space-y-0.5">
+                    <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('dailyMsgThemesTitle', {}, lang))}</div>
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('dailyMsgThemesHint', {}, lang))}</p>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    ${DAILY_MSG_THEMES.map(th => `
+                        <label class="flex items-center gap-2 min-h-[44px] px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] cursor-pointer t-caption font-bold text-[var(--text-main)]">
+                            <input type="checkbox" ${activeThemes.includes(th) ? 'checked' : ''} data-action="toggle-daily-msg-theme" data-theme="${th}" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                            <span class="truncate">${esc(t(DAILY_MSG_THEME_I18N[th], {}, lang))}</span>
+                        </label>`).join('')}
+                </div>
+            </div>` : '';
         return `
         <label class="flex items-start gap-3 p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] ${lockedByGuide ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer'} min-h-[56px]">
             <input type="checkbox" ${mods[key] ? 'checked' : ''} ${lockedByGuide ? 'disabled' : ''} data-action="toggle-module" data-module-key="${key}" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0">
@@ -343,33 +395,8 @@ export function renderModulesSettings() {
                 <div class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t(descKey, {}, lang))}</div>
                 ${lockedByGuide ? `<div class="t-caption font-bold text-[var(--color-warning)] pt-0.5">${esc(t('scannerRequiresDrugGuide', {}, lang))}</div>` : ''}
             </div>
-        </label>`;
+        </label>${themesSubHtml}`;
     }).join('');
-
-    const themesBox = document.getElementById('daily-msg-themes-box');
-    if (themesBox) {
-        if (!mods.dailyMessage) {
-            themesBox.classList.add('hidden');
-            themesBox.innerHTML = '';
-        } else {
-            const activeThemes = getDailyMsgThemes();
-            themesBox.classList.remove('hidden');
-            themesBox.innerHTML = `
-                <div class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-2.5">
-                    <div class="space-y-0.5">
-                        <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('dailyMsgThemesTitle', {}, lang))}</div>
-                        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('dailyMsgThemesHint', {}, lang))}</p>
-                    </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        ${DAILY_MSG_THEMES.map(th => `
-                            <label class="flex items-center gap-2 min-h-[44px] px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] cursor-pointer t-caption font-bold text-[var(--text-main)]">
-                                <input type="checkbox" ${activeThemes.includes(th) ? 'checked' : ''} data-action="toggle-daily-msg-theme" data-theme="${th}" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
-                                <span class="truncate">${esc(t(DAILY_MSG_THEME_I18N[th], {}, lang))}</span>
-                            </label>`).join('')}
-                    </div>
-                </div>`;
-        }
-    }
 }
 
 export function handleDailyMsgThemeToggle(theme, enabled) {

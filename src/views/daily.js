@@ -1125,7 +1125,7 @@ export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRunti
 }
 
 export async function initDailyMessage({ loader, now = new Date(), store } = {}) {
-    if (!dailyMsgRuntime.loaded) {
+    if (!dailyMsgRuntime.loaded || !Array.isArray(dailyMsgRuntime.items) || dailyMsgRuntime.items.length === 0) {
         try {
             dailyMsgRuntime.items = await (loader || loadDailyMessages)();
         } catch {

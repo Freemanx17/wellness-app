@@ -536,6 +536,14 @@ export function handleAppPause() {
 
 export function handleAppResume() {
     bumpActivity();
+    const nowTodayKey = getDateKey(new Date());
+    if (uiState.activeTodayKey !== nowTodayKey) {
+        if (!uiState.activeTodayKey || getDateKey(uiState.currentDate) === uiState.activeTodayKey) {
+            uiState.currentDate = new Date();
+        }
+        uiState.activeTodayKey = nowTodayKey;
+        if (uiState.currentView === 'daily') renderDailyView();
+    }
     syncReminders(showToast);
     updateApptAlert();
     updateMissedBadge();

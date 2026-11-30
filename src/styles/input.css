@@ -696,6 +696,10 @@ html.high-contrast .brand-title {
         -webkit-overflow-scrolling: touch;
     }
 
+    #view-settings,
+    .settings-accordion-card {
+        overflow-anchor: none;
+    }
     .settings-accordion-card {
         overflow-x: clip;
     }
