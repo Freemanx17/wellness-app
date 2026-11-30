@@ -249,7 +249,7 @@ test('F2 Settings UI + Backup/Restore & Migration (Rule 4): legacy and new backu
         [CONFETTI_DOSE_KEY]: 'extra'
     });
     const migRes = runMigrations(badStore);
-    assert.deepEqual(migRes.applied, [3]);
+    assert.ok(migRes.applied.includes(3));
     assert.equal(getSchemaVersion(badStore), CURRENT_SCHEMA_VERSION);
     assert.equal(badStore.getItem(SOUND_CHECK_KEY), '1');
     assert.equal(badStore.getItem(CONFETTI_DOSE_KEY), '1');

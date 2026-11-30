@@ -38,7 +38,11 @@ export const uiState = {
     highlightTimer: null,
     highlightedEl: null,
     tipDismissed: false,
-    calendarSelectedDateKey: null
+    calendarSelectedDateKey: null,
+    selectedMood: 'happy',
+    pendingMedPhotos: [],
+    pendingNotePhotos: [],
+    mediaPickContext: null
 };
 
 if (typeof document !== 'undefined') {
@@ -122,11 +126,15 @@ export function clearBackupBoxes() {
     const pinNew = document.getElementById('pin-new-input');
     const pinConf = document.getElementById('pin-confirm-input');
     const info = document.getElementById('backup-info');
+    const includeMedia = document.getElementById('backup-include-media');
+    const mediaWarn = document.getElementById('backup-media-warning');
     if (ex) ex.value = '';
     if (im) im.value = '';
     if (pwd) pwd.value = '';
     if (pinNew) pinNew.value = '';
     if (pinConf) pinConf.value = '';
     if (info) info.innerText = '';
+    if (includeMedia) includeMedia.checked = false;
+    if (mediaWarn) mediaWarn.classList.add('hidden');
     uiState.importPrev = '';
 }

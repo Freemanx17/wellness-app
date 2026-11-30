@@ -26,6 +26,7 @@ import {
 } from '../lib/feedback.js';
 import { ICONS } from '../lib/icons.js';
 import { hashPin, idbDelete, idbSyncSnapshot, idbWrite, isMirrorKey, resetPinLockout } from '../lib/idb.js';
+import { defaultMediaRepo, formatMediaSize, hydrateMediaCache, MAX_MEDIA_JSON_BYTES } from '../lib/media.js';
 import { getModules, isModuleEnabled, setModuleEnabled } from '../lib/modules.js';
 import { canShare, shareJsonFile, shareText } from '../lib/native.js';
 import {
@@ -249,6 +250,7 @@ export function setAppLang(lang) {
     if (uiState.currentView === 'notes') uiShell.renderNotesList();
     if (uiState.currentView === 'appointments') uiShell.renderApptList();
     if (uiState.currentView === 'metrics') uiShell.initMetricsView();
+    if (uiState.currentView === 'mood') uiShell.initMoodView?.();
     if (uiState.currentView === 'reports') { updateReportEditUI(); renderStats(); }
     if (uiState.currentView === 'drug-guide' && uiShell.renderDrugGuideResults) uiShell.renderDrugGuideResults();
     if (!document.getElementById('drug-guide-detail-modal')?.classList.contains('hidden') && uiShell.renderDrugGuideDetail) uiShell.renderDrugGuideDetail();
@@ -261,6 +263,7 @@ export function setAppLang(lang) {
     if (!document.getElementById('sec-notify')?.classList.contains('hidden')) renderNotifyStatus();
     if (!document.getElementById('sec-stats')?.classList.contains('hidden')) renderStats();
     if (!document.getElementById('sec-hijri')?.classList.contains('hidden')) updateHijriModal();
+    if (!document.getElementById('sec-backup')?.classList.contains('hidden')) renderBackupMediaOption({ lang: clean });
     renderSettingsSummaries();
     uiShell.checkNotifyHealth();
     showToast(t('toastLangChanged'), '🌐');
@@ -304,6 +307,7 @@ export function toggleSection(id, force) {
     if (id === 'theme') { updateThemeButtons(); applyHighContrast(); }
     if (id === 'font') updateFontButtons();
     if (id === 'lang') updateLangButtons();
+    if (id === 'backup') renderBackupMediaOption();
     if (id === 'name') document.getElementById('user-name-input').value = getUserName();
 }
 
@@ -315,6 +319,7 @@ export function renderModulesSettings() {
     const defs = [
         ['water', 'modWaterTitle', 'modWaterDesc'],
         ['metrics', 'modMetricsTitle', 'modMetricsDesc'],
+        ['mood', 'modMoodTitle', 'modMoodDesc'],
         ['drugGuide', 'modDrugGuideTitle', 'modDrugGuideDesc'],
         ['scanner', 'modScannerTitle', 'modScannerDesc'],
         ['streak', 'modStreakTitle', 'modStreakDesc'],
@@ -1012,7 +1017,34 @@ export async function shareBackupCode() {
     }
 }
 
-export function applyResolvedSnapshot(data) {
+export function toggleBackupMediaWarning() {
+    if (typeof document === 'undefined') return false;
+    const chk = document.getElementById('backup-include-media');
+    const warn = document.getElementById('backup-media-warning');
+    const checked = Boolean(chk && chk.checked);
+    if (warn) warn.classList.toggle('hidden', !checked);
+    return checked;
+}
+
+export async function renderBackupMediaOption({ mediaRepo = defaultMediaRepo, lang = getLang() } = {}) {
+    if (typeof document === 'undefined') return null;
+    const estEl = document.getElementById('backup-media-estimate');
+    toggleBackupMediaWarning();
+    let stats = { count: 0, totalBytes: 0 };
+    try {
+        stats = await mediaRepo.estimateStats();
+    } catch {
+        stats = { count: 0, totalBytes: 0 };
+    }
+    if (estEl) {
+        estEl.innerText = stats.count > 0
+            ? t('backupMediaEstimateText', { count: stats.count, size: formatMediaSize(stats.totalBytes, lang) }, lang)
+            : t('backupMediaNoPhotos', {}, lang);
+    }
+    return stats;
+}
+
+export function applyResolvedSnapshot(data, mediaItems = null, opts = {}) {
     uiShell.showCustomConfirm(
         t('confirmRestoreTitle'),
         t('confirmRestoreText'),
@@ -1030,6 +1062,11 @@ export function applyResolvedSnapshot(data) {
                     }
                 }
                 await idbSyncSnapshot(syncData);
+                if (Array.isArray(mediaItems)) {
+                    const repo = opts.mediaRepo || defaultMediaRepo;
+                    await repo.restoreAll(mediaItems, { replace: true });
+                    await hydrateMediaCache(repo);
+                }
                 clearBackupBoxes();
                 showToast(t('toastRestored'), '🔄');
                 setTimeout(() => { location.reload(); }, 1500);
@@ -1054,15 +1091,23 @@ export function restoreFromCode() {
         showToast(t(res.reason === 'empty' ? 'toastEmptyImport' : 'toastBadImport'), res.reason === 'empty' ? '⚠️' : '❌');
         return;
     }
-    applyResolvedSnapshot(res.data);
+    applyResolvedSnapshot(res.data, res.media);
 }
 
-export async function exportJsonBackup() {
+export async function exportJsonBackup(opts = {}) {
     const passInp = document.getElementById('backup-json-password');
     const password = passInp ? passInp.value : '';
+    const includeMedia = opts.includeMedia !== undefined
+        ? Boolean(opts.includeMedia)
+        : Boolean(document.getElementById('backup-include-media')?.checked);
+    const repo = opts.mediaRepo || defaultMediaRepo;
     let json;
     try {
-        json = password ? await buildEncryptedBackupJSON(password) : buildBackupJSON();
+        const mediaItems = includeMedia ? await repo.exportAll() : null;
+        const backupOpts = includeMedia ? { includeMedia: true, mediaItems } : {};
+        json = password
+            ? await buildEncryptedBackupJSON(password, opts.store, backupOpts)
+            : buildBackupJSON(opts.store, backupOpts);
     } catch {
         showToast(t('toastBadJson'), '❌');
         return;
@@ -1105,7 +1150,7 @@ export function triggerImportJson() {
 export function handleImportJsonFile(input) {
     const file = input && input.files && input.files[0];
     if (!file) return;
-    if (typeof file.size === 'number' && file.size > 4500000) {
+    if (typeof file.size === 'number' && file.size > MAX_MEDIA_JSON_BYTES) {
         showToast(t('toastBadJson'), '❌');
         return;
     }
@@ -1114,7 +1159,7 @@ export function handleImportJsonFile(input) {
         const rawText = String(reader.result || '');
         const res = parseBackupJSON(rawText);
         if (res.ok) {
-            applyResolvedSnapshot(res.data);
+            applyResolvedSnapshot(res.data, res.media);
             return;
         }
         if (res.reason === 'encrypted') {
@@ -1124,7 +1169,7 @@ export function handleImportJsonFile(input) {
                 const dec = await decryptBackupJSON(rawText, prePass);
                 if (dec.ok) {
                     inlineInp.value = '';
-                    applyResolvedSnapshot(dec.data);
+                    applyResolvedSnapshot(dec.data, dec.media);
                     return;
                 }
                 if (dec.reason === 'wrong_password') {

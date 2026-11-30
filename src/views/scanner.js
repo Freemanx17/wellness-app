@@ -2,6 +2,7 @@ import { MED_TYPES } from '../lib/constants.js';
 import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
+import { MAX_MEDIA_PER_ITEM, resizeImageToMediaPayloads } from '../lib/media.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import {
     buildScanReviewDraft,
@@ -48,12 +49,14 @@ export const scanState = {
     draft: null,
     lastError: null,
     sessionPhotos: [null, null, null],
+    sessionPhotoAssets: [null, null, null],
     activeSlotIndex: 0,
     pendingCrop: null
 };
 
 export function resetScanSession() {
     scanState.sessionPhotos = [null, null, null];
+    scanState.sessionPhotoAssets = [null, null, null];
     scanState.activeSlotIndex = 0;
     scanState.draft = null;
 }
@@ -63,8 +66,22 @@ export function resetScanState() {
     scanState.draft = null;
     scanState.lastError = null;
     scanState.sessionPhotos = [null, null, null];
+    scanState.sessionPhotoAssets = [null, null, null];
     scanState.activeSlotIndex = 0;
     scanState.pendingCrop = null;
+}
+
+async function prepareSessionPhotoAsset(source, opts = {}) {
+    if (opts.boxPhotoAsset && opts.boxPhotoAsset.fullDataUrl) {
+        return opts.boxPhotoAsset;
+    }
+    if (!source) return null;
+    try {
+        const res = await (opts.resizeBoxPhoto || resizeImageToMediaPayloads)(source);
+        return res && res.fullDataUrl ? res : null;
+    } catch {
+        return null;
+    }
 }
 
 function getFilledSessionPhotos() {
@@ -576,7 +593,7 @@ async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, 
     return { barcodes, ocrText };
 }
 
-async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDate, cropped, opts = {}, lang = getLang() }) {
+async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDate, cropped, photoAsset = null, opts = {}, lang = getLang() }) {
     scanState.sessionPhotos[slotIndex] = {
         slotIndex,
         photoIndex: slotIndex + 1,
@@ -586,6 +603,10 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDat
         barcodes: Array.isArray(barcodes) ? barcodes : [],
         captureDate
     };
+    const resolvedAsset = (photoAsset && photoAsset.fullDataUrl)
+        ? photoAsset
+        : (opts.boxPhotoAsset && opts.boxPhotoAsset.fullDataUrl ? opts.boxPhotoAsset : null);
+    scanState.sessionPhotoAssets[slotIndex] = resolvedAsset;
 
     const guide = await resolveLocalGuide(opts);
     const filled = getFilledSessionPhotos();
@@ -712,12 +733,18 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             naturalSize: ranOnUneditedTemp ? { width: natW, height: natH } : null
         });
 
+        const assetSource = croppedBase64
+            ? `data:image/jpeg;base64,${croppedBase64}`
+            : (croppedBlob || pending.file || imgSrc);
+        const photoAsset = await prepareSessionPhotoAsset(assetSource, opts);
+
         return await finalizePhotoDetection({
             slotIndex: pending.slotIndex,
             ocrText,
             barcodes,
             captureDate: pending.captureDate,
             cropped: !useFullImage,
+            photoAsset,
             opts,
             lang
         });
@@ -816,12 +843,14 @@ export async function runPhotoScan(opts = {}) {
         }
 
         const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
+        const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
         return await finalizePhotoDetection({
             slotIndex,
             ocrText,
             barcodes,
             captureDate,
             cropped: false,
+            photoAsset,
             opts,
             lang
         });
@@ -963,12 +992,14 @@ export async function runPickImageScan(opts = {}) {
         }
 
         const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
+        const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
         return await finalizePhotoDetection({
             slotIndex,
             ocrText,
             barcodes,
             captureDate,
             cropped: false,
+            photoAsset,
             opts,
             lang
         });
@@ -1021,12 +1052,14 @@ export async function runImageFileScan(inputEl, opts = {}) {
     setCaptureBusyUI(true, lang);
     try {
         const { barcodes } = await runDetectionOnSource({ blob: file, plugins });
+        const photoAsset = await prepareSessionPhotoAsset(file, opts);
         return await finalizePhotoDetection({
             slotIndex,
             ocrText: '',
             barcodes,
             captureDate,
             cropped: false,
+            photoAsset,
             opts,
             lang
         });
@@ -1057,6 +1090,7 @@ export function removeSessionPhotoSlot(slotIndex, opts = {}) {
     const idx = Number(slotIndex);
     if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SESSION_PHOTOS) return null;
     scanState.sessionPhotos[idx] = null;
+    scanState.sessionPhotoAssets[idx] = null;
     const lang = opts.lang || getLang();
     const remaining = getFilledSessionPhotos();
 
@@ -1356,12 +1390,23 @@ export function renderScanReviewModal(opts = {}) {
             </div>
         </details>`;
 
+    const boxPhotoAssets = (Array.isArray(scanState.sessionPhotoAssets) ? scanState.sessionPhotoAssets : []).filter(p => p && p.fullDataUrl);
+    const saveBoxPhotoHtml = boxPhotoAssets.length > 0
+        ? `<div id="scan-save-photo-wrap" class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-1.5">
+            <label class="flex items-center gap-3 t-caption font-bold text-[var(--text-main)] min-h-[44px] cursor-pointer">
+                <input type="checkbox" id="scan-save-photo-check" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                <span data-i18n="scanSaveBoxPhotoCheck">${esc(t('scanSaveBoxPhotoCheck', {}, lang))}</span>
+            </label>
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('mediaPrivacyNotice', {}, lang))}</p>
+        </div>`
+        : '';
+
     const prescriptionNoticeHtml = `
         <div class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)] leading-relaxed">
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = sessionSlotsHtml + nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + prescriptionNoticeHtml + diagPanelHtml;
+    body.innerHTML = sessionSlotsHtml + nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + saveBoxPhotoHtml + prescriptionNoticeHtml + diagPanelHtml;
     return draft;
 }
 
@@ -1432,9 +1477,24 @@ export function confirmScannedMed({ explicitConfirm = false } = {}, opts = {}) {
         ? String(Math.max(0, Math.round(Number(rawStock))))
         : '';
 
-    const payload = { name, strength, type, expiryDate, stock };
+    const savePhotoChk = typeof document !== 'undefined' ? document.getElementById('scan-save-photo-check') : null;
+    const saveBoxPhoto = opts.saveBoxPhoto !== undefined ? Boolean(opts.saveBoxPhoto) : Boolean(savePhotoChk && savePhotoChk.checked);
+    const availableAssets = (Array.isArray(scanState.sessionPhotoAssets) ? scanState.sessionPhotoAssets : [])
+        .filter(p => p && p.fullDataUrl)
+        .slice(0, MAX_MEDIA_PER_ITEM);
+    const boxPhotos = saveBoxPhoto ? availableAssets : [];
+
+    const payload = {
+        name,
+        strength,
+        type,
+        expiryDate,
+        stock,
+        ...(saveBoxPhoto && boxPhotos.length > 0 ? { saveBoxPhoto: true, boxPhotos } : {})
+    };
     closeScanReviewModal();
     scanState.sessionPhotos = [null, null, null];
+    scanState.sessionPhotoAssets = [null, null, null];
     scanState.activeSlotIndex = 0;
 
     const addFn = opts.onConfirmAdd || openAddFromScan;

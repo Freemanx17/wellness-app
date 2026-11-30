@@ -102,6 +102,8 @@
 
         <div id="celebration-card"></div>
 
+        <div id="mood-daily-card" class="hidden"></div>
+
         <div id="medications-container" class="space-y-2.5"></div>
 
         <!-- Dismissible Medical Tip Bar (below doses) -->
@@ -440,6 +442,14 @@
                         <input type="password" id="backup-json-password" autocomplete="new-password" data-i18n-placeholder="backupEncPassPlaceholder" placeholder="اتركها فارغة للتصدير دون تشفير" class="field">
                         <p class="t-caption font-semibold text-[var(--color-warning)] leading-relaxed" data-i18n="backupEncWarning">⚠️ تنبيه مهم: إن نسيت الكلمة فلا استرجاع لبيانات هذا الملف نهائياً.</p>
                     </div>
+                    <div id="backup-include-media-wrap" class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+                        <label class="flex items-center gap-3 t-caption font-bold text-[var(--text-main)] min-h-[44px] cursor-pointer">
+                            <input type="checkbox" id="backup-include-media" data-action="toggle-backup-media" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                            <span data-i18n="backupIncludeMediaLabel">تضمين الصور</span>
+                        </label>
+                        <p id="backup-media-estimate" class="t-caption text-[var(--text-muted)] leading-relaxed"></p>
+                        <p id="backup-media-warning" class="hidden t-caption font-semibold text-[var(--color-warning)] leading-relaxed" data-i18n="backupMediaWarningText">تنبيه: تضمين الصور قد يجعل حجم ملف النسخة الاحتياطية كبيراً، واحفظه في مكان آمن لخصوصيتك.</p>
+                    </div>
                     <div class="flex gap-2">
                         <button type="button" data-action="export-json" class="flex-1 btn-secondary" data-i18n="exportJsonBtn">📥 تصدير ملف JSON</button>
                         <button type="button" data-action="import-json" class="flex-1 btn-secondary" data-i18n="importJsonBtn">📤 استيراد ملف JSON</button>
@@ -549,6 +559,26 @@
                 <button type="button" data-action="share-report" class="flex-1 btn-primary" data-i18n="shareBtn">📤 مشاركة</button>
                 <button type="button" data-action="copy-report" class="flex-1 btn-secondary" data-i18n="copyBtn">نسخ</button>
             </div>
+        </div>
+    </section>
+
+    <!-- VIEW 8C: MOOD TRACKER (List-first under Care, Optional Module) -->
+    <section id="view-mood" class="hidden space-y-4" aria-label="الحالة المزاجية" data-i18n-aria="ariaMoodView">
+        <div class="tabs-slot"></div>
+        <div class="flex items-center justify-between gap-3 px-1">
+            <h2 class="t-title" data-i18n="tabMood">المزاج</h2>
+            <button type="button" data-action="open-mood-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
+        </div>
+        <div id="mood-support-note" class="hidden card p-3.5 bg-[var(--color-info-bg)] border border-[var(--color-info-border)] text-[var(--color-info)] t-caption leading-relaxed"></div>
+        <div id="mood-30d-card" class="card p-4 space-y-3">
+            <h3 class="t-body font-extrabold" data-i18n="mood30DaysTitle">آخر 30 يوماً</h3>
+            <div id="mood-30d-bar" class="mood-bar-30d"></div>
+            <div id="mood-counters" class="grid grid-cols-3 gap-2"></div>
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed pt-2 border-t border-[var(--border-subtle)]" data-i18n="moodDisclaimerNote">للمتابعة الشخصية، ولا يغني عن استشارة مختص</p>
+        </div>
+        <div class="card p-4 space-y-3">
+            <h3 class="t-title" data-i18n="moodHistoryTitle">السجل الزمني</h3>
+            <div id="mood-list-container" class="space-y-2.5"></div>
         </div>
     </section>
 
@@ -709,6 +739,12 @@
                     <label class="flex items-start gap-2.5 t-caption text-[var(--text-main)] leading-relaxed min-h-[48px] py-1 cursor-pointer"><input type="checkbox" id="custom-confirm" class="mt-0.5 w-5 h-5 accent-[var(--color-primary)] shrink-0"><span data-i18n="sensitiveDoseCheck">جرعة حساسة (مثل دواء أسبوعي خطر): اطلب تأكيداً قبل التأشير</span></label>
                 </div>
             </details>
+
+            <!-- Section: Medication Photos (Optional, F7) -->
+            <details id="add-photos-section" class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+                <summary class="cursor-pointer select-none t-caption font-black text-[var(--text-main)] flex items-center justify-between gap-2 min-h-[36px]"><span class="flex items-center gap-2 min-w-0"><span data-i18n="medPhotosTitle">صور الدواء</span><span id="med-form-photos-summary" class="font-semibold text-[var(--color-primary-text)] tabular-nums"></span></span><span id="add-photos-chev" class="adv-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></summary>
+                <div id="med-form-photos-box" class="mt-3 space-y-2.5"></div>
+            </details>
         </div>
 
         <div class="sheet-footer">
@@ -761,6 +797,8 @@
                     </div>
                 </div>
             </div>
+
+            <div id="detail-photos-box" class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3.5 rounded-2xl space-y-2.5"></div>
 
             <div id="detail-refill-box" class="bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] p-3.5 rounded-2xl space-y-2">
                 <label for="detail-refill-qty" class="t-caption font-bold text-[var(--color-primary-text)] block" data-i18n="refillLabel">📦 إعادة تعبئة سريعة للمخزون:</label>
@@ -1033,6 +1071,7 @@
                 <label for="note-text-input" class="t-caption font-bold block" data-i18n="noteTextLabel">نص الملاحظة أو العرض الجانبي:</label>
                 <textarea id="note-text-input" rows="4" data-i18n-placeholder="notePlaceholder" class="field" placeholder="اكتب التفاصيل الصحية هنا..."></textarea>
             </div>
+            <div id="note-form-photos-box" class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] p-3 rounded-2xl space-y-2.5"></div>
         </div>
         <div class="sheet-footer flex gap-2">
             <button type="button" data-action="reset-note" id="btn-cancel-edit" class="btn-secondary" data-i18n="cancel">إلغاء</button>
@@ -1078,6 +1117,43 @@
         <div class="sheet-footer flex gap-2">
             <button type="button" data-action="close-metric-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
             <button type="button" data-action="save-metric" class="flex-1 btn-primary" data-i18n="saveMetric">حفظ القياس</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Sheet: Mood Entry Form -->
+<div id="mood-form-modal" role="dialog" aria-modal="true" aria-labelledby="mood-form-title" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="mood-form-title" class="t-title" data-i18n="moodLogSheetTitle">تسجيل الحالة المزاجية</h3>
+            <button type="button" data-action="close-mood-sheet" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="mood-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body space-y-3">
+            <div class="space-y-1.5">
+                <span class="t-caption font-bold block" data-i18n="moodStateLabel">الحالة:</span>
+                <div id="mood-picker-grid" class="grid grid-cols-3 gap-2"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="space-y-1 min-w-0">
+                    <label for="mood-date-input" class="t-caption font-bold block" data-i18n="moodDateLabel">التاريخ:</label>
+                    <input type="date" id="mood-date-input" class="date-time-field">
+                </div>
+                <div class="space-y-1 min-w-0">
+                    <label for="mood-time-input" class="t-caption font-bold block" data-i18n="moodTimeLabel">الوقت:</label>
+                    <input type="time" id="mood-time-input" class="date-time-field">
+                </div>
+            </div>
+            <div class="space-y-1">
+                <label for="mood-note-input" class="t-caption font-bold block" data-i18n="moodNoteLabel">ملاحظة (اختيارية):</label>
+                <textarea id="mood-note-input" rows="2" maxlength="300" data-i18n-placeholder="moodNotePlaceholder" placeholder="أضف ملاحظة موجزة إن رغبت..." class="field"></textarea>
+            </div>
+        </div>
+        <div class="sheet-footer flex gap-2">
+            <button type="button" data-action="close-mood-sheet" class="btn-secondary" data-i18n="cancel">إلغاء</button>
+            <button type="button" data-action="save-mood" class="flex-1 btn-primary" data-i18n="saveMoodBtn">حفظ الحالة</button>
         </div>
     </div>
 </div>
@@ -1144,6 +1220,24 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Sheet: Full Photo Viewer (F7) -->
+<div id="media-viewer-modal" role="dialog" aria-modal="true" aria-labelledby="media-viewer-title" aria-label="عارض الصور" data-i18n-aria="ariaPhotoViewerModal" class="fixed inset-0 bg-black/80 z-[65] hidden flex items-end sm:items-center justify-center sm:p-4 backdrop-blur-sm">
+    <div class="sheet">
+        <div class="sheet-handle"></div>
+        <div class="sheet-header">
+            <h3 id="media-viewer-title" class="t-title text-[var(--text-main)] truncate" data-i18n="photoViewerTitle">معاينة الصورة</h3>
+            <button type="button" data-action="close-media-viewer" aria-label="إغلاق" data-i18n-aria="ariaClose" class="icon-btn shrink-0">
+                <span id="media-viewer-close-icon" aria-hidden="true"></span>
+            </button>
+        </div>
+        <div class="sheet-body modal-scroll space-y-3 text-center">
+            <img id="media-viewer-img" alt="" class="media-full-img mx-auto">
+            <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="mediaPrivacyNotice">قد تحتوي الصور على بيانات شخصية، تبقى على جهازك</p>
+        </div>
+    </div>
+</div>
+<input type="file" id="media-file-input" accept="image/*" data-action="media-file-picked" class="hidden">
 
 <!-- Bottom Navigation (SVG icons, 48dp targets) -->
 <nav aria-label="التنقل الرئيسي" data-i18n-aria="ariaMainNav" class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">

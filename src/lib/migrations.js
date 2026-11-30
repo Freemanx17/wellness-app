@@ -1,9 +1,10 @@
 import { DEFAULT_TIMES } from './constants.js';
 import { MEAL_MODES } from './dose.js';
-import { getDateKey, getStore, isValidHHMM } from './storage.js';
+import { MOOD_LOG_KEY, MOOD_PROMPT_DISMISSED_KEY, normalizeMoodEntry } from './modules.js';
+import { getDateKey, getStore, isValidHHMM, isValidYMD } from './storage.js';
 
 export const SCHEMA_VERSION_KEY = 'wellness_schema_version';
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 function normalizeLegacyMed(med) {
     if (!med || typeof med !== 'object' || Array.isArray(med)) return { med, changed: false };
@@ -116,6 +117,36 @@ export const migrations = [
             const rawConfetti = store.getItem('wellness_confetti_dose');
             if (rawConfetti !== null && rawConfetti !== '0' && rawConfetti !== '1') {
                 store.setItem('wellness_confetti_dose', '1');
+            }
+        }
+    },
+    {
+        version: 4,
+        name: 'normalize_mood_log',
+        up(store) {
+            const rawMood = store.getItem(MOOD_LOG_KEY);
+            if (typeof rawMood === 'string' && rawMood.trim()) {
+                try {
+                    const parsed = JSON.parse(rawMood);
+                    if (Array.isArray(parsed)) {
+                        const normalized = parsed
+                            .map(normalizeMoodEntry)
+                            .filter(Boolean)
+                            .sort((a, b) => b.ts - a.ts);
+                        const nextJson = JSON.stringify(normalized);
+                        if (nextJson !== rawMood) {
+                            store.setItem(MOOD_LOG_KEY, nextJson);
+                        }
+                    } else {
+                        store.setItem(MOOD_LOG_KEY, '[]');
+                    }
+                } catch {
+                    store.setItem(MOOD_LOG_KEY, '[]');
+                }
+            }
+            const rawDismissed = store.getItem(MOOD_PROMPT_DISMISSED_KEY);
+            if (rawDismissed !== null && rawDismissed !== '' && !isValidYMD(String(rawDismissed))) {
+                store.setItem(MOOD_PROMPT_DISMISSED_KEY, '');
             }
         }
     }

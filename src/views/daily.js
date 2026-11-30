@@ -2,14 +2,20 @@ import { CELEBRATION_MSGS, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js'
 import { applyDoseTaken, getDoseMeta, getInventoryStatus } from '../lib/dose.js';
 import { decideDoseFeedback, isCalmModeActive, isReducedMotionActive, playCheckChime } from '../lib/feedback.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
-import { ICONS } from '../lib/icons.js';
+import { ICONS, moodFaceSvg } from '../lib/icons.js';
+import { getCachedPrimaryThumb } from '../lib/media.js';
 import {
+    addMoodEntry,
     addWater,
+    dismissMoodPromptToday,
     getHealthMetrics,
     getWaterConfig,
     getWaterForDate,
+    hasMoodForDate,
     isModuleEnabled,
+    isMoodPromptDismissed,
     METRIC_UNITS,
+    MOOD_STATES,
     saveWaterConfig
 } from '../lib/modules.js';
 import { getNotifyHealthStatus } from '../lib/notifications.js';
@@ -892,6 +898,11 @@ export function renderDailyView() {
             ? `<div class="flex flex-wrap gap-1.5">${invChips}</div>`
             : '';
 
+        const medThumb = getCachedPrimaryThumb('med', med.id);
+        const avatarHtml = medThumb
+            ? `<img src="${esc(medThumb)}" alt="" class="med-thumb-badge">`
+            : `<div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(med)}</div>`;
+
         wrap.innerHTML = `
             <div class="dose-swipe-bg" aria-hidden="true">
                 <span>${esc(swipeActionLabel)}</span>
@@ -900,7 +911,7 @@ export function renderDailyView() {
             <div class="dose-swipe-card ${justPopClass} p-3.5 rounded-2xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] shadow-sm'}">
                 <div class="flex items-center justify-between gap-2.5">
                     <div class="flex items-center gap-3 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
-                        <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(med)}</div>
+                        ${avatarHtml}
                         <div class="min-w-0 flex-1 space-y-0.5">
                             <div class="flex items-baseline gap-1.5 min-w-0">
                                 <h4 class="t-body font-bold truncate ${isChecked ? 'text-emerald-950 dark:text-emerald-100' : 'text-slate-900 dark:text-slate-100'}"><bdi>${esc(med.name)}</bdi></h4>
@@ -957,6 +968,7 @@ export function renderDailyView() {
     const justCompleted = uiState.celebrateNext && isTodayView && complete;
     uiState.celebrateNext = false;
     renderCelebration(isTodayView, meds.length, completedCount, streak, justCompleted);
+    renderMoodDailyCard(now, isTodayView);
 
     renderNextDoseCard(now);
     updateMissedBadge();
@@ -979,6 +991,66 @@ export function renderDailyView() {
         ].some(el => el && !el.classList?.contains('hidden') && String(el.innerHTML || '').trim() !== '');
         dailyMore.classList?.toggle('hidden', !hasMoreContent);
     }
+}
+
+const DAILY_MOOD_LABEL_KEYS = {
+    happy: 'moodHappy',
+    neutral: 'moodNeutral',
+    sad: 'moodSad',
+    frustrated: 'moodFrustrated',
+    very_bad: 'moodVeryBad',
+    exhausted: 'moodExhausted'
+};
+
+export function renderMoodDailyCard(now = new Date(), isTodayView = getDateKey(uiState.currentDate) === getDateKey(now)) {
+    const el = document.getElementById('mood-daily-card');
+    if (!el) return;
+    const todayKey = getDateKey(now);
+    const show = isModuleEnabled('mood') && isTodayView && !hasMoodForDate(todayKey) && !isMoodPromptDismissed(todayKey);
+    if (!show) {
+        el.innerHTML = '';
+        el.classList.add('hidden');
+        return;
+    }
+    const lang = getLang();
+    el.classList.remove('hidden');
+    el.innerHTML = `
+        <div class="card p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="t-body font-extrabold text-[var(--text-main)]">${esc(t('moodDailyPromptTitle', {}, lang))}</h2>
+                <button type="button" data-action="dismiss-mood-prompt" aria-label="${esc(t('ariaDismissMoodPrompt', {}, lang))}" class="icon-btn shrink-0 -me-1.5 -mt-1">
+                    ${ICONS.close}
+                </button>
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                ${MOOD_STATES.map(m => {
+                    const label = t(DAILY_MOOD_LABEL_KEYS[m] || 'moodNeutral', {}, lang);
+                    return `
+                        <button type="button" data-action="quick-log-mood" data-mood="${esc(m)}" class="mood-daily-face-btn">
+                            ${moodFaceSvg(m, 'w-8 h-8')}
+                            <span class="t-caption font-bold text-[var(--text-main)] leading-tight text-center">${esc(label)}</span>
+                        </button>`;
+                }).join('')}
+            </div>
+        </div>`;
+}
+
+export function quickLogDailyMood(mood) {
+    if (!MOOD_STATES.includes(mood)) return;
+    const now = new Date();
+    addMoodEntry({
+        mood,
+        date: getDateKey(now),
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    });
+    showToast(t('toastMoodSaved'), '✅');
+    renderDailyView();
+    if (uiState.currentView === 'mood') uiShell.renderMoodView?.();
+}
+
+export function dismissMoodDailyPrompt() {
+    dismissMoodPromptToday(getDateKey(new Date()));
+    renderDailyView();
 }
 
 function findDoseCardHost(medKey) {

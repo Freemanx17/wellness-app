@@ -1,5 +1,7 @@
 import { KEY_RE } from './constants.js';
+import { MAX_MEDIA_JSON_BYTES, validateBackupMediaItems } from './media.js';
 import { runMigrations } from './migrations.js';
+import { MOOD_STATES } from './modules.js';
 import { BLOOD_TYPES } from './profile.js';
 import { getStore, isValidHHMM, isValidYMD } from './storage.js';
 
@@ -25,14 +27,20 @@ export function buildBackupCode(customStore) {
     return btoa(bin);
 }
 
-export function buildBackupJSON(customStore) {
+export function buildBackupJSON(customStore, opts = {}) {
     const data = collectBackupData(customStore);
-    return JSON.stringify({
+    const payload = {
         app: 'Wellness',
         version: 4,
         exportedAt: new Date().toISOString(),
         data
-    }, null, 2);
+    };
+    if (opts && opts.includeMedia === true && Array.isArray(opts.mediaItems)) {
+        const cleanMedia = validateBackupMediaItems(opts.mediaItems);
+        if (!cleanMedia) throw new Error('Invalid backup media items');
+        payload.media = cleanMedia;
+    }
+    return JSON.stringify(payload, null, 2);
 }
 
 function isPlainObj(x) {
@@ -109,6 +117,8 @@ export function validateBackup(raw) {
             if (!/^\d{10,15}$/.test(v)) return null;
         } else if (k === 'wellness_schema_version') {
             if (!/^\d{1,4}$/.test(v)) return null;
+        } else if (k === 'wellness_mood_prompt_dismissed') {
+            if (v !== '' && !isValidYMD(v)) return null;
         } else {
             let parsed;
             try { parsed = JSON.parse(v); } catch { return null; }
@@ -120,6 +130,8 @@ export function validateBackup(raw) {
                 if (!Array.isArray(parsed) || !parsed.every(a => isPlainObj(a) && typeof a.id === 'string' && a.id.length <= 120 && isValidYMD(a.date) && (a.time === undefined || a.time === '' || isValidHHMM(a.time)) && optStrMax(a.note, 500))) return null;
             } else if (k === 'wellness_health_metrics') {
                 if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && m.id.length <= 120 && typeof m.type === 'string' && m.type.trim().length > 0 && m.type.length <= 40 && typeof m.value === 'string' && m.value.trim().length > 0 && m.value.length <= 60 && isValidYMD(m.date) && (m.time === undefined || m.time === '' || isValidHHMM(m.time)) && optStrMax(m.unit, 30) && optStrMax(m.note, 300))) return null;
+            } else if (k === 'wellness_mood_log') {
+                if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && m.id.trim().length > 0 && m.id.length <= 120 && typeof m.ts === 'number' && Number.isFinite(m.ts) && m.ts > 0 && MOOD_STATES.includes(m.mood) && optStrMax(m.note, 500))) return null;
             } else if (k === 'wellness_modules') {
                 if (!isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else if (k === 'wellness_water_logs') {
@@ -224,7 +236,7 @@ async function deriveBackupAesKey(password, saltBytes, iterations, usages) {
 
 export function isEncryptedBackupPayload(rawText) {
     const txt = String(rawText || '').trim();
-    if (!txt || txt.length > 4500000 || !txt.startsWith('{')) return false;
+    if (!txt || txt.length > MAX_MEDIA_JSON_BYTES || !txt.startsWith('{')) return false;
     try {
         const parsed = JSON.parse(txt);
         return isPlainObj(parsed) && parsed.app === 'Wellness' && parsed.format === ENC_BACKUP_FORMAT;
@@ -260,15 +272,15 @@ export async function encryptBackupJSON(rawPlainJson, password) {
     }, null, 2);
 }
 
-export async function buildEncryptedBackupJSON(password, customStore) {
-    const plainJson = buildBackupJSON(customStore);
+export async function buildEncryptedBackupJSON(password, customStore, opts = {}) {
+    const plainJson = buildBackupJSON(customStore, opts);
     return encryptBackupJSON(plainJson, password);
 }
 
 export async function decryptBackupJSON(rawText, password) {
     const txt = String(rawText || '').trim();
     if (!txt) return { ok: false, reason: 'empty' };
-    if (txt.length > 4500000) return { ok: false, reason: 'invalid' };
+    if (txt.length > MAX_MEDIA_JSON_BYTES) return { ok: false, reason: 'invalid' };
     let parsed;
     try {
         parsed = JSON.parse(txt);
@@ -317,7 +329,7 @@ export async function decryptBackupJSON(rawText, password) {
 export function parseBackupJSON(rawText) {
     const txt = String(rawText || '').trim();
     if (!txt) return { ok: false, reason: 'empty' };
-    if (txt.length > 4500000) return { ok: false, reason: 'invalid' };
+    if (txt.length > MAX_MEDIA_JSON_BYTES) return { ok: false, reason: 'invalid' };
     try {
         const parsed = JSON.parse(txt);
         if (!isPlainObj(parsed)) return { ok: false, reason: 'invalid' };
@@ -333,6 +345,11 @@ export function parseBackupJSON(rawText) {
         }
         const data = validateBackup(raw);
         if (!data) return { ok: false, reason: 'invalid' };
+        if ('media' in parsed) {
+            const media = validateBackupMediaItems(parsed.media);
+            if (!media) return { ok: false, reason: 'invalid' };
+            return { ok: true, data, media };
+        }
         return { ok: true, data };
     } catch {
         return { ok: false, reason: 'invalid' };

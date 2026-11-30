@@ -1,5 +1,5 @@
 import { getDoseLogs } from './dose.js';
-import { getHealthMetrics, isModuleEnabled } from './modules.js';
+import { computeMoodCounts, getHealthMetrics, isModuleEnabled, MOOD_STATES } from './modules.js';
 import { getMedProfile, hasMedProfileData } from './profile.js';
 import { apptDateTime, computeStats, getAppointments } from './schedule.js';
 import { esc, fmtKey, getDateKey, getStartDate, getUserName, readArr, resolveMedIdFromKey } from './storage.js';
@@ -37,7 +37,16 @@ const REPORT_TEXT = {
         bloodType: 'فصيلة الدم',
         allergies: 'الحساسية',
         conditions: 'الأمراض المزمنة',
-        emergency: 'جهة الطوارئ'
+        emergency: 'جهة الطوارئ',
+        moodHeader: 'الحالة المزاجية (آخر 30 يوماً)',
+        moodLabels: {
+            happy: 'سعيد',
+            neutral: 'محايد',
+            sad: 'حزين',
+            frustrated: 'محبط',
+            very_bad: 'سيئ جداً',
+            exhausted: 'منهك'
+        }
     },
     fr: {
         title: name => `📋 Rapport d'observance${name ? ' — ' + name : ''}`,
@@ -69,7 +78,16 @@ const REPORT_TEXT = {
         bloodType: 'Groupe sanguin',
         allergies: 'Allergies',
         conditions: 'Affections chroniques',
-        emergency: 'Contact d’urgence'
+        emergency: 'Contact d’urgence',
+        moodHeader: 'Humeur (30 derniers jours)',
+        moodLabels: {
+            happy: 'Heureux',
+            neutral: 'Neutre',
+            sad: 'Triste',
+            frustrated: 'Frustré',
+            very_bad: 'Très mal',
+            exhausted: 'Épuisé'
+        }
     },
     en: {
         title: name => `📋 Medication Adherence Report${name ? ' — ' + name : ''}`,
@@ -101,7 +119,16 @@ const REPORT_TEXT = {
         bloodType: 'Blood Type',
         allergies: 'Allergies',
         conditions: 'Conditions',
-        emergency: 'Emergency Contact'
+        emergency: 'Emergency Contact',
+        moodHeader: 'Mood (Last 30 days)',
+        moodLabels: {
+            happy: 'Happy',
+            neutral: 'Neutral',
+            sad: 'Sad',
+            frustrated: 'Frustrated',
+            very_bad: 'Very bad',
+            exhausted: 'Exhausted'
+        }
     }
 };
 
@@ -202,6 +229,19 @@ export function buildDoctorReport({ days = 30, now = new Date(), store, startDat
                 const label = (L.metricNames && L.metricNames[m.type]) || m.type;
                 lines.push(`• ${fmtKey(m.date)} ${m.time || ''}: ${label} — ${m.value} ${m.unit || ''}${m.note ? ' (' + m.note + ')' : ''}`.trim());
             });
+        }
+    }
+
+    if (isModuleEnabled('mood', store)) {
+        const moodCounts = computeMoodCounts(days, { now, store });
+        if (moodCounts.total > 0) {
+            lines.push('━━━━━━━━━━━━', L.moodHeader);
+            for (const m of MOOD_STATES) {
+                const c = moodCounts[m] || 0;
+                if (c > 0) {
+                    lines.push(`• ${(L.moodLabels && L.moodLabels[m]) || m}: ${c}`);
+                }
+            }
         }
     }
 

@@ -82,11 +82,12 @@ test('D4: 3-language i18n parity and emoji-free Calendar/Care tab labels', () =>
         appointments: 'care',
         notes: 'care',
         metrics: 'care',
+        mood: 'care',
         reports: 'care'
     });
 
     const expectedNavCare = { ar: 'الرعاية', fr: 'Soins', en: 'Care' };
-    const tabKeys = ['tabMonthly', 'tabWeekly', 'tabAppointments', 'tabNotes', 'tabMetrics', 'tabReports'];
+    const tabKeys = ['tabMonthly', 'tabWeekly', 'tabAppointments', 'tabNotes', 'tabMetrics', 'tabMood', 'tabReports'];
     const d4Keys = ['todayTag', 'addItemBtn', 'noMedsDayShort', 'ariaCareView', 'ariaReportsView', 'statsCardTitle', 'reportCardTitle', 'addMetricSheetTitle'];
 
     for (const lang of ['ar', 'fr', 'en']) {

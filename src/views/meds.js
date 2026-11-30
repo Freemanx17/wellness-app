@@ -2,6 +2,7 @@ import { DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
 import { getDoseMeta, getInventoryStatus } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
+import { getCachedPrimaryThumb } from '../lib/media.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import { expandSlots, medOccursOn } from '../lib/schedule.js';
 import { daysBetween, esc, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from '../lib/storage.js';
@@ -151,8 +152,13 @@ function renderMedListItem(m, lang, dict) {
         ? `<div class="flex flex-wrap items-center gap-1.5">${badges}</div>`
         : (m.desc ? `<p class="t-caption text-slate-600 dark:text-slate-300 truncate"><bdi>${esc(m.desc)}</bdi></p>` : '');
 
+    const medThumb = getCachedPrimaryThumb('med', m.id);
+    const avatarHtml = medThumb
+        ? `<img src="${esc(medThumb)}" alt="" class="med-thumb-badge">`
+        : `<div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(m)}</div>`;
+
     return `<div role="button" tabindex="0" data-action="open-detail" data-id="${esc(m.id)}" class="card p-3.5 flex items-center gap-3 cursor-pointer min-h-[68px] hover:border-[var(--color-primary)]/40 transition-colors">
-        <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(m)}</div>
+        ${avatarHtml}
         <div class="flex-1 min-w-0 space-y-1">
             <div class="flex items-baseline justify-between gap-2 min-w-0">
                 <h4 class="t-body font-bold text-slate-900 dark:text-slate-100 truncate min-w-0"><bdi>${esc(m.name)}</bdi></h4>

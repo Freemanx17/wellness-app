@@ -27,6 +27,16 @@ import {
     markAllInboxRead,
     markInboxRead
 } from '../lib/inbox.js';
+import {
+    captureMediaViaCapacitor,
+    defaultMediaRepo,
+    getCachedMediaForOwner,
+    MAX_MEDIA_PER_ITEM,
+    removeCachedMedia,
+    removeCachedOwnerMedia,
+    resizeImageToMediaPayloads,
+    upsertCachedMedia
+} from '../lib/media.js';
 import { enableNotifications, fetchDeliveredNotifications, isDoseResolved } from '../lib/notifications.js';
 import { getMedProfile, hasMedProfileData } from '../lib/profile.js';
 import { apptDateTime, getAppointments, getMedsForDate, orderedWeekdays } from '../lib/schedule.js';
@@ -173,11 +183,19 @@ export function openDetailModal(medId, medKey = null) {
     const refillInput = document.getElementById('detail-refill-qty');
     if (refillInput) refillInput.value = '';
 
+    renderDetailPhotos(med.id, lang);
+
     const editBtn = document.getElementById('modal-edit-btn');
     editBtn.classList.remove('hidden');
     editBtn.onclick = () => openEditMed(med.id);
 
     openModal('detail-modal');
+    defaultMediaRepo.listByOwner('med', med.id).then(items => {
+        if (items.length || getCachedMediaForOwner('med', med.id).length) {
+            for (const it of items) upsertCachedMedia(it);
+            if (uiState.detailContext?.medId === med.id) renderDetailPhotos(med.id);
+        }
+    }).catch(() => {});
 }
 
 export function refillMedFromModal() {
@@ -261,7 +279,7 @@ export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' }
     openModal('add-modal');
 }
 
-export function openAddFromScan({ name = '', type = 'pill', strength = '', expiryDate = '', stock = '' } = {}) {
+export function openAddFromScan({ name = '', type = 'pill', strength = '', expiryDate = '', stock = '', saveBoxPhoto = false, boxPhotos = [] } = {}) {
     initAddForm();
     uiState.editingMedId = null;
     const g = x => document.getElementById(x);
@@ -285,6 +303,16 @@ export function openAddFromScan({ name = '', type = 'pill', strength = '', expir
     if (stockSec && String(stock || '').trim() !== '') stockSec.open = true;
     const advSec = g('add-advanced-section');
     if (advSec && isValidYMD(expiryDate)) advSec.open = true;
+
+    if (saveBoxPhoto === true && Array.isArray(boxPhotos) && boxPhotos.length > 0) {
+        uiState.pendingMedPhotos = boxPhotos
+            .slice(0, MAX_MEDIA_PER_ITEM)
+            .filter(p => p && p.fullDataUrl)
+            .map(p => ({ ...p, isPending: true }));
+        renderMedFormPhotos();
+        const photosSec = g('add-photos-section');
+        if (photosSec && uiState.pendingMedPhotos.length > 0) photosSec.open = true;
+    }
 
     const alertBox = g('add-guide-prescription-alert');
     if (alertBox) {
@@ -339,6 +367,20 @@ export function openEditMed(id) {
     if (stockSec) stockSec.open = typeof m.stock === 'number' && Number.isFinite(m.stock);
     const advSec = g('add-advanced-section');
     if (advSec) advSec.open = (Boolean(m.meal) && m.meal !== 'any') || Boolean(m.expiryDate) || Boolean(m.confirm);
+    const existingPhotos = getCachedMediaForOwner('med', id);
+    uiState.pendingMedPhotos = existingPhotos.map(p => ({ ...p, isPending: false }));
+    renderMedFormPhotos();
+    const photosSec = g('add-photos-section');
+    if (photosSec) photosSec.open = existingPhotos.length > 0;
+    defaultMediaRepo.listByOwner('med', id).then(items => {
+        if (uiState.editingMedId !== id) return;
+        for (const it of items) upsertCachedMedia(it);
+        if (items.length && !uiState.pendingMedPhotos.some(x => x.isPending)) {
+            uiState.pendingMedPhotos = items.map(p => ({ ...p, isPending: false }));
+            renderMedFormPhotos();
+            if (photosSec) photosSec.open = true;
+        }
+    }).catch(() => {});
     g('add-modal-title').innerText = t('editMedModalTitle');
     g('btn-save-med').innerText = t('saveChanges');
     openModal('add-modal');
@@ -376,7 +418,7 @@ function initAddForm() {
     document.getElementById('custom-expiry').value = '';
     syncExpiryDateEmptyState();
     document.getElementById('custom-confirm').checked = false;
-    ['add-schedule-section', 'add-stock-section', 'add-advanced-section'].forEach(secId => {
+    ['add-schedule-section', 'add-stock-section', 'add-advanced-section', 'add-photos-section'].forEach(secId => {
         const sec = document.getElementById(secId);
         if (sec) {
             sec.open = false;
@@ -388,7 +430,9 @@ function initAddForm() {
     uiState.addDays = [];
     uiState.addSlots = [1];
     uiState.addTimes = {};
+    uiState.pendingMedPhotos = [];
     renderAddSlots();
+    renderMedFormPhotos();
     setAddMode('daily');
 }
 
@@ -599,22 +643,31 @@ export function saveCustomMed() {
     } else {
         list.push(medObj);
     }
+    const pendingPhotos = (uiState.pendingMedPhotos || []).slice(0, MAX_MEDIA_PER_ITEM);
     uiState.editingMedId = null;
+    uiState.pendingMedPhotos = [];
     safeSet('customMeds', JSON.stringify(list));
     closeAddModal();
     showToast(t(wasEdit ? 'toastMedUpdated' : 'toastMedAdded', {}, lang), '💊');
+    syncOwnerMediaList(defaultMediaRepo, 'med', medObj.id, pendingPhotos).then(() => {
+        uiShell.renderDailyView?.();
+        if (!document.getElementById('view-meds')?.classList.contains('hidden')) uiShell.renderMedsList?.();
+    }).catch(() => {});
     uiShell.renderDailyView();
-    if (!document.getElementById('view-meds').classList.contains('hidden')) uiShell.renderMedsList();
+    if (!document.getElementById('view-meds')?.classList.contains('hidden')) uiShell.renderMedsList();
 }
 
-export function deleteCustomMed(id, name) {
+export function deleteCustomMed(id, name, opts = {}) {
     closeDetailModal();
     showCustomConfirm(t('deleteMedTitle'), t('deleteMedText', { name }), () => {
+        const repo = opts.mediaRepo || defaultMediaRepo;
         const list = readArr('customMeds').filter(m => m.id !== id);
         safeSet('customMeds', JSON.stringify(list));
+        removeCachedOwnerMedia('med', id);
+        void repo.deleteByOwner('med', id).catch(() => {});
         showToast(t('toastMedDeleted'), '🗑️');
         uiShell.renderDailyView();
-        if (!document.getElementById('view-meds').classList.contains('hidden')) uiShell.renderMedsList();
+        if (!document.getElementById('view-meds')?.classList.contains('hidden')) uiShell.renderMedsList();
     });
 }
 
@@ -752,7 +805,7 @@ export async function submitBackupPassModal() {
         closeBackupPassModal();
         const inlinePwd = document.getElementById('backup-json-password');
         if (inlinePwd) inlinePwd.value = '';
-        uiShell.applyResolvedSnapshot(dec.data);
+        uiShell.applyResolvedSnapshot(dec.data, dec.media);
         return;
     }
     if (dec.reason === 'wrong_password') {
@@ -1228,6 +1281,11 @@ export function markNotificationInboxRead(notif, extra = {}) {
 }
 
 export function closeTopModal() {
+    const mediaViewerModal = document.getElementById('media-viewer-modal');
+    if (mediaViewerModal && !mediaViewerModal.classList.contains('hidden')) {
+        closeMediaViewer();
+        return true;
+    }
     const confirmModal = document.getElementById('custom-confirm-modal');
     if (confirmModal && !confirmModal.classList.contains('hidden')) {
         cancelCustomConfirm();
@@ -1261,6 +1319,11 @@ export function closeTopModal() {
     const metricFormModal = document.getElementById('metric-form-modal');
     if (metricFormModal && !metricFormModal.classList.contains('hidden')) {
         closeModal(metricFormModal);
+        return true;
+    }
+    const moodFormModal = document.getElementById('mood-form-modal');
+    if (moodFormModal && !moodFormModal.classList.contains('hidden')) {
+        closeModal(moodFormModal);
         return true;
     }
     const calendarDayModal = document.getElementById('calendar-day-modal');
@@ -1311,4 +1374,299 @@ export function closeTopModal() {
         return true;
     }
     return false;
+}
+
+export async function syncOwnerMediaList(repo = defaultMediaRepo, ownerType, ownerId, desiredList = []) {
+    const cleanDesired = (Array.isArray(desiredList) ? desiredList : [])
+        .filter(p => p && p.fullDataUrl)
+        .slice(0, MAX_MEDIA_PER_ITEM);
+    const existing = await repo.listByOwner(ownerType, ownerId);
+    const existingIds = new Set(existing.map(x => x.id));
+    const keptExistingIds = new Set(
+        cleanDesired
+            .filter(p => p.id && !p.isPending && existingIds.has(p.id))
+            .map(p => p.id)
+    );
+
+    for (const row of existing) {
+        if (!keptExistingIds.has(row.id)) {
+            await repo.deleteById(row.id);
+            removeCachedMedia(row.id, ownerType, ownerId);
+        }
+    }
+
+    for (const item of cleanDesired) {
+        if (item.id && !item.isPending && keptExistingIds.has(item.id)) {
+            upsertCachedMedia(item);
+            continue;
+        }
+        const saved = await repo.addMedia({
+            ownerType,
+            ownerId,
+            fullDataUrl: item.fullDataUrl,
+            thumbDataUrl: item.thumbDataUrl,
+            width: item.width,
+            height: item.height,
+            mime: item.mime,
+            bytes: item.bytes
+        });
+        upsertCachedMedia(saved);
+    }
+    return repo.listByOwner(ownerType, ownerId);
+}
+
+export function renderMedFormPhotos(lang = getLang()) {
+    const summaryEl = typeof document !== 'undefined' ? document.getElementById('med-form-photos-summary') : null;
+    const box = typeof document !== 'undefined' ? document.getElementById('med-form-photos-box') : null;
+    const list = uiState.pendingMedPhotos || [];
+    if (summaryEl) {
+        summaryEl.innerText = list.length > 0 ? t('photosCountBadge', { count: list.length }, lang) : '';
+    }
+    if (!box) return;
+    const atLimit = list.length >= MAX_MEDIA_PER_ITEM;
+    const gridHtml = list.length > 0
+        ? `<div class="media-thumb-grid">${list.map((p, idx) => `
+            <div class="media-thumb-card">
+                <button type="button" data-action="open-media-viewer" data-pending-target="med-form" data-index="${idx}" aria-label="${esc(t('photoViewFullAria', {}, lang))}" class="w-full h-full block">
+                    <img src="${esc(p.thumbDataUrl || p.fullDataUrl)}" alt="" class="media-thumb-img">
+                </button>
+                <button type="button" data-action="delete-med-form-photo" data-index="${idx}" aria-label="${esc(t('photoDeleteBtn', {}, lang))}" class="media-delete-overlay">${ICONS.trash}</button>
+            </div>`).join('')}</div>`
+        : '';
+
+    box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <span class="t-caption text-[var(--text-muted)]">${esc(t('photoCapHint', {}, lang))}</span>
+            <span class="t-caption font-bold text-[var(--color-primary-text)] tabular-nums">${esc(t('photosCountBadge', { count: list.length }, lang))}</span>
+        </div>
+        ${gridHtml}
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-action="add-med-photo" data-source="CAMERA" ${atLimit ? 'disabled' : ''} class="btn-secondary t-caption ${atLimit ? 'opacity-50 cursor-not-allowed' : ''}">
+                <span aria-hidden="true">${ICONS.camera}</span>
+                <span>${esc(t('photoAddCameraBtn', {}, lang))}</span>
+            </button>
+            <button type="button" data-action="add-med-photo" data-source="PHOTOS" ${atLimit ? 'disabled' : ''} class="btn-secondary t-caption ${atLimit ? 'opacity-50 cursor-not-allowed' : ''}">
+                <span aria-hidden="true">${ICONS.image}</span>
+                <span>${esc(t('photoAddGalleryBtn', {}, lang))}</span>
+            </button>
+        </div>
+        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('mediaPrivacyNotice', {}, lang))}</p>
+    `;
+}
+
+export function renderDetailPhotos(medId, lang = getLang()) {
+    const box = typeof document !== 'undefined' ? document.getElementById('detail-photos-box') : null;
+    if (!box) return;
+    const list = getCachedMediaForOwner('med', medId);
+    const atLimit = list.length >= MAX_MEDIA_PER_ITEM;
+    const galleryHtml = list.length > 0
+        ? `<div class="space-y-2.5">${list.map(p => `
+            <div class="media-detail-card">
+                <button type="button" data-action="open-media-viewer" data-owner-type="med" data-owner-id="${esc(medId)}" data-media-id="${esc(p.id)}" aria-label="${esc(t('photoViewFullAria', {}, lang))}" class="w-full block">
+                    <img src="${esc(p.fullDataUrl || p.thumbDataUrl)}" alt="" class="media-detail-img">
+                </button>
+                <button type="button" data-action="delete-detail-photo" data-media-id="${esc(p.id)}" data-med-id="${esc(medId)}" aria-label="${esc(t('photoDeleteBtn', {}, lang))}" class="media-delete-overlay">${ICONS.trash}</button>
+            </div>`).join('')}</div>`
+        : '';
+
+    box.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <span class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('medPhotosTitle', {}, lang))}</span>
+            <span class="t-caption font-bold text-[var(--color-primary-text)] tabular-nums">${esc(t('photosCountBadge', { count: list.length }, lang))}</span>
+        </div>
+        ${galleryHtml}
+        <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-action="add-detail-photo" data-source="CAMERA" ${atLimit ? 'disabled' : ''} class="btn-secondary t-caption ${atLimit ? 'opacity-50 cursor-not-allowed' : ''}">
+                <span aria-hidden="true">${ICONS.camera}</span>
+                <span>${esc(t('photoAddCameraBtn', {}, lang))}</span>
+            </button>
+            <button type="button" data-action="add-detail-photo" data-source="PHOTOS" ${atLimit ? 'disabled' : ''} class="btn-secondary t-caption ${atLimit ? 'opacity-50 cursor-not-allowed' : ''}">
+                <span aria-hidden="true">${ICONS.image}</span>
+                <span>${esc(t('photoAddGalleryBtn', {}, lang))}</span>
+            </button>
+        </div>
+        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('mediaPrivacyNotice', {}, lang))}</p>
+    `;
+}
+
+export function deleteMedFormPhoto(index) {
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0 || !Array.isArray(uiState.pendingMedPhotos)) return;
+    uiState.pendingMedPhotos = uiState.pendingMedPhotos.filter((_, pos) => pos !== i);
+    renderMedFormPhotos();
+}
+
+export async function deleteDetailMedia(mediaId, medIdOverride = null, opts = {}) {
+    if (!mediaId) return false;
+    const repo = opts.mediaRepo || defaultMediaRepo;
+    const medId = medIdOverride || uiState.detailContext?.medId || '';
+    removeCachedMedia(mediaId, 'med', medId);
+    await repo.deleteById(mediaId);
+    if (uiState.detailContext?.medId === medId) {
+        renderDetailPhotos(medId);
+    }
+    uiShell.renderDailyView?.();
+    if (uiState.currentView === 'meds') uiShell.renderMedsList?.();
+    showToast(t('photoDeletedToast'), '🗑️');
+    return true;
+}
+
+export async function applyCapturedMediaPayload(target, payload, opts = {}) {
+    if (!payload || !payload.fullDataUrl) return false;
+    const lang = opts.lang || getLang();
+    const repo = opts.mediaRepo || defaultMediaRepo;
+
+    if (target === 'med-form') {
+        const cur = uiState.pendingMedPhotos || [];
+        if (cur.length >= MAX_MEDIA_PER_ITEM) {
+            showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+            return false;
+        }
+        uiState.pendingMedPhotos = [...cur, { ...payload, isPending: true }];
+        renderMedFormPhotos(lang);
+        const sec = typeof document !== 'undefined' ? document.getElementById('add-photos-section') : null;
+        if (sec) sec.open = true;
+        showToast(t('photoAddedToast', {}, lang), '📷');
+        return true;
+    }
+
+    if (target === 'note-form') {
+        const cur = uiState.pendingNotePhotos || [];
+        if (cur.length >= MAX_MEDIA_PER_ITEM) {
+            showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+            return false;
+        }
+        uiState.pendingNotePhotos = [...cur, { ...payload, isPending: true }];
+        uiShell.renderNoteFormPhotos?.(lang);
+        showToast(t('photoAddedToast', {}, lang), '📷');
+        return true;
+    }
+
+    if (target === 'detail') {
+        const medId = opts.medId || uiState.detailContext?.medId;
+        if (!medId) return false;
+        const cur = getCachedMediaForOwner('med', medId);
+        if (cur.length >= MAX_MEDIA_PER_ITEM) {
+            showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+            return false;
+        }
+        const saved = await repo.addMedia({
+            ownerType: 'med',
+            ownerId: medId,
+            fullDataUrl: payload.fullDataUrl,
+            thumbDataUrl: payload.thumbDataUrl,
+            width: payload.width,
+            height: payload.height,
+            mime: payload.mime,
+            bytes: payload.bytes
+        });
+        upsertCachedMedia(saved);
+        if (uiState.detailContext?.medId === medId) {
+            renderDetailPhotos(medId, lang);
+        }
+        uiShell.renderDailyView?.();
+        if (uiState.currentView === 'meds') uiShell.renderMedsList?.();
+        showToast(t('photoAddedToast', {}, lang), '📷');
+        return true;
+    }
+
+    return false;
+}
+
+export async function triggerMediaCapture({ target = 'med-form', source = 'PHOTOS' } = {}, opts = {}) {
+    const lang = opts.lang || getLang();
+    const medId = opts.medId || uiState.detailContext?.medId || null;
+    const count = target === 'med-form'
+        ? (uiState.pendingMedPhotos || []).length
+        : target === 'note-form'
+            ? (uiState.pendingNotePhotos || []).length
+            : (medId ? getCachedMediaForOwner('med', medId).length : 0);
+
+    if (count >= MAX_MEDIA_PER_ITEM) {
+        showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+        return { ok: false, reason: 'max-reached' };
+    }
+
+    try {
+        const cap = await captureMediaViaCapacitor(source, opts.plugins);
+        if (cap.payload) {
+            await applyCapturedMediaPayload(target, cap.payload, { ...opts, medId, lang });
+            return { ok: true, payload: cap.payload };
+        }
+        if (cap.cancelled) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        if (cap.fallbackWeb && typeof document !== 'undefined') {
+            uiState.mediaPickContext = { target, source, medId };
+            const fileInp = document.getElementById('media-file-input');
+            if (fileInp) {
+                if (source === 'CAMERA') fileInp.setAttribute?.('capture', 'environment');
+                else fileInp.removeAttribute?.('capture');
+                fileInp.value = '';
+                fileInp.click();
+                return { ok: false, reason: 'web-file-picker' };
+            }
+        }
+        return { ok: false, reason: 'unavailable' };
+    } catch (err) {
+        const msg = String(err?.message || err || '').toLowerCase();
+        if (msg.includes('cancel')) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        showToast(t('photoLoadFailedToast', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    }
+}
+
+export async function handleMediaFilePicked(inputEl, opts = {}) {
+    const lang = opts.lang || getLang();
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    const ctx = uiState.mediaPickContext || { target: 'med-form', source: 'PHOTOS' };
+    uiState.mediaPickContext = null;
+    if (!file) return null;
+    try {
+        const payload = await (opts.resizeFn || resizeImageToMediaPayloads)(file);
+        const ok = await applyCapturedMediaPayload(ctx.target, payload, { ...opts, medId: ctx.medId, lang });
+        return { ok, payload };
+    } catch {
+        showToast(t('photoLoadFailedToast', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        if (inputEl) inputEl.value = '';
+    }
+}
+
+export function openMediaViewer(src) {
+    if (!src || typeof document === 'undefined') return false;
+    const img = document.getElementById('media-viewer-img');
+    const modal = document.getElementById('media-viewer-modal');
+    if (!img || !modal) return false;
+    img.src = src;
+    openModal(modal);
+    return true;
+}
+
+export function openMediaViewerFromTrigger(el) {
+    if (!el || !el.dataset) return false;
+    const ds = el.dataset;
+    let src = ds.src || '';
+    if (!src && ds.pendingTarget === 'med-form') {
+        const item = (uiState.pendingMedPhotos || [])[Number(ds.index)];
+        src = item ? (item.fullDataUrl || item.thumbDataUrl || '') : '';
+    } else if (!src && ds.pendingTarget === 'note-form') {
+        const item = (uiState.pendingNotePhotos || [])[Number(ds.index)];
+        src = item ? (item.fullDataUrl || item.thumbDataUrl || '') : '';
+    } else if (!src && ds.ownerType && ds.ownerId) {
+        const list = getCachedMediaForOwner(ds.ownerType, ds.ownerId);
+        const item = ds.mediaId ? list.find(x => x.id === ds.mediaId) : list[0];
+        src = item ? (item.fullDataUrl || item.thumbDataUrl || '') : '';
+    }
+    return openMediaViewer(src);
+}
+
+export function closeMediaViewer() {
+    if (typeof document === 'undefined') return;
+    const img = document.getElementById('media-viewer-img');
+    if (img) img.removeAttribute?.('src');
+    closeModal('media-viewer-modal');
 }

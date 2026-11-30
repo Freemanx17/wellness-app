@@ -2,6 +2,7 @@ import { TAB_GROUPS } from './constants.js';
 import { applyDoseTaken } from './dose.js';
 import { applyDocumentDirection, getDict, getLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
+import { hydrateMediaCache } from './media.js';
 import { isModuleEnabled } from './modules.js';
 import { canShare } from './native.js';
 import {
@@ -21,10 +22,12 @@ import {
     checkNotifyHealth,
     completeSlotDoses,
     dismissDailyTip,
+    dismissMoodDailyPrompt,
     focusDoseCard,
     focusWaterCard,
     goToMissedDay,
     goToToday,
+    quickLogDailyMood,
     renderDailyView,
     renderUpcoming,
     renderWaterCard,
@@ -91,27 +94,36 @@ import { changeMonth, closeCalendarDaySheet, openCalendarDayInDaily, openCalenda
 import {
     closeApptSheet,
     closeMetricSheet,
+    closeMoodSheet,
     closeNoteSheet,
     deleteAppointment,
     deleteMetric,
+    deleteMood,
     deleteNote,
+    deleteNoteFormPhoto,
     editAppointment,
     editNote,
     focusApptCard,
     initApptView,
     initMetricsView,
+    initMoodView,
     initNotesView,
     openApptSheet,
     openMetricSheet,
+    openMoodSheet,
     openNoteSheet,
     renderApptList,
     renderMetricsList,
+    renderMoodView,
+    renderNoteFormPhotos,
     renderNotesList,
     resetApptForm,
     resetNoteForm,
     saveAppointment,
     saveMetric,
+    saveMoodFromSheet,
     saveStructuredNote,
+    selectMoodChoice,
     updateMetricPlaceholder
 } from '../views/care.js';
 import {
@@ -159,6 +171,7 @@ import {
     toggleConfettiDosePref,
     toggleDrugGuideAutoUpdate,
     toggleDrugGuideWifiOnly,
+    toggleBackupMediaWarning,
     toggleModule,
     toggleRem2,
     toggleReportEdit,
@@ -181,9 +194,13 @@ import {
     closeDetailModal,
     closeEmergencyCard,
     closeInboxModal,
+    closeMediaViewer,
     closeSetup,
     closeTopModal,
+    deleteDetailMedia,
+    deleteMedFormPhoto,
     deleteSingleInboxEntry,
+    handleMediaFilePicked,
     isPinLockVisible,
     markAllInboxEntriesRead,
     markNotificationInboxRead,
@@ -195,6 +212,7 @@ import {
     openEmergencyCard,
     openInboxEntry,
     openInboxModal,
+    openMediaViewerFromTrigger,
     openSetup,
     recordNotificationToInbox,
     refillMedFromModal,
@@ -209,7 +227,9 @@ import {
     skipDoseFromModal,
     submitBackupPassModal,
     syncExpiryDateEmptyState,
+    syncOwnerMediaList,
     syncStateToInbox,
+    triggerMediaCapture,
     unlockWithPin,
     updateAddSchedSummary,
     updateInboxBadge,
@@ -324,6 +344,7 @@ function injectStaticIcons() {
         'appt-close-icon': ICONS.close,
         'note-close-icon': ICONS.close,
         'metric-close-icon': ICONS.close,
+        'mood-close-icon': ICONS.close,
         'calendar-day-close-icon': ICONS.close,
         'dg-search-icon': ICONS.search,
         'dg-detail-close-icon': ICONS.close,
@@ -331,7 +352,9 @@ function injectStaticIcons() {
         'add-sched-chev': ICONS.chevronDown,
         'add-stock-chev': ICONS.chevronDown,
         'add-adv-chev': ICONS.chevronDown,
+        'add-photos-chev': ICONS.chevronDown,
         'detail-close-icon': ICONS.close,
+        'media-viewer-close-icon': ICONS.close,
         'backup-pass-close-icon': ICONS.close,
         'inbox-close-icon': ICONS.close,
         'inbox-modal-icon': ICONS.bell,
@@ -418,7 +441,7 @@ export function openSettings(section) {
 
 function updateNav(v) {
     const ids = ['daily', 'meds', 'monthly', 'appointments', 'settings'];
-    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments', reports: 'appointments', 'drug-guide': 'meds' };
+    const map = { weekly: 'monthly', notes: 'appointments', metrics: 'appointments', mood: 'appointments', reports: 'appointments', 'drug-guide': 'meds' };
     const active = map[v] || v;
     ids.forEach(id => {
         const el = document.getElementById('nav-' + id);
@@ -444,6 +467,7 @@ function fillTabs(v) {
     if (!slot) return;
     const careTabs = [['appointments', t('tabAppointments')], ['notes', t('tabNotes')]];
     if (isModuleEnabled('metrics')) careTabs.push(['metrics', t('tabMetrics')]);
+    if (isModuleEnabled('mood')) careTabs.push(['mood', t('tabMood')]);
     careTabs.push(['reports', t('tabReports')]);
     const tabsByGroup = {
         cal: [['monthly', t('tabMonthly')], ['weekly', t('tabWeekly')]],
@@ -456,10 +480,11 @@ function fillTabs(v) {
 
 export function switchView(viewName, opts = {}) {
     if (viewName === 'drug-guide' && !isModuleEnabled('drugGuide')) viewName = 'meds';
+    if (viewName === 'mood' && !isModuleEnabled('mood')) viewName = 'appointments';
     if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
     uiState.currentView = viewName;
     clearBackupBoxes();
-    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'reports', 'drug-guide'].forEach(v => {
+    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'mood', 'reports', 'drug-guide'].forEach(v => {
         const el = document.getElementById(`view-${v}`);
         if (el) el.classList.add('hidden');
     });
@@ -478,6 +503,7 @@ export function switchView(viewName, opts = {}) {
     if (viewName === 'notes') initNotesView();
     if (viewName === 'meds') renderMedsList();
     if (viewName === 'metrics') initMetricsView();
+    if (viewName === 'mood') initMoodView();
     if (viewName === 'reports') {
         renderStats();
         updateReportEditUI();
@@ -644,6 +670,8 @@ registerShellHandlers({
     renderApptList,
     initMetricsView,
     renderMetricsList,
+    initMoodView,
+    renderMoodView,
     updateApptAlert,
     updateMissedBadge,
     updateInventoryAlert,
@@ -678,7 +706,9 @@ registerShellHandlers({
     updateMedsDrugGuideVisibility,
     updateMedsScannerVisibility,
     renderDrugGuideResults,
-    renderDrugGuideDetail
+    renderDrugGuideDetail,
+    syncOwnerMediaList,
+    renderNoteFormPhotos
 });
 
 export function bindEvents() {
@@ -700,8 +730,10 @@ export function bindEvents() {
         'appt-form-modal': closeApptSheet,
         'note-form-modal': closeNoteSheet,
         'metric-form-modal': closeMetricSheet,
+        'mood-form-modal': closeMoodSheet,
         'profile-form-modal': closeProfileSheet,
-        'calendar-day-modal': closeCalendarDaySheet
+        'calendar-day-modal': closeCalendarDaySheet,
+        'media-viewer-modal': closeMediaViewer
     };
 
     document.addEventListener('click', (e) => {
@@ -762,6 +794,13 @@ export function bindEvents() {
             case 'delete-appt': deleteAppointment(el.dataset.id); break;
             case 'open-metric-sheet': openMetricSheet(); break;
             case 'close-metric-sheet': closeMetricSheet(); break;
+            case 'open-mood-sheet': openMoodSheet(); break;
+            case 'close-mood-sheet': closeMoodSheet(); break;
+            case 'select-mood-choice': selectMoodChoice(el.dataset.mood); break;
+            case 'save-mood': saveMoodFromSheet(); break;
+            case 'delete-mood': deleteMood(el.dataset.id); break;
+            case 'quick-log-mood': quickLogDailyMood(el.dataset.mood); break;
+            case 'dismiss-mood-prompt': dismissMoodDailyPrompt(); break;
             case 'toggle-section': toggleSection(el.dataset.section); break;
             case 'test-notify': testNotification(showToast); break;
             case 'open-setup': openSetup(); break;
@@ -846,6 +885,14 @@ export function bindEvents() {
             case 'scan-confirm': confirmScannedMed({ explicitConfirm: true }); break;
             case 'scan-again': scanAnotherBox({ keepSession: el.dataset.keepSession === 'true' }); break;
             case 'close-scan-review': closeScanReviewModal(); break;
+            case 'add-med-photo': triggerMediaCapture({ target: 'med-form', source: el.dataset.source || 'PHOTOS' }); break;
+            case 'add-detail-photo': triggerMediaCapture({ target: 'detail', source: el.dataset.source || 'PHOTOS' }); break;
+            case 'add-note-photo': triggerMediaCapture({ target: 'note-form', source: el.dataset.source || 'PHOTOS' }); break;
+            case 'delete-med-form-photo': deleteMedFormPhoto(el.dataset.index); break;
+            case 'delete-detail-photo': deleteDetailMedia(el.dataset.mediaId, el.dataset.medId); break;
+            case 'delete-note-form-photo': deleteNoteFormPhoto(el.dataset.index); break;
+            case 'open-media-viewer': openMediaViewerFromTrigger(el); break;
+            case 'close-media-viewer': closeMediaViewer(); break;
             default: break;
         }
     });
@@ -871,6 +918,8 @@ export function bindEvents() {
         else if (action === 'save-user-name') saveUserName();
         else if (action === 'import-json-file') handleImportJsonFile(el);
         else if (action === 'scan-image-file') runImageFileScan(el);
+        else if (action === 'media-file-picked') handleMediaFilePicked(el);
+        else if (action === 'toggle-backup-media') toggleBackupMediaWarning();
     });
 
     const scanReviewModal = document.getElementById('scan-review-modal');
@@ -998,6 +1047,11 @@ export function initApp() {
     updateMedsDrugGuideVisibility();
     updateMedsScannerVisibility();
     renderDailyView();
+    hydrateMediaCache().then(() => {
+        renderDailyView();
+        if (uiState.currentView === 'meds') renderMedsList();
+        if (uiState.currentView === 'notes') renderNotesList();
+    }).catch(() => {});
     syncStateToInbox();
     showPinLockIfNeeded();
     bumpActivity();

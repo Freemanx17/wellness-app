@@ -57,7 +57,7 @@ test('migration v1 normalizes legacy customMeds and wellness_notes without losin
     const res = runMigrations(legacyStore);
     assert.equal(res.fromVersion, 0);
     assert.equal(res.toVersion, CURRENT_SCHEMA_VERSION);
-    assert.deepEqual(res.applied, [1, 2, 3]);
+    assert.deepEqual(res.applied, [1, 2, 3, 4]);
     assert.equal(legacyStore.getItem(SCHEMA_VERSION_KEY), String(CURRENT_SCHEMA_VERSION));
 
     const meds = JSON.parse(legacyStore.getItem('customMeds'));

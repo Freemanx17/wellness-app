@@ -1,8 +1,9 @@
-import { getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from './storage.js';
+import { getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeGet, safeSet } from './storage.js';
 
 export const DEFAULT_MODULES = {
     water: false,
     metrics: false,
+    mood: true,
     drugGuide: false,
     scanner: false,
     streak: true,
@@ -203,4 +204,178 @@ export function getMetricsSummary(type, customStore) {
         min,
         max
     };
+}
+
+export const MOOD_LOG_KEY = 'wellness_mood_log';
+export const MOOD_PROMPT_DISMISSED_KEY = 'wellness_mood_prompt_dismissed';
+export const MOOD_STATES = ['happy', 'neutral', 'sad', 'frustrated', 'very_bad', 'exhausted'];
+
+function moodTsFromDateTime(dateStr, timeStr) {
+    if (!isValidYMD(String(dateStr || ''))) return null;
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    const cleanTime = isValidHHMM(timeStr) ? timeStr : '12:00';
+    const [hh, mm] = cleanTime.split(':').map(Number);
+    return new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
+}
+
+export function normalizeMoodEntry(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (typeof raw.mood !== 'string' || !MOOD_STATES.includes(raw.mood)) return null;
+
+    let ts = null;
+    if (typeof raw.ts === 'number' && Number.isFinite(raw.ts) && raw.ts > 0) {
+        ts = Math.round(raw.ts);
+    } else if (typeof raw.ts === 'string' && raw.ts.trim()) {
+        const asNum = Number(raw.ts);
+        if (Number.isFinite(asNum) && asNum > 0) {
+            ts = Math.round(asNum);
+        } else {
+            const parsed = Date.parse(raw.ts);
+            if (Number.isFinite(parsed) && parsed > 0) ts = Math.round(parsed);
+        }
+    } else if (isValidYMD(String(raw.date || ''))) {
+        ts = moodTsFromDateTime(raw.date, raw.time);
+    }
+
+    if (!ts || !Number.isFinite(ts) || ts <= 0) return null;
+
+    const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const id = rawId && rawId.length <= 120
+        ? rawId
+        : `mood_${ts}_${Math.floor(Math.random() * 1000)}`;
+    const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 300) : '';
+    return { id, ts, mood: raw.mood, note };
+}
+
+export function getMoodLog(customStore) {
+    return readArr(MOOD_LOG_KEY, customStore)
+        .map(normalizeMoodEntry)
+        .filter(Boolean)
+        .sort((a, b) => b.ts - a.ts);
+}
+
+export function addMoodEntry({ mood, date, time, ts, note = '' } = {}, customStore) {
+    if (!MOOD_STATES.includes(mood)) return null;
+    let resolvedTs = null;
+    if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+        resolvedTs = Math.round(ts);
+    } else if (isValidYMD(String(date || ''))) {
+        resolvedTs = moodTsFromDateTime(date, time);
+    } else {
+        resolvedTs = Date.now();
+    }
+    if (!resolvedTs || !Number.isFinite(resolvedTs) || resolvedTs <= 0) return null;
+
+    const list = getMoodLog(customStore);
+    const entry = {
+        id: 'mood_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        ts: resolvedTs,
+        mood,
+        note: String(note || '').trim().slice(0, 300)
+    };
+    list.unshift(entry);
+    list.sort((a, b) => b.ts - a.ts);
+    safeSet(MOOD_LOG_KEY, JSON.stringify(list), { store: customStore });
+    return entry;
+}
+
+export function deleteMoodEntry(id, customStore) {
+    const next = getMoodLog(customStore).filter(m => m.id !== id);
+    safeSet(MOOD_LOG_KEY, JSON.stringify(next), { store: customStore });
+    return next;
+}
+
+export function hasMoodForDate(dateOrKey, customStore) {
+    const key = typeof dateOrKey === 'string' ? dateOrKey : getDateKey(dateOrKey);
+    if (!isValidYMD(key)) return false;
+    return getMoodLog(customStore).some(m => getDateKey(new Date(m.ts)) === key);
+}
+
+export function isMoodPromptDismissed(dateOrKey, customStore) {
+    const key = typeof dateOrKey === 'string' ? dateOrKey : getDateKey(dateOrKey);
+    if (!isValidYMD(key)) return false;
+    return safeGet(MOOD_PROMPT_DISMISSED_KEY, '', customStore) === key;
+}
+
+export function dismissMoodPromptToday(dateOrKey, customStore) {
+    const key = typeof dateOrKey === 'string' ? dateOrKey : getDateKey(dateOrKey);
+    if (!isValidYMD(key)) return '';
+    safeSet(MOOD_PROMPT_DISMISSED_KEY, key, { store: customStore });
+    return key;
+}
+
+export function getMoodDayBuckets(days = 30, { now = new Date(), store } = {}) {
+    const countDays = Math.max(1, Math.min(365, parseInt(days, 10) || 30));
+    const log = getMoodLog(store);
+    const byDate = new Map();
+    for (const item of log) {
+        const dk = getDateKey(new Date(item.ts));
+        const cur = byDate.get(dk);
+        if (!cur) {
+            byDate.set(dk, { mood: item.mood, count: 1 });
+        } else {
+            cur.count += 1;
+        }
+    }
+    const buckets = [];
+    for (let i = countDays - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const dateKey = getDateKey(d);
+        const info = byDate.get(dateKey);
+        buckets.push({
+            dateKey,
+            mood: info ? info.mood : null,
+            count: info ? info.count : 0
+        });
+    }
+    return buckets;
+}
+
+export function computeMoodCounts(days = 30, { now = new Date(), store } = {}) {
+    const countDays = Math.max(1, Math.min(365, parseInt(days, 10) || 30));
+    const todayKey = getDateKey(now);
+    const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (countDays - 1));
+    const startKey = getDateKey(startDate);
+    const counts = {
+        happy: 0,
+        neutral: 0,
+        sad: 0,
+        frustrated: 0,
+        very_bad: 0,
+        exhausted: 0,
+        total: 0
+    };
+    for (const item of getMoodLog(store)) {
+        const dk = getDateKey(new Date(item.ts));
+        if (dk >= startKey && dk <= todayKey && Object.prototype.hasOwnProperty.call(counts, item.mood)) {
+            counts[item.mood] += 1;
+            counts.total += 1;
+        }
+    }
+    return counts;
+}
+
+export function hasConsecutiveMoodDays(log, targetMood = 'very_bad', streakDays = 3) {
+    if (!Array.isArray(log) || streakDays <= 0) return false;
+    const daySet = new Set();
+    for (const item of log) {
+        if (!item || item.mood !== targetMood || typeof item.ts !== 'number' || !Number.isFinite(item.ts)) continue;
+        daySet.add(getDateKey(new Date(item.ts)));
+    }
+    const sorted = Array.from(daySet).sort();
+    if (sorted.length < streakDays) return false;
+    if (streakDays === 1) return sorted.length >= 1;
+    let run = 1;
+    for (let i = 1; i < sorted.length; i++) {
+        const [py, pm, pd] = sorted[i - 1].split('-').map(Number);
+        const [cy, cm, cd] = sorted[i].split('-').map(Number);
+        const diff = Math.round((Date.UTC(cy, cm - 1, cd) - Date.UTC(py, pm - 1, pd)) / 86400000);
+        if (diff === 1) {
+            run += 1;
+            if (run >= streakDays) return true;
+        } else {
+            run = 1;
+        }
+    }
+    return false;
 }

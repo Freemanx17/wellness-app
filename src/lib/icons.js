@@ -58,5 +58,54 @@ export const ICONS = {
     emptyInbox: `<svg class="w-14 h-14 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" class="opacity-15" fill="currentColor"/><path stroke-linecap="round" stroke-linejoin="round" d="M22 39h20l-2.5-3V28a7.5 7.5 0 10-15 0v8L22 39zM29 43a3 3 0 006 0"/></svg>`,
     emptyMetrics: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="8" width="32" height="32" rx="6"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 26h4l3-7 5 12 3-5h5"/></svg>`,
     emptySearch: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="21" r="10"/><path stroke-linecap="round" d="M29 29l9 9"/></svg>`,
-    emptyDrugGuide: `<svg class="w-14 h-14 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 64" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 14h28a4 4 0 014 4v32H20a4 4 0 01-4-4V14z"/><path stroke-linecap="round" d="M16 44h32M24 24h16M24 31h12"/></svg>`
+    emptyDrugGuide: `<svg class="w-14 h-14 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 64" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 14h28a4 4 0 014 4v32H20a4 4 0 01-4-4V14z"/><path stroke-linecap="round" d="M16 44h32M24 24h16M24 31h12"/></svg>`,
+    emptyMood: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16"/><circle cx="18.5" cy="20" r="1.5" fill="currentColor"/><circle cx="29.5" cy="20" r="1.5" fill="currentColor"/><path stroke-linecap="round" d="M18 28c1.6 2 3.8 3 6 3s4.4-1 6-3"/></svg>`
 };
+
+export const MOOD_COLORS = {
+    happy: { bar: '#10b981', stroke: '#047857', fill: '#d1fae5' },
+    neutral: { bar: '#64748b', stroke: '#334155', fill: '#e2e8f0' },
+    sad: { bar: '#3b82f6', stroke: '#1d4ed8', fill: '#dbeafe' },
+    frustrated: { bar: '#f59e0b', stroke: '#b45309', fill: '#fef3c7' },
+    very_bad: { bar: '#e11d48', stroke: '#be123c', fill: '#ffe4e6' },
+    exhausted: { bar: '#8b5cf6', stroke: '#6d28d9', fill: '#ede9fe' }
+};
+
+export function moodFaceSvg(mood, sizeClass = 'w-9 h-9') {
+    const c = MOOD_COLORS[mood] || MOOD_COLORS.neutral;
+    let facePaths = '';
+    if (mood === 'happy') {
+        facePaths = `
+            <circle cx="14.5" cy="17" r="1.7" fill="${c.stroke}"/>
+            <circle cx="25.5" cy="17" r="1.7" fill="${c.stroke}"/>
+            <path stroke="${c.stroke}" stroke-width="2" stroke-linecap="round" d="M13.5 23.5c1.8 3 4.3 4.5 6.5 4.5s4.7-1.5 6.5-4.5"/>
+            <path stroke="${c.bar}" stroke-width="1.4" stroke-linecap="round" opacity="0.55" d="M10.5 21.5h2.2M27.3 21.5h2.2"/>`;
+    } else if (mood === 'neutral') {
+        facePaths = `
+            <circle cx="14.5" cy="17.5" r="1.6" fill="${c.stroke}"/>
+            <circle cx="25.5" cy="17.5" r="1.6" fill="${c.stroke}"/>
+            <path stroke="${c.stroke}" stroke-width="2" stroke-linecap="round" d="M14.5 25.5h11"/>`;
+    } else if (mood === 'sad') {
+        facePaths = `
+            <path stroke="${c.stroke}" stroke-width="1.6" stroke-linecap="round" d="M11.5 14l4-1.4M28.5 14l-4-1.4"/>
+            <circle cx="15" cy="18" r="1.6" fill="${c.stroke}"/>
+            <circle cx="25" cy="18" r="1.6" fill="${c.stroke}"/>
+            <path stroke="${c.stroke}" stroke-width="2" stroke-linecap="round" d="M14.5 27c1.6-2.4 3.6-3.4 5.5-3.4s3.9 1 5.5 3.4"/>`;
+    } else if (mood === 'frustrated') {
+        facePaths = `
+            <path stroke="${c.stroke}" stroke-width="1.8" stroke-linecap="round" d="M11.5 13l4.8 2.2M28.5 13l-4.8 2.2"/>
+            <circle cx="14.5" cy="18" r="1.5" fill="${c.stroke}"/>
+            <circle cx="25.5" cy="18" r="1.5" fill="${c.stroke}"/>
+            <path stroke="${c.stroke}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M13 25.5l2.8-1.6 2.8 1.6 2.8-1.6 2.8 1.6 2.8-1.6"/>`;
+    } else if (mood === 'very_bad') {
+        facePaths = `
+            <path stroke="${c.stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12.2 15.2l4 2.3-4 2.3M27.8 15.2l-4 2.3 4 2.3"/>
+            <path stroke="${c.stroke}" stroke-width="2" stroke-linecap="round" d="M13.5 28c1.8-3.2 4.1-4.5 6.5-4.5s4.7 1.3 6.5 4.5"/>`;
+    } else if (mood === 'exhausted') {
+        facePaths = `
+            <path stroke="${c.stroke}" stroke-width="1.8" stroke-linecap="round" d="M11.5 17c1.6 1.5 4.4 1.5 6 0M22.5 17c1.6 1.5 4.4 1.5 6 0"/>
+            <path stroke="${c.bar}" stroke-width="1.3" stroke-linecap="round" opacity="0.7" d="M12.5 20.5c1.2.6 2.8.6 4 0M23.5 20.5c1.2.6 2.8.6 4 0"/>
+            <ellipse cx="20" cy="26.5" rx="2.8" ry="1.9" stroke="${c.stroke}" stroke-width="1.8"/>`;
+    }
+    return `<svg class="${sizeClass} shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="17.5" fill="${c.fill}" stroke="${c.bar}" stroke-width="1.75"/>${facePaths}</svg>`;
+}

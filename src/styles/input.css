@@ -667,6 +667,7 @@ html.high-contrast .brand-title {
     #add-schedule-section > summary,
     #add-stock-section > summary,
     #add-advanced-section > summary,
+    #add-photos-section > summary,
     #scan-diag-panel > summary {
         list-style: none;
     }
@@ -675,6 +676,7 @@ html.high-contrast .brand-title {
     #add-schedule-section > summary::-webkit-details-marker,
     #add-stock-section > summary::-webkit-details-marker,
     #add-advanced-section > summary::-webkit-details-marker,
+    #add-photos-section > summary::-webkit-details-marker,
     #scan-diag-panel > summary::-webkit-details-marker {
         display: none;
     }
@@ -683,6 +685,7 @@ html.high-contrast .brand-title {
     #add-schedule-section[open] #add-sched-chev,
     #add-stock-section[open] #add-stock-chev,
     #add-advanced-section[open] #add-adv-chev,
+    #add-photos-section[open] #add-photos-chev,
     [data-action="toggle-section"][aria-expanded="true"] .settings-chev {
         transform: rotate(180deg);
     }
@@ -1162,5 +1165,130 @@ html[dir="rtl"] .cal-day-monthly-dot {
     background: #9333ea;
     border: 2px solid var(--bg-surface);
     box-shadow: 0 0 0 1.5px #9333ea;
+}
+
+.mood-bar-30d {
+    display: grid;
+    grid-template-columns: repeat(30, minmax(0, 1fr));
+    gap: 2px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+}
+.mood-bar-seg {
+    height: 20px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.25);
+}
+
+.mood-choice-btn {
+    min-height: 76px;
+    padding: 0.5rem 0.35rem;
+    border-radius: 0.9rem;
+    border: 1.5px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.mood-choice-btn.is-active,
+.mood-choice-btn[aria-pressed="true"] {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary-soft);
+}
+
+.mood-daily-face-btn {
+    min-height: 60px;
+    padding: 0.4rem 0.25rem;
+    border-radius: 0.85rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.mood-daily-face-btn:hover {
+    border-color: var(--color-primary);
+}
+
+/* ================= صور الأدوية والملاحظات (F7) ================= */
+.med-thumb-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 0.875rem;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-subtle);
+}
+
+.media-thumb-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.media-thumb-card {
+    position: relative;
+    border-radius: 0.875rem;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    aspect-ratio: 1 / 1;
+}
+
+.media-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.media-delete-overlay {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 4px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 0.75rem;
+    background: rgba(15, 23, 42, 0.78);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.media-detail-card {
+    position: relative;
+    border-radius: 1rem;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+}
+
+.media-detail-img {
+    width: 100%;
+    max-height: 220px;
+    object-fit: cover;
+    display: block;
+    cursor: zoom-in;
+}
+
+.media-full-img {
+    width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+    border-radius: 1rem;
+    background-color: var(--bg-subtle);
 }
 
