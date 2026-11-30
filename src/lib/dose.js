@@ -1,3 +1,4 @@
+import { DEFAULT_TIMES } from './constants.js';
 import { markInboxReadByDedupeKey } from './inbox.js';
 import { daysBetween, getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeSet } from './storage.js';
 
@@ -6,6 +7,49 @@ export const SKIP_REASONS = ['forgot', 'side_effects', 'out_of_stock', 'doctor_a
 
 export function currentHHMM(now = new Date()) {
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+export function getDoseScheduledHHMM(med) {
+    if (!med || typeof med !== 'object') return null;
+    if (isValidHHMM(med.time)) return med.time;
+    const ord = [1, 2, 3].includes(med.order) ? med.order : null;
+    if (ord && med.times && isValidHHMM(med.times[ord])) return med.times[ord];
+    if (typeof med.timeStr === 'string') {
+        const m = med.timeStr.match(/(\d{2}:\d{2})/);
+        if (m && isValidHHMM(m[1])) return m[1];
+    }
+    if (ord && isValidHHMM(DEFAULT_TIMES[ord])) return DEFAULT_TIMES[ord];
+    return null;
+}
+
+export function isDoseTimeInFuture(med, targetDate, now = new Date()) {
+    const target = targetDate instanceof Date ? targetDate : new Date();
+    const targetKey = getDateKey(target);
+    const todayKey = getDateKey(now);
+    if (targetKey > todayKey) return true;
+    if (targetKey < todayKey) return false;
+    const hhmm = getDoseScheduledHHMM(med);
+    if (!hhmm) return false;
+    const [hh, mm] = hhmm.split(':').map(Number);
+    const schedMins = hh * 60 + mm;
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    return nowMins < schedMins;
+}
+
+export function canMarkDoseTaken(med, targetDate, isCurrentlyChecked = false, now = new Date()) {
+    const target = targetDate instanceof Date ? targetDate : new Date();
+    const targetKey = getDateKey(target);
+    const todayKey = getDateKey(now);
+    if (targetKey > todayKey) {
+        return { allowed: false, reason: 'future_date', scheduledTime: getDoseScheduledHHMM(med) };
+    }
+    if (isCurrentlyChecked && targetKey < todayKey) {
+        return { allowed: false, reason: 'past_locked', scheduledTime: getDoseScheduledHHMM(med) };
+    }
+    if (!isCurrentlyChecked && isDoseTimeInFuture(med, target, now)) {
+        return { allowed: false, reason: 'future_time', scheduledTime: getDoseScheduledHHMM(med) };
+    }
+    return { allowed: true, reason: null, scheduledTime: getDoseScheduledHHMM(med) };
 }
 
 export function getDoseLogs(customStore) {

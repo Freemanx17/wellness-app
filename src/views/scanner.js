@@ -2,7 +2,7 @@ import { MED_TYPES } from '../lib/constants.js';
 import { describeDrug, describeProduct, loadDrugGuide, searchDrugs, searchProducts } from '../lib/drugGuide.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
-import { MAX_MEDIA_PER_ITEM, resizeImageToMediaPayloads } from '../lib/media.js';
+import { MAX_MEDIA_DIM, MAX_MEDIA_PER_ITEM, resizeImageToMediaPayloads } from '../lib/media.js';
 import { isModuleEnabled } from '../lib/modules.js';
 import {
     buildScanReviewDraft,
@@ -345,7 +345,7 @@ function isPermDeniedError(err) {
     return msg.includes('denied') || msg.includes('permission') || code.includes('camr-0003');
 }
 
-function hasInteractiveCropSupport(opts = {}) {
+export function hasInteractiveCropSupport(opts = {}) {
     if (opts.skipCrop) return false;
     if (opts.forceCrop) return true;
     if (typeof document === 'undefined') return false;
@@ -466,7 +466,10 @@ export function openScanCropModal({
     slotIndex = scanState.activeSlotIndex,
     plugins = getCapacitorScannerPlugins(),
     lang = getLang(),
-    opts = {}
+    opts = {},
+    mode = 'scan',
+    instructionsKey = '',
+    onComplete = null
 } = {}) {
     const resolvedSlot = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < MAX_SESSION_PHOTOS
         ? slotIndex
@@ -487,10 +490,17 @@ export function openScanCropModal({
         plugins,
         lang,
         opts,
+        mode,
+        onComplete,
         normRect: { ...DEFAULT_CROP_RECT }
     };
 
     if (typeof document !== 'undefined') {
+        const instEl = document.getElementById('scan-crop-instructions');
+        if (instEl) {
+            const key = instructionsKey || (mode === 'media' ? 'medPhotoCropInstructions' : 'scanCropInstructions');
+            instEl.innerText = t(key, {}, lang);
+        }
         const img = document.getElementById('scan-crop-img');
         if (img) img.src = scanState.pendingCrop.previewUrl;
         bindCropInteractions();
@@ -498,6 +508,29 @@ export function openScanCropModal({
         openModal('scan-crop-modal');
     }
     return scanState.pendingCrop;
+}
+
+export function openMediaCropModal({
+    file = null,
+    previewUrl = '',
+    objectUrl = '',
+    source = 'PHOTOS',
+    lang = getLang(),
+    opts = {},
+    onComplete = null
+} = {}) {
+    return openScanCropModal({
+        file,
+        previewUrl,
+        objectUrl,
+        source,
+        cleanupCacheOnly: false,
+        lang,
+        opts,
+        mode: 'media',
+        instructionsKey: 'medPhotoCropInstructions',
+        onComplete
+    });
 }
 
 export function resetScanCrop() {
@@ -656,12 +689,13 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
     const lang = opts.lang || pending.lang || getLang();
     const plugins = opts.plugins || pending.plugins || getCapacitorScannerPlugins();
     const FS = plugins.Filesystem;
+    const isMediaMode = pending.mode === 'media' || typeof pending.onComplete === 'function';
 
     if (typeof document !== 'undefined') {
         closeModal('scan-crop-modal');
     }
 
-    setCaptureBusyUI(true, lang);
+    if (!isMediaMode) setCaptureBusyUI(true, lang);
     let croppedTempPath = '';
     try {
         const imgSrc = pending.previewUrl || pending.tempPath;
@@ -674,7 +708,7 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             naturalWidth: natW,
             naturalHeight: natH,
             normRect: activeNorm,
-            maxSide: MAX_CROP_DIMENSION
+            maxSide: isMediaMode ? MAX_MEDIA_DIM : MAX_CROP_DIMENSION
         });
 
         let croppedBlob = pending.file || null;
@@ -697,6 +731,17 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
                 canvas.width = 0;
                 canvas.height = 0;
             }
+        }
+
+        if (isMediaMode) {
+            const assetSource = croppedBase64
+                ? `data:image/jpeg;base64,${croppedBase64}`
+                : (croppedBlob || pending.file || imgSrc);
+            const payload = await (opts.resizeFn || resizeImageToMediaPayloads)(assetSource);
+            if (typeof pending.onComplete === 'function') {
+                await pending.onComplete(payload, region);
+            }
+            return { ok: Boolean(payload), payload, cropped: !useFullImage, region };
         }
 
         let detectPath = '';
@@ -749,14 +794,14 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             lang
         });
     } catch {
-        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        showToast(t(isMediaMode ? 'photoLoadFailedToast' : 'scannerNoDataFound', {}, lang), '⚠️');
         return { ok: false, reason: 'error' };
     } finally {
         if (croppedTempPath) {
             await cleanupTempPhoto(croppedTempPath, plugins);
         }
         await cleanupPendingCrop(pending);
-        setCaptureBusyUI(false, lang);
+        if (!isMediaMode) setCaptureBusyUI(false, lang);
     }
 }
 

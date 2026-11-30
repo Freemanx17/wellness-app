@@ -1,5 +1,5 @@
 import { CELEBRATION_MSGS, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
-import { applyDoseTaken, getDoseMeta, getInventoryStatus } from '../lib/dose.js';
+import { applyDoseTaken, canMarkDoseTaken, getDoseMeta, getDoseScheduledHHMM, getInventoryStatus, isDoseTimeInFuture } from '../lib/dose.js';
 import { decideDoseFeedback, isCalmModeActive, isReducedMotionActive, playCheckChime } from '../lib/feedback.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS, moodFaceSvg } from '../lib/icons.js';
@@ -544,8 +544,13 @@ function renderMetricsCard() {
 
 function parseTimeToMins(timeStr, order) {
     const raw = String(timeStr || DEFAULT_TIMES[order] || '08:00');
-    const [hh, mm] = raw.split(':').map(Number);
-    if (!Number.isFinite(hh) || !Number.isFinite(mm)) return 8 * 60;
+    const match = raw.match(/(\d{1,2}):(\d{2})/);
+    const hh = match ? Number(match[1]) : NaN;
+    const mm = match ? Number(match[2]) : NaN;
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) {
+        const def = String(DEFAULT_TIMES[order] || '08:00').split(':').map(Number);
+        return (Number.isFinite(def[0]) ? def[0] : 8) * 60 + (Number.isFinite(def[1]) ? def[1] : 0);
+    }
     return hh * 60 + mm;
 }
 
@@ -583,15 +588,15 @@ export function renderNextDoseCard(now = new Date()) {
         const bySlot = new Map();
         pendingToday.forEach(med => {
             const ord = med.order || 1;
-            const timeStr = med.timeStr || DEFAULT_TIMES[ord] || '08:00';
+            const timeStr = med.time || med.timeStr || DEFAULT_TIMES[ord] || '08:00';
             const slotMins = parseTimeToMins(timeStr, ord);
             if (!bySlot.has(ord)) {
-                bySlot.set(ord, { order: ord, timeStr, slotMins, meds: [] });
+                bySlot.set(ord, { order: ord, timeStr: med.timeStr || timeStr, slotMins, meds: [] });
             }
             const g = bySlot.get(ord);
             if (slotMins < g.slotMins) {
                 g.slotMins = slotMins;
-                g.timeStr = timeStr;
+                g.timeStr = med.timeStr || timeStr;
             }
             g.meds.push(med);
         });
@@ -842,7 +847,11 @@ export function renderDailyView() {
                 ? meds.filter(item => {
                     const mk = item.key || item.id;
                     const dm = getDoseMeta(dateKey, mk);
-                    return item.order === med.order && !savedState[mk] && !item.confirm && !(dm && dm.status === 'skipped');
+                    return item.order === med.order
+                        && !savedState[mk]
+                        && !item.confirm
+                        && !(dm && dm.status === 'skipped')
+                        && !isDoseTimeInFuture(item, cur, now);
                 })
                 : [];
             const batchBtnHtml = slotEligible.length >= 2
@@ -879,7 +888,8 @@ export function renderDailyView() {
         const invChips = formatInvChips(invDaily, lang);
 
         const isLockedPast = isChecked && dateKey < todayKeyNow;
-        const disabledAttr = (isFuture || isLockedPast) ? 'disabled' : '';
+        const isNotDueYet = !isChecked && !isFuture && isDoseTimeInFuture(med, cur, now);
+        const disabledAttr = (isFuture || isLockedPast || isNotDueYet) ? 'disabled' : '';
         const disabledClasses = disabledAttr ? 'opacity-40 cursor-not-allowed' : '';
         const swipeActionLabel = isChecked ? t('swipeUndo', {}, lang) : t('swipeMarkDone', {}, lang);
         const justPopClass = uiState.lastCheckedKey === medKey ? 'dose-just-checked' : '';
@@ -1132,23 +1142,27 @@ export function focusWaterCard() {
     return true;
 }
 
-export function toggleMed(medId) {
+export function toggleMed(medId, now = new Date()) {
     const lang = getLang();
-    if (isFutureDate(uiState.currentDate)) {
-        showToast(t('toastFutureLocked', {}, lang), '⚠️');
-        renderDailyView();
-        return;
-    }
     const state = readJSON(`meds_${getDateKey(uiState.currentDate)}`, {});
-    const willCheck = !state[medId];
+    const isChecked = !!state[medId];
+    const medObj = getMedsForDate(uiState.currentDate).find(m => (m.key || m.id) === medId)
+        || { id: resolveMedIdFromKey(medId, readArr('customMeds')), key: medId };
 
-    if (!willCheck && getDateKey(uiState.currentDate) < getDateKey(new Date())) {
-        showToast(t('toastPastLocked', {}, lang), '🔒');
+    const gate = canMarkDoseTaken(medObj, uiState.currentDate, isChecked, now);
+    if (!gate.allowed) {
+        if (gate.reason === 'future_date') {
+            showToast(t('toastFutureLocked', {}, lang), '⚠️');
+        } else if (gate.reason === 'past_locked') {
+            showToast(t('toastPastLocked', {}, lang), '🔒');
+        } else if (gate.reason === 'future_time') {
+            showToast(t('toastTimeNotReached', { time: gate.scheduledTime || '' }, lang), '⏰');
+        }
         renderDailyView();
-        return;
+        return false;
     }
 
-    const medObj = getMedsForDate(uiState.currentDate).find(m => (m.key || m.id) === medId);
+    const willCheck = !isChecked;
     if (medObj && medObj.confirm && willCheck) {
         uiShell.showCustomConfirm(
             t('confirmDoseTitle', {}, lang),
@@ -1157,16 +1171,17 @@ export function toggleMed(medId) {
             t('confirmDoseYes', {}, lang),
             false
         );
-        return;
+        return true;
     }
     applyToggle(medId);
+    return true;
 }
 
-export function completeSlotDoses(slotOrder) {
+export function completeSlotDoses(slotOrder, now = new Date()) {
     const lang = getLang();
-    if (isFutureDate(uiState.currentDate)) {
+    if (isFutureDate(uiState.currentDate, now)) {
         showToast(t('toastFutureLocked', {}, lang), '⚠️');
-        return;
+        return false;
     }
     const dateKey = getDateKey(uiState.currentDate);
     const before = dayStats(uiState.currentDate);
@@ -1175,24 +1190,30 @@ export function completeSlotDoses(slotOrder) {
     let completed = 0;
     const completedKeys = [];
     let hasSensitivePending = false;
+    let firstFutureTime = null;
 
     slotMeds.forEach(med => {
         const medKey = med.key || med.id;
         if (savedState[medKey]) return;
         const meta = getDoseMeta(dateKey, medKey);
         if (meta && meta.status === 'skipped') return;
+        if (isDoseTimeInFuture(med, uiState.currentDate, now)) {
+            if (!firstFutureTime) firstFutureTime = getDoseScheduledHHMM(med);
+            return;
+        }
         if (med.confirm) {
             hasSensitivePending = true;
             return;
         }
-        applyDoseTaken(dateKey, med, true);
+        applyDoseTaken(dateKey, med, true, { now });
         completed++;
         completedKeys.push(medKey);
     });
 
     if (!completed) {
         if (hasSensitivePending) showToast(t('toastSlotSkippedSensitive', {}, lang), '⚠️');
-        return;
+        else if (firstFutureTime) showToast(t('toastTimeNotReached', { time: firstFutureTime }, lang), '⏰');
+        return false;
     }
 
     try { navigator.vibrate && navigator.vibrate(18); } catch {}
@@ -1202,13 +1223,14 @@ export function completeSlotDoses(slotOrder) {
     if (completedKeys.length === 1) uiState.lastCheckedKey = completedKeys[0];
     renderDailyView();
     uiShell.updateInboxBadge?.();
-    const isTodayView = dateKey === getDateKey(new Date());
+    const isTodayView = dateKey === getDateKey(now);
     const fullCelebration = willCelebrateFull && isTodayView && isModuleEnabled('streak');
     triggerDoseFeedback(completedKeys, fullCelebration);
     const msg = hasSensitivePending
         ? `${t('toastSlotCompleted', {}, lang)} ${t('toastSlotSkippedSensitive', {}, lang)}`
         : t('toastSlotCompleted', {}, lang);
     showToast(msg, '✅');
+    return true;
 }
 
 export function setupSwipeCards() {

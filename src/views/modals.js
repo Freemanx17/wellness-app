@@ -1336,6 +1336,17 @@ export function closeTopModal() {
         closeModal(profileFormModal);
         return true;
     }
+    const scanCropModal = document.getElementById('scan-crop-modal');
+    if (scanCropModal && !scanCropModal.classList.contains('hidden')) {
+        if (typeof uiShell.cancelScanCrop === 'function') {
+            uiShell.cancelScanCrop();
+        } else {
+            const cancelBtn = scanCropModal.querySelector?.('[data-action="scan-crop-cancel"]');
+            if (cancelBtn && typeof cancelBtn.click === 'function') cancelBtn.click();
+            else closeModal(scanCropModal);
+        }
+        return true;
+    }
     const detailModal = document.getElementById('detail-modal');
     if (detailModal && !detailModal.classList.contains('hidden')) {
         closeDetailModal();
@@ -1344,13 +1355,6 @@ export function closeTopModal() {
     const addModal = document.getElementById('add-modal');
     if (addModal && !addModal.classList.contains('hidden')) {
         closeAddModal();
-        return true;
-    }
-    const scanCropModal = document.getElementById('scan-crop-modal');
-    if (scanCropModal && !scanCropModal.classList.contains('hidden')) {
-        const cancelBtn = scanCropModal.querySelector?.('[data-action="scan-crop-cancel"]');
-        if (cancelBtn && typeof cancelBtn.click === 'function') cancelBtn.click();
-        else closeModal(scanCropModal);
         return true;
     }
     const scanReviewModal = document.getElementById('scan-review-modal');
@@ -1430,6 +1434,7 @@ export function renderMedFormPhotos(lang = getLang()) {
                 <button type="button" data-action="open-media-viewer" data-pending-target="med-form" data-index="${idx}" aria-label="${esc(t('photoViewFullAria', {}, lang))}" class="w-full h-full block">
                     <img src="${esc(p.thumbDataUrl || p.fullDataUrl)}" alt="" class="media-thumb-img">
                 </button>
+                <button type="button" data-action="crop-med-form-photo" data-index="${idx}" aria-label="${esc(t('photoCropBtn', {}, lang))}" class="media-crop-overlay">${ICONS.crop}</button>
                 <button type="button" data-action="delete-med-form-photo" data-index="${idx}" aria-label="${esc(t('photoDeleteBtn', {}, lang))}" class="media-delete-overlay">${ICONS.trash}</button>
             </div>`).join('')}</div>`
         : '';
@@ -1465,6 +1470,7 @@ export function renderDetailPhotos(medId, lang = getLang()) {
                 <button type="button" data-action="open-media-viewer" data-owner-type="med" data-owner-id="${esc(medId)}" data-media-id="${esc(p.id)}" aria-label="${esc(t('photoViewFullAria', {}, lang))}" class="w-full block">
                     <img src="${esc(p.fullDataUrl || p.thumbDataUrl)}" alt="" class="media-detail-img">
                 </button>
+                <button type="button" data-action="crop-detail-photo" data-media-id="${esc(p.id)}" data-med-id="${esc(medId)}" aria-label="${esc(t('photoCropBtn', {}, lang))}" class="media-crop-overlay">${ICONS.crop}</button>
                 <button type="button" data-action="delete-detail-photo" data-media-id="${esc(p.id)}" data-med-id="${esc(medId)}" aria-label="${esc(t('photoDeleteBtn', {}, lang))}" class="media-delete-overlay">${ICONS.trash}</button>
             </div>`).join('')}</div>`
         : '';
@@ -1511,6 +1517,16 @@ export async function deleteDetailMedia(mediaId, medIdOverride = null, opts = {}
     return true;
 }
 
+function isMedCropTarget(target) {
+    return target === 'med-form' || target === 'detail';
+}
+
+function shouldCropMedPhoto(target, opts = {}) {
+    if (!isMedCropTarget(target) || opts.skipCrop) return false;
+    if (opts.forceCrop || typeof opts.openCrop === 'function') return true;
+    return Boolean(uiShell.canInteractiveCrop?.(opts));
+}
+
 export async function applyCapturedMediaPayload(target, payload, opts = {}) {
     if (!payload || !payload.fullDataUrl) return false;
     const lang = opts.lang || getLang();
@@ -1518,11 +1534,18 @@ export async function applyCapturedMediaPayload(target, payload, opts = {}) {
 
     if (target === 'med-form') {
         const cur = uiState.pendingMedPhotos || [];
-        if (cur.length >= MAX_MEDIA_PER_ITEM) {
-            showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
-            return false;
+        const repIdx = Number(opts.replaceIndex);
+        if (Number.isInteger(repIdx) && repIdx >= 0 && repIdx < cur.length) {
+            const next = cur.slice();
+            next[repIdx] = { ...payload, isPending: true };
+            uiState.pendingMedPhotos = next;
+        } else {
+            if (cur.length >= MAX_MEDIA_PER_ITEM) {
+                showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+                return false;
+            }
+            uiState.pendingMedPhotos = [...cur, { ...payload, isPending: true }];
         }
-        uiState.pendingMedPhotos = [...cur, { ...payload, isPending: true }];
         renderMedFormPhotos(lang);
         const sec = typeof document !== 'undefined' ? document.getElementById('add-photos-section') : null;
         if (sec) sec.open = true;
@@ -1545,10 +1568,15 @@ export async function applyCapturedMediaPayload(target, payload, opts = {}) {
     if (target === 'detail') {
         const medId = opts.medId || uiState.detailContext?.medId;
         if (!medId) return false;
-        const cur = getCachedMediaForOwner('med', medId);
-        if (cur.length >= MAX_MEDIA_PER_ITEM) {
-            showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
-            return false;
+        if (opts.replaceMediaId) {
+            removeCachedMedia(opts.replaceMediaId, 'med', medId);
+            await repo.deleteById(opts.replaceMediaId);
+        } else {
+            const cur = getCachedMediaForOwner('med', medId);
+            if (cur.length >= MAX_MEDIA_PER_ITEM) {
+                showToast(t('photoMaxReachedToast', {}, lang), 'ℹ️');
+                return false;
+            }
         }
         const saved = await repo.addMedia({
             ownerType: 'med',
@@ -1573,6 +1601,46 @@ export async function applyCapturedMediaPayload(target, payload, opts = {}) {
     return false;
 }
 
+export function cropMedFormPhoto(index, opts = {}) {
+    const idx = Number(index);
+    const list = uiState.pendingMedPhotos || [];
+    const item = Number.isInteger(idx) && idx >= 0 && idx < list.length ? list[idx] : null;
+    if (!item) return false;
+    const src = item.fullDataUrl || item.thumbDataUrl || '';
+    if (!src) return false;
+    const lang = opts.lang || getLang();
+    const openCrop = opts.openCrop || uiShell.openMediaCropModal;
+    if (typeof openCrop !== 'function') return false;
+    openCrop({
+        previewUrl: src,
+        source: 'EXISTING',
+        lang,
+        opts,
+        onComplete: (payload) => applyCapturedMediaPayload('med-form', payload, { ...opts, replaceIndex: idx, lang })
+    });
+    return true;
+}
+
+export function cropDetailPhoto(mediaId, medIdOverride = null, opts = {}) {
+    const medId = medIdOverride || uiState.detailContext?.medId || '';
+    if (!mediaId || !medId) return false;
+    const list = getCachedMediaForOwner('med', medId);
+    const item = list.find(x => x.id === mediaId);
+    const src = item ? (item.fullDataUrl || item.thumbDataUrl || '') : '';
+    if (!src) return false;
+    const lang = opts.lang || getLang();
+    const openCrop = opts.openCrop || uiShell.openMediaCropModal;
+    if (typeof openCrop !== 'function') return false;
+    openCrop({
+        previewUrl: src,
+        source: 'EXISTING',
+        lang,
+        opts,
+        onComplete: (payload) => applyCapturedMediaPayload('detail', payload, { ...opts, medId, replaceMediaId: mediaId, lang })
+    });
+    return true;
+}
+
 export async function triggerMediaCapture({ target = 'med-form', source = 'PHOTOS' } = {}, opts = {}) {
     const lang = opts.lang || getLang();
     const medId = opts.medId || uiState.detailContext?.medId || null;
@@ -1587,8 +1655,25 @@ export async function triggerMediaCapture({ target = 'med-form', source = 'PHOTO
         return { ok: false, reason: 'max-reached' };
     }
 
+    const wantCrop = shouldCropMedPhoto(target, opts);
     try {
-        const cap = await captureMediaViaCapacitor(source, opts.plugins);
+        const cap = await captureMediaViaCapacitor(source, opts.plugins, { rawOnly: wantCrop });
+        if (cap.rawSrc && wantCrop) {
+            const openCrop = opts.openCrop || uiShell.openMediaCropModal;
+            if (typeof openCrop === 'function') {
+                openCrop({
+                    previewUrl: cap.rawSrc,
+                    source,
+                    lang,
+                    opts,
+                    onComplete: (payload) => applyCapturedMediaPayload(target, payload, { ...opts, medId, lang })
+                });
+                return { ok: true, pendingCrop: true };
+            }
+            const fallbackPayload = await (opts.resizeFn || resizeImageToMediaPayloads)(cap.rawSrc);
+            await applyCapturedMediaPayload(target, fallbackPayload, { ...opts, medId, lang });
+            return { ok: true, payload: fallbackPayload };
+        }
         if (cap.payload) {
             await applyCapturedMediaPayload(target, cap.payload, { ...opts, medId, lang });
             return { ok: true, payload: cap.payload };
@@ -1625,6 +1710,19 @@ export async function handleMediaFilePicked(inputEl, opts = {}) {
     uiState.mediaPickContext = null;
     if (!file) return null;
     try {
+        if (shouldCropMedPhoto(ctx.target, opts)) {
+            const openCrop = opts.openCrop || uiShell.openMediaCropModal;
+            if (typeof openCrop === 'function') {
+                openCrop({
+                    file,
+                    source: ctx.source || 'PHOTOS',
+                    lang,
+                    opts,
+                    onComplete: (payload) => applyCapturedMediaPayload(ctx.target, payload, { ...opts, medId: ctx.medId, lang })
+                });
+                return { ok: true, pendingCrop: true };
+            }
+        }
         const payload = await (opts.resizeFn || resizeImageToMediaPayloads)(file);
         const ok = await applyCapturedMediaPayload(ctx.target, payload, { ...opts, medId: ctx.medId, lang });
         return { ok, payload };

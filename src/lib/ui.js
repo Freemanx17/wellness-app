@@ -1,5 +1,5 @@
 import { TAB_GROUPS } from './constants.js';
-import { applyDoseTaken } from './dose.js';
+import { applyDoseTaken, getDoseScheduledHHMM, isDoseTimeInFuture } from './dose.js';
 import { applyDocumentDirection, getDict, getLang, t } from './i18n.js';
 import { ICONS } from './icons.js';
 import { hydrateMediaCache } from './media.js';
@@ -14,7 +14,7 @@ import {
     syncReminders,
     testNotification
 } from './notifications.js';
-import { esc, isFutureDate, isValidYMD, readArr, readJSON, resolveMedIdFromKey, safeGet, safeSet } from './storage.js';
+import { esc, getDateKey, isFutureDate, isValidYMD, readArr, readJSON, resolveMedIdFromKey, safeGet, safeSet } from './storage.js';
 import { clearBackupBoxes, registerShellHandlers, showToast, uiState } from '../views/shared.js';
 import {
     adjustWater,
@@ -42,7 +42,7 @@ import {
     updateInventoryAlert,
     updateMissedBadge
 } from '../views/daily.js';
-import { orderedWeekdays } from './schedule.js';
+import { orderedWeekdays, getMedsForDate } from './schedule.js';
 import { renderMedsList, setMedsFilter, setMedsSort, updateMedsDrugGuideVisibility } from '../views/meds.js';
 import {
     applyScanGuideSuggestion,
@@ -54,10 +54,12 @@ import {
     cropBoxFromReview,
     focusNameLookupFromReview,
     formatRegHelperHtml,
+    hasInteractiveCropSupport,
     lookupByRegistrationFromCapture,
     lookupByRegistrationInReview,
     lookupScanGuideFromInput,
     openManualEntryFromScanner,
+    openMediaCropModal,
     openScannerCapture,
     openSessionReviewFromCapture,
     removeSessionPhotoSlot,
@@ -197,6 +199,8 @@ import {
     closeMediaViewer,
     closeSetup,
     closeTopModal,
+    cropDetailPhoto,
+    cropMedFormPhoto,
     deleteDetailMedia,
     deleteMedFormPhoto,
     deleteSingleInboxEntry,
@@ -565,13 +569,25 @@ export function handleNotificationAction(actionId, extra = {}, notif = {}) {
     if (actionId === 'taken' && isValidYMD(dateKey) && medKey) {
         const [yy, mm, dd] = dateKey.split('-').map(Number);
         const target = new Date(yy, mm - 1, dd);
-        if (isFutureDate(target)) return;
+        const now = new Date();
+        if (isFutureDate(target, now)) {
+            showToast(t('toastFutureLocked'), '⚠️');
+            return;
+        }
         const meds = readArr('customMeds');
         const resolvedId = extra.medId || resolveMedIdFromKey(medKey, meds);
         if (!resolvedId || !meds.some(m => m && m.id === resolvedId)) {
             uiState.currentDate = target;
             switchView('daily');
             showToast(t('notifMedNotFound'), 'ℹ️');
+            return;
+        }
+        const dueMed = getMedsForDate(target).find(m => (m.key || m.id) === medKey) || meds.find(m => m && m.id === resolvedId);
+        if (dateKey === getDateKey(now) && dueMed && isDoseTimeInFuture(dueMed, target, now)) {
+            uiState.currentDate = target;
+            switchView('daily');
+            focusDoseCard({ medId: resolvedId, medKey });
+            showToast(t('toastTimeNotReached', { time: getDoseScheduledHHMM(dueMed) || '' }), '⏰');
             return;
         }
         uiState.currentDate = target;
@@ -708,7 +724,10 @@ registerShellHandlers({
     renderDrugGuideResults,
     renderDrugGuideDetail,
     syncOwnerMediaList,
-    renderNoteFormPhotos
+    renderNoteFormPhotos,
+    openMediaCropModal,
+    canInteractiveCrop: hasInteractiveCropSupport,
+    cancelScanCrop
 });
 
 export function bindEvents() {
@@ -888,6 +907,8 @@ export function bindEvents() {
             case 'add-med-photo': triggerMediaCapture({ target: 'med-form', source: el.dataset.source || 'PHOTOS' }); break;
             case 'add-detail-photo': triggerMediaCapture({ target: 'detail', source: el.dataset.source || 'PHOTOS' }); break;
             case 'add-note-photo': triggerMediaCapture({ target: 'note-form', source: el.dataset.source || 'PHOTOS' }); break;
+            case 'crop-med-form-photo': cropMedFormPhoto(el.dataset.index); break;
+            case 'crop-detail-photo': cropDetailPhoto(el.dataset.mediaId, el.dataset.medId); break;
             case 'delete-med-form-photo': deleteMedFormPhoto(el.dataset.index); break;
             case 'delete-detail-photo': deleteDetailMedia(el.dataset.mediaId, el.dataset.medId); break;
             case 'delete-note-form-photo': deleteNoteFormPhoto(el.dataset.index); break;

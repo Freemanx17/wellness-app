@@ -769,7 +769,10 @@ const DICT = {
         backupIncludeMediaLabel: 'تضمين الصور',
         backupMediaEstimateText: 'الحجم التقديري للصور ({count}): {size}',
         backupMediaNoPhotos: 'لا توجد صور محفوظة حالياً.',
-        backupMediaWarningText: 'تنبيه: تضمين الصور قد يجعل حجم ملف النسخة الاحتياطية كبيراً، واحفظه في مكان آمن لخصوصيتك.'
+        backupMediaWarningText: 'تنبيه: تضمين الصور قد يجعل حجم ملف النسخة الاحتياطية كبيراً، واحفظه في مكان آمن لخصوصيتك.',
+        toastTimeNotReached: 'عذراً، لم يحن وقت هذه الجرعة بعد ({time})!',
+        medPhotoCropInstructions: 'اسحب الإطار أو الزوايا الأربع لضبط أبعاد علبة الدواء حتى تظهر الصورة صغيرة ونظيفة',
+        photoCropBtn: 'تعديل أبعاد الصورة'
     },
     fr: {
         appTitle: 'Wellness - Compagnon Médical',
@@ -1537,7 +1540,10 @@ const DICT = {
         backupIncludeMediaLabel: 'Inclure les photos',
         backupMediaEstimateText: 'Taille estimée des photos ({count}) : {size}',
         backupMediaNoPhotos: 'Aucune photo enregistrée actuellement.',
-        backupMediaWarningText: 'Attention : inclure les photos peut alourdir le fichier de sauvegarde ; conservez-le en lieu sûr.'
+        backupMediaWarningText: 'Attention : inclure les photos peut alourdir le fichier de sauvegarde ; conservez-le en lieu sûr.',
+        toastTimeNotReached: 'L’heure de cette prise ({time}) n’est pas encore arrivée.',
+        medPhotoCropInstructions: 'Glissez le cadre ou les 4 coins pour ajuster les dimensions de la boîte et obtenir une photo nette',
+        photoCropBtn: 'Recadrer'
     },
     en: {
         appTitle: 'Wellness - Medication & Care Companion',
@@ -2305,7 +2311,10 @@ const DICT = {
         backupIncludeMediaLabel: 'Include photos',
         backupMediaEstimateText: 'Estimated photo size ({count}): {size}',
         backupMediaNoPhotos: 'No saved photos yet.',
-        backupMediaWarningText: 'Warning: including photos increases backup file size; store the file securely.'
+        backupMediaWarningText: 'Warning: including photos increases backup file size; store the file securely.',
+        toastTimeNotReached: 'It is not time for this dose yet ({time}).',
+        medPhotoCropInstructions: 'Drag the frame or four corners to fit the medication box so the photo looks clean and compact',
+        photoCropBtn: 'Crop photo'
     }
 };
 

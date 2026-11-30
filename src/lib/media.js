@@ -524,7 +524,7 @@ export function getCapacitorCameraPlugin(pluginsOverride) {
     return (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Camera) || null;
 }
 
-export async function captureMediaViaCapacitor(source = 'PHOTOS', pluginsOverride) {
+export async function captureMediaViaCapacitor(source = 'PHOTOS', pluginsOverride, { rawOnly = false } = {}) {
     const Camera = getCapacitorCameraPlugin(pluginsOverride);
     if (!Camera || typeof Camera.getPhoto !== 'function') {
         return { fallbackWeb: true, payload: null };
@@ -541,6 +541,9 @@ export async function captureMediaViaCapacitor(source = 'PHOTOS', pluginsOverrid
     const imgSrc = photo?.dataUrl || photo?.webPath || photo?.path || photo?.uri || '';
     if (!imgSrc) {
         return { cancelled: true, payload: null };
+    }
+    if (rawOnly) {
+        return { rawSrc: imgSrc, payload: null };
     }
     const payload = await resizeImageToMediaPayloads(imgSrc);
     return { payload };

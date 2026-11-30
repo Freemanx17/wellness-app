@@ -1268,6 +1268,21 @@ html[dir="rtl"] .cal-day-monthly-dot {
     cursor: pointer;
 }
 
+.media-crop-overlay {
+    position: absolute;
+    top: 4px;
+    inset-inline-start: 4px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 0.75rem;
+    background: rgba(15, 23, 42, 0.78);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
 .media-detail-card {
     position: relative;
     border-radius: 1rem;
