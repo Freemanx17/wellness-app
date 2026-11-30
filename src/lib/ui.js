@@ -21,12 +21,14 @@ import {
     changeDay,
     checkNotifyHealth,
     completeSlotDoses,
+    dismissDailyMessage,
     dismissDailyTip,
     dismissMoodDailyPrompt,
     focusDoseCard,
     focusWaterCard,
     goToMissedDay,
     goToToday,
+    initDailyMessage,
     quickLogDailyMood,
     renderDailyView,
     renderUpcoming,
@@ -143,6 +145,7 @@ import {
     disablePinLock,
     exportJsonBackup,
     generateBackupCode,
+    handleDailyMsgThemeToggle,
     handleImportJsonFile,
     installPendingDrugGuideUpdate,
     makeReport,
@@ -540,6 +543,7 @@ export function handleAppResume() {
     renderUpcoming();
     syncStateToInbox();
     checkDueWeb(showToast, recordNotificationToInbox);
+    initDailyMessage().catch(() => {});
     maybeAutoUpdateDrugGuide().catch(() => {});
     if (uiState.backgroundAt && Date.now() - uiState.backgroundAt > 60000) {
         showPinLockIfNeeded();
@@ -678,6 +682,7 @@ registerShellHandlers({
     updateNav,
     fillTabs,
     applyTranslations,
+    initDailyMessage,
     renderDailyView,
     renderMedsList,
     renderCalendar,
@@ -770,6 +775,7 @@ export function bindEvents() {
         switch (action) {
             case 'cancel-confirm': cancelCustomConfirm(); break;
             case 'go-missed-day': goToMissedDay(); break;
+            case 'dismiss-daily-message': dismissDailyMessage(); break;
             case 'dismiss-tip': dismissDailyTip(); break;
             case 'change-day': changeDay(parseInt(el.dataset.delta, 10)); break;
             case 'go-today': goToToday(); break;
@@ -929,6 +935,7 @@ export function bindEvents() {
         else if (action === 'toggle-sound-check') toggleSoundCheckPref(el.checked);
         else if (action === 'toggle-confetti-dose') toggleConfettiDosePref(el.checked);
         else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
+        else if (action === 'toggle-daily-msg-theme') handleDailyMsgThemeToggle(el.dataset.theme, el.checked);
         else if (action === 'dg-toggle-auto-update') toggleDrugGuideAutoUpdate(el.checked);
         else if (action === 'dg-toggle-wifi-only') toggleDrugGuideWifiOnly(el.checked);
         else if (action === 'metric-type-change') updateMetricPlaceholder();
@@ -1068,6 +1075,7 @@ export function initApp() {
     updateMedsDrugGuideVisibility();
     updateMedsScannerVisibility();
     renderDailyView();
+    initDailyMessage().catch(() => {});
     hydrateMediaCache().then(() => {
         renderDailyView();
         if (uiState.currentView === 'meds') renderMedsList();

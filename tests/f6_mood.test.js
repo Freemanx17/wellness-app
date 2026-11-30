@@ -108,8 +108,8 @@ test('F6: mood CRUD, schema migration v4, and backup export/validate/restore', (
 
     const migRes = runMigrations(legacyStore);
     assert.equal(migRes.toVersion, CURRENT_SCHEMA_VERSION);
-    assert.deepEqual(migRes.applied, [4]);
-    assert.equal(legacyStore.getItem(SCHEMA_VERSION_KEY), '4');
+    assert.ok(migRes.applied.includes(4));
+    assert.equal(legacyStore.getItem(SCHEMA_VERSION_KEY), String(CURRENT_SCHEMA_VERSION));
     assert.equal(legacyStore.getItem('wellness_mood_prompt_dismissed'), '');
 
     const migratedLog = getMoodLog(legacyStore);

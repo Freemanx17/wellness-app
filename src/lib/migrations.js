@@ -1,10 +1,11 @@
 import { DEFAULT_TIMES } from './constants.js';
+import { DAILY_MSG_STATE_KEY, DAILY_MSG_THEMES, DAILY_MSG_THEMES_KEY, normalizeDailyMsgState, normalizeDailyMsgThemes } from './dailyMessage.js';
 import { MEAL_MODES } from './dose.js';
 import { MOOD_LOG_KEY, MOOD_PROMPT_DISMISSED_KEY, normalizeMoodEntry } from './modules.js';
 import { getDateKey, getStore, isValidHHMM, isValidYMD } from './storage.js';
 
 export const SCHEMA_VERSION_KEY = 'wellness_schema_version';
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 function normalizeLegacyMed(med) {
     if (!med || typeof med !== 'object' || Array.isArray(med)) return { med, changed: false };
@@ -147,6 +148,41 @@ export const migrations = [
             const rawDismissed = store.getItem(MOOD_PROMPT_DISMISSED_KEY);
             if (rawDismissed !== null && rawDismissed !== '' && !isValidYMD(String(rawDismissed))) {
                 store.setItem(MOOD_PROMPT_DISMISSED_KEY, '');
+            }
+        }
+    },
+    {
+        version: 5,
+        name: 'normalize_daily_message_state',
+        up(store) {
+            const rawState = store.getItem(DAILY_MSG_STATE_KEY);
+            if (typeof rawState === 'string' && rawState.trim()) {
+                try {
+                    const parsed = JSON.parse(rawState);
+                    const dateHint = parsed && typeof parsed === 'object' && isValidYMD(String(parsed.date || ''))
+                        ? parsed.date
+                        : getDateKey(new Date());
+                    const normalized = normalizeDailyMsgState(parsed, dateHint);
+                    const nextJson = JSON.stringify(normalized);
+                    if (nextJson !== rawState) {
+                        store.setItem(DAILY_MSG_STATE_KEY, nextJson);
+                    }
+                } catch {
+                    store.setItem(DAILY_MSG_STATE_KEY, JSON.stringify({ date: getDateKey(new Date()), shown: 0, dismissed: false }));
+                }
+            }
+            const rawThemes = store.getItem(DAILY_MSG_THEMES_KEY);
+            if (typeof rawThemes === 'string' && rawThemes.trim()) {
+                try {
+                    const parsed = JSON.parse(rawThemes);
+                    const normalized = normalizeDailyMsgThemes(parsed);
+                    const nextJson = JSON.stringify(normalized);
+                    if (nextJson !== rawThemes) {
+                        store.setItem(DAILY_MSG_THEMES_KEY, nextJson);
+                    }
+                } catch {
+                    store.setItem(DAILY_MSG_THEMES_KEY, JSON.stringify(DAILY_MSG_THEMES));
+                }
             }
         }
     }

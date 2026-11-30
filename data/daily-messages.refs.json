@@ -1,0 +1,322 @@
+{
+ "_note": "References only (surah:ayah). The verse TEXT must come from a verified Quran text file (Tanzil 'Simple Clean'), never typed from memory or generated. `starts` = first words in plain letters, used as an automatic sanity check against typos in this list.",
+ "themes": {
+  "healing": [
+   "الشفاء",
+   "Guérison",
+   "Healing"
+  ],
+  "ease": [
+   "اليسر",
+   "Facilité",
+   "Ease"
+  ],
+  "patience": [
+   "الصبر",
+   "Patience",
+   "Patience"
+  ],
+  "trust": [
+   "التوكل",
+   "Confiance",
+   "Trust"
+  ],
+  "comfort": [
+   "السكينة",
+   "Sérénité",
+   "Comfort"
+  ],
+  "gratitude": [
+   "الشكر",
+   "Gratitude",
+   "Gratitude"
+  ]
+ },
+ "refs": [
+  {
+   "ref": "26:80",
+   "theme": "healing",
+   "starts": "واذا مرضت فهو"
+  },
+  {
+   "ref": "17:82",
+   "theme": "healing",
+   "starts": "وننزل من القران"
+  },
+  {
+   "ref": "10:57",
+   "theme": "healing",
+   "starts": "يا ايها الناس"
+  },
+  {
+   "ref": "21:83",
+   "theme": "healing",
+   "starts": "وايوب اذ نادى"
+  },
+  {
+   "ref": "21:84",
+   "theme": "healing",
+   "starts": "فاستجبنا له فكشفنا"
+  },
+  {
+   "ref": "94:5",
+   "theme": "ease",
+   "starts": "فان مع العسر"
+  },
+  {
+   "ref": "94:6",
+   "theme": "ease",
+   "starts": "ان مع العسر"
+  },
+  {
+   "ref": "65:7",
+   "theme": "ease",
+   "starts": "سيجعل الله بعد"
+  },
+  {
+   "ref": "65:3",
+   "theme": "trust",
+   "starts": "ويرزقه من حيث"
+  },
+  {
+   "ref": "2:153",
+   "theme": "patience",
+   "starts": "يا ايها الذين"
+  },
+  {
+   "ref": "11:115",
+   "theme": "patience",
+   "starts": "واصبر فان الله"
+  },
+  {
+   "ref": "16:127",
+   "theme": "patience",
+   "starts": "واصبر وما صبرك"
+  },
+  {
+   "ref": "3:200",
+   "theme": "patience",
+   "starts": "يا ايها الذين"
+  },
+  {
+   "ref": "2:45",
+   "theme": "patience",
+   "starts": "واستعينوا بالصبر"
+  },
+  {
+   "ref": "13:28",
+   "theme": "comfort",
+   "starts": "الذين امنوا وتطمئن"
+  },
+  {
+   "ref": "94:1",
+   "theme": "comfort",
+   "starts": "الم نشرح لك"
+  },
+  {
+   "ref": "93:3",
+   "theme": "comfort",
+   "starts": "ما ودعك ربك"
+  },
+  {
+   "ref": "93:5",
+   "theme": "comfort",
+   "starts": "ولسوف يعطيك ربك"
+  },
+  {
+   "ref": "2:152",
+   "theme": "comfort",
+   "starts": "فاذكروني اذكركم واشكروا"
+  },
+  {
+   "ref": "2:186",
+   "theme": "comfort",
+   "starts": "واذا سالك عبادي"
+  },
+  {
+   "ref": "39:53",
+   "theme": "comfort",
+   "starts": "قل يا عبادي"
+  },
+  {
+   "ref": "6:17",
+   "theme": "trust",
+   "starts": "وان يمسسك الله"
+  },
+  {
+   "ref": "3:139",
+   "theme": "comfort",
+   "starts": "ولا تهنوا ولا"
+  },
+  {
+   "ref": "64:11",
+   "theme": "trust",
+   "starts": "ما اصاب من"
+  },
+  {
+   "ref": "9:51",
+   "theme": "trust",
+   "starts": "قل لن يصيبنا"
+  },
+  {
+   "ref": "48:4",
+   "theme": "comfort",
+   "starts": "هو الذي انزل"
+  },
+  {
+   "ref": "20:25",
+   "theme": "ease",
+   "starts": "قال رب اشرح"
+  },
+  {
+   "ref": "20:26",
+   "theme": "ease",
+   "starts": "ويسر لي امري"
+  },
+  {
+   "ref": "12:86",
+   "theme": "comfort",
+   "starts": "قال انما اشكو"
+  },
+  {
+   "ref": "2:201",
+   "theme": "comfort",
+   "starts": "ومنهم من يقول"
+  },
+  {
+   "ref": "18:10",
+   "theme": "trust",
+   "starts": "اذ اوى الفتية"
+  },
+  {
+   "ref": "93:4",
+   "theme": "comfort",
+   "starts": "وللاخرة خير لك"
+  },
+  {
+   "ref": "94:7",
+   "theme": "ease",
+   "starts": "فاذا فرغت فانصب"
+  },
+  {
+   "ref": "94:8",
+   "theme": "ease",
+   "starts": "والى ربك فارغب"
+  },
+  {
+   "ref": "16:97",
+   "theme": "comfort",
+   "starts": "من عمل صالحا"
+  },
+  {
+   "ref": "3:8",
+   "theme": "trust",
+   "starts": "ربنا لا تزغ"
+  },
+  {
+   "ref": "29:69",
+   "theme": "patience",
+   "starts": "والذين جاهدوا فينا"
+  },
+  {
+   "ref": "12:64",
+   "theme": "trust",
+   "starts": "قال هل امنكم"
+  },
+  {
+   "ref": "20:46",
+   "theme": "comfort",
+   "starts": "قال لا تخافا"
+  },
+  {
+   "ref": "6:162",
+   "theme": "trust",
+   "starts": "قل ان صلاتي"
+  },
+  {
+   "ref": "26:62",
+   "theme": "trust",
+   "starts": "قال كلا ان"
+  },
+  {
+   "ref": "39:36",
+   "theme": "trust",
+   "starts": "اليس الله بكاف"
+  },
+  {
+   "ref": "2:156",
+   "theme": "patience",
+   "starts": "الذين اذا اصابتهم"
+  },
+  {
+   "ref": "2:157",
+   "theme": "patience",
+   "starts": "اولئك عليهم صلوات"
+  },
+  {
+   "ref": "9:129",
+   "theme": "trust",
+   "starts": "فان تولوا فقل"
+  },
+  {
+   "ref": "25:58",
+   "theme": "trust",
+   "starts": "وتوكل على الحي"
+  },
+  {
+   "ref": "33:3",
+   "theme": "trust",
+   "starts": "وتوكل على الله"
+  },
+  {
+   "ref": "42:28",
+   "theme": "ease",
+   "starts": "وهو الذي ينزل"
+  },
+  {
+   "ref": "73:10",
+   "theme": "patience",
+   "starts": "واصبر على ما"
+  },
+  {
+   "ref": "70:5",
+   "theme": "patience",
+   "starts": "فاصبر صبرا جميلا"
+  },
+  {
+   "ref": "1:2",
+   "theme": "gratitude",
+   "starts": "الحمد لله رب"
+  },
+  {
+   "ref": "31:22",
+   "theme": "trust",
+   "starts": "ومن يسلم وجهه"
+  },
+  {
+   "ref": "11:6",
+   "theme": "trust",
+   "starts": "وما من دابة"
+  },
+  {
+   "ref": "3:126",
+   "theme": "comfort",
+   "starts": "وما جعله الله"
+  },
+  {
+   "ref": "42:19",
+   "theme": "comfort",
+   "starts": "الله لطيف بعباده"
+  },
+  {
+   "ref": "10:62",
+   "theme": "comfort",
+   "starts": "الا ان اولياء"
+  },
+  {
+   "ref": "16:128",
+   "theme": "comfort",
+   "starts": "ان الله مع"
+  }
+ ]
+}

@@ -1,5 +1,11 @@
 import { FONT_SCALES, SECTIONS } from '../lib/constants.js';
 import {
+    DAILY_MSG_THEME_I18N,
+    DAILY_MSG_THEMES,
+    getDailyMsgThemes,
+    toggleDailyMsgTheme
+} from '../lib/dailyMessage.js';
+import {
     applyBackupSnapshot,
     buildBackupCode,
     buildBackupJSON,
@@ -317,6 +323,7 @@ export function renderModulesSettings() {
     const lang = getLang();
     const mods = getModules();
     const defs = [
+        ['dailyMessage', 'modDailyMsgTitle', 'modDailyMsgDesc'],
         ['water', 'modWaterTitle', 'modWaterDesc'],
         ['metrics', 'modMetricsTitle', 'modMetricsDesc'],
         ['mood', 'modMoodTitle', 'modMoodDesc'],
@@ -338,6 +345,43 @@ export function renderModulesSettings() {
             </div>
         </label>`;
     }).join('');
+
+    const themesBox = document.getElementById('daily-msg-themes-box');
+    if (themesBox) {
+        if (!mods.dailyMessage) {
+            themesBox.classList.add('hidden');
+            themesBox.innerHTML = '';
+        } else {
+            const activeThemes = getDailyMsgThemes();
+            themesBox.classList.remove('hidden');
+            themesBox.innerHTML = `
+                <div class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-2.5">
+                    <div class="space-y-0.5">
+                        <div class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('dailyMsgThemesTitle', {}, lang))}</div>
+                        <p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(t('dailyMsgThemesHint', {}, lang))}</p>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        ${DAILY_MSG_THEMES.map(th => `
+                            <label class="flex items-center gap-2 min-h-[44px] px-2.5 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] cursor-pointer t-caption font-bold text-[var(--text-main)]">
+                                <input type="checkbox" ${activeThemes.includes(th) ? 'checked' : ''} data-action="toggle-daily-msg-theme" data-theme="${th}" class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
+                                <span class="truncate">${esc(t(DAILY_MSG_THEME_I18N[th], {}, lang))}</span>
+                            </label>`).join('')}
+                    </div>
+                </div>`;
+        }
+    }
+}
+
+export function handleDailyMsgThemeToggle(theme, enabled) {
+    const res = toggleDailyMsgTheme(theme, enabled);
+    if (!res.changed && res.reason === 'last_theme') {
+        renderModulesSettings();
+        showToast(t('dailyMsgNeedOneTheme'), 'ℹ️');
+        return false;
+    }
+    renderModulesSettings();
+    uiShell.renderDailyView();
+    return true;
 }
 
 export function updateDrugGuideSectionVisibility() {
@@ -766,6 +810,9 @@ export function toggleModule(key, enabled) {
     renderSettingsSummaries();
     if (uiShell.updateMedsDrugGuideVisibility) uiShell.updateMedsDrugGuideVisibility();
     if (uiShell.updateMedsScannerVisibility) uiShell.updateMedsScannerVisibility();
+    if (key === 'dailyMessage' && enabled && uiShell.initDailyMessage) {
+        uiShell.initDailyMessage().catch?.(() => {});
+    }
     uiShell.fillTabs(uiState.currentView);
     uiShell.renderDailyView();
     showToast(t('toastModuleUpdated'), '🧩');

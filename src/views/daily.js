@@ -1,4 +1,12 @@
 import { CELEBRATION_MSGS, DEFAULT_TIMES, MED_TYPES } from '../lib/constants.js';
+import {
+    dismissDailyMessageToday,
+    getDailyMsgState,
+    getDailyMsgThemes,
+    loadDailyMessages,
+    pickDailyMessage,
+    recordDailyMessageShown
+} from '../lib/dailyMessage.js';
 import { applyDoseTaken, canMarkDoseTaken, getDoseMeta, getDoseScheduledHHMM, getInventoryStatus, isDoseTimeInFuture } from '../lib/dose.js';
 import { decideDoseFeedback, isCalmModeActive, isReducedMotionActive, playCheckChime } from '../lib/feedback.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
@@ -979,6 +987,7 @@ export function renderDailyView() {
     uiState.celebrateNext = false;
     renderCelebration(isTodayView, meds.length, completedCount, streak, justCompleted);
     renderMoodDailyCard(now, isTodayView);
+    renderDailyMessageCard({ now });
 
     renderNextDoseCard(now);
     updateMissedBadge();
@@ -1061,6 +1070,92 @@ export function quickLogDailyMood(mood) {
 export function dismissMoodDailyPrompt() {
     dismissMoodPromptToday(getDateKey(new Date()));
     renderDailyView();
+}
+
+const dailyMsgRuntime = {
+    loaded: false,
+    items: null,
+    sessionAllowed: false,
+    sessionDateKey: ''
+};
+
+export function resetDailyMessageRuntime() {
+    dailyMsgRuntime.loaded = false;
+    dailyMsgRuntime.items = null;
+    dailyMsgRuntime.sessionAllowed = false;
+    dailyMsgRuntime.sessionDateKey = '';
+}
+
+export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRuntime.items, store } = {}) {
+    const box = document.getElementById('daily-message-card');
+    if (!box) return false;
+    const todayKey = getDateKey(now);
+    const isTodayView = getDateKey(uiState.currentDate) === todayKey;
+    const enabled = isModuleEnabled('dailyMessage', store);
+    const state = getDailyMsgState(now, store);
+    const allowedThisOpen = dailyMsgRuntime.sessionAllowed && dailyMsgRuntime.sessionDateKey === todayKey;
+    const msg = (enabled && isTodayView && allowedThisOpen && !state.dismissed)
+        ? pickDailyMessage(items, now, getDailyMsgThemes(store))
+        : null;
+
+    if (!msg) {
+        box.innerHTML = '';
+        box.classList.add('hidden');
+        return false;
+    }
+
+    const lang = getLang();
+    const surahAyah = t('dailyMsgSurahAyah', { surah: msg.surah, aya: msg.aya }, lang);
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="card p-3.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                    <span class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('dailyMsgLabel', {}, lang))}</span>
+                    <span aria-hidden="true" class="text-[var(--text-muted)]">·</span>
+                    <span class="t-caption text-[var(--text-muted)]"><bdi>${esc(surahAyah)}</bdi></span>
+                </div>
+                <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn shrink-0 -me-1.5 -mt-1">
+                    ${ICONS.close}
+                </button>
+            </div>
+            <p dir="rtl" class="t-body text-[var(--text-main)] leading-relaxed font-medium"><bdi>${esc(msg.text)}</bdi></p>
+        </div>`;
+    return true;
+}
+
+export async function initDailyMessage({ loader, now = new Date(), store } = {}) {
+    if (!dailyMsgRuntime.loaded) {
+        try {
+            dailyMsgRuntime.items = await (loader || loadDailyMessages)();
+        } catch {
+            dailyMsgRuntime.items = null;
+        }
+        dailyMsgRuntime.loaded = true;
+    }
+    const todayKey = getDateKey(now);
+    const hasItems = Array.isArray(dailyMsgRuntime.items) && dailyMsgRuntime.items.length > 0;
+    if (hasItems && isModuleEnabled('dailyMessage', store)) {
+        if (dailyMsgRuntime.sessionDateKey !== todayKey) {
+            const res = recordDailyMessageShown(now, store);
+            dailyMsgRuntime.sessionAllowed = res.visible;
+            dailyMsgRuntime.sessionDateKey = todayKey;
+        }
+    } else {
+        dailyMsgRuntime.sessionAllowed = false;
+    }
+    renderDailyMessageCard({ now, store });
+    return {
+        loaded: dailyMsgRuntime.loaded,
+        count: hasItems ? dailyMsgRuntime.items.length : 0,
+        allowed: dailyMsgRuntime.sessionAllowed
+    };
+}
+
+export function dismissDailyMessage(now = new Date(), store) {
+    dismissDailyMessageToday(now, store);
+    dailyMsgRuntime.sessionAllowed = false;
+    renderDailyMessageCard({ now, store });
 }
 
 function findDoseCardHost(medKey) {

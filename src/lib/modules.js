@@ -1,6 +1,7 @@
 import { getDateKey, isValidHHMM, isValidYMD, readArr, readJSON, safeGet, safeSet } from './storage.js';
 
 export const DEFAULT_MODULES = {
+    dailyMessage: true,
     water: false,
     metrics: false,
     mood: true,

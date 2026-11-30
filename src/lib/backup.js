@@ -1,4 +1,5 @@
 import { KEY_RE } from './constants.js';
+import { isValidDailyMsgStateObj, isValidDailyMsgThemesArr } from './dailyMessage.js';
 import { MAX_MEDIA_JSON_BYTES, validateBackupMediaItems } from './media.js';
 import { runMigrations } from './migrations.js';
 import { MOOD_STATES } from './modules.js';
@@ -132,6 +133,10 @@ export function validateBackup(raw) {
                 if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && m.id.length <= 120 && typeof m.type === 'string' && m.type.trim().length > 0 && m.type.length <= 40 && typeof m.value === 'string' && m.value.trim().length > 0 && m.value.length <= 60 && isValidYMD(m.date) && (m.time === undefined || m.time === '' || isValidHHMM(m.time)) && optStrMax(m.unit, 30) && optStrMax(m.note, 300))) return null;
             } else if (k === 'wellness_mood_log') {
                 if (!Array.isArray(parsed) || !parsed.every(m => isPlainObj(m) && typeof m.id === 'string' && m.id.trim().length > 0 && m.id.length <= 120 && typeof m.ts === 'number' && Number.isFinite(m.ts) && m.ts > 0 && MOOD_STATES.includes(m.mood) && optStrMax(m.note, 500))) return null;
+            } else if (k === 'wellness_daily_msg_state') {
+                if (!isPlainObj(parsed) || !isValidDailyMsgStateObj(parsed)) return null;
+            } else if (k === 'wellness_daily_msg_themes') {
+                if (!isValidDailyMsgThemesArr(parsed)) return null;
             } else if (k === 'wellness_modules') {
                 if (!isPlainObj(parsed) || !Object.values(parsed).every(x => typeof x === 'boolean')) return null;
             } else if (k === 'wellness_water_logs') {

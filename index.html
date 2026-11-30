@@ -63,6 +63,9 @@
     <!-- VIEW 1: DAILY MEDS -->
     <section id="view-daily" class="space-y-4" aria-label="الجدول اليومي" data-i18n-aria="ariaDailyView">
 
+        <!-- Daily Message Card (up to 3x/day, optional module) -->
+        <div id="daily-message-card" class="hidden" aria-live="polite"></div>
+
         <!-- Missed dose badge -->
         <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-2xl p-3.5 space-y-1 touch-target">
             <div class="flex items-center gap-2 t-caption font-black text-rose-700 dark:text-rose-300"><span aria-hidden="true">⚠️</span><span data-i18n="missedDoseTitle">فاتتك جرعة</span></div>
@@ -467,6 +470,7 @@
                 <div id="sec-modules" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
                     <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modulesDesc">اختر الميزات التي تناسب احتياجك. تعطيل أي ميزة يخفي واجهتها وتنبيهاتها دون حذف بياناتها المحفوظة.</p>
                     <div id="modules-list" class="space-y-2"></div>
+                    <div id="daily-msg-themes-box" class="hidden space-y-2"></div>
                     <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="modDataPreservedNote">🔒 البيانات المحفوظة تبقى آمنة حتى عند إخفاء الوحدة ويمكن استعادتها في أي وقت.</p>
                 </div>
             </div>
@@ -494,6 +498,7 @@
                     <div class="bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] rounded-2xl p-3 text-[var(--color-warning)]" data-i18n="aboutDisclaimerMain">إخلاء مسؤولية طبي: هذا التطبيق أداة مساعدة للتذكير والتنظيم فقط، ولا يقدّم تشخيصاً ولا توصيات علاجية ولا يغني عن الطبيب أو الصيدلاني. المستخدم هو المسؤول عن التحقق من أدويته وجرعاته وقراراته الصحية.</div>
                     <div class="bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 text-[var(--text-main)]" data-i18n="aboutDisclaimerSources">مراجعة المصادر والميزات المساعدة: أي معلومة أو قراءة قد تصدر عن ماسح باركود أو دليل أدوية أو ميزة مساعدة بالذكاء الاصطناعي تبقى معلومات استرشادية فقط ويجب مراجعتها والتأكد منها قبل الاعتماد عليها.</div>
                     <p class="text-[var(--text-muted)]" data-i18n="aboutPrivacyNote">الخصوصية والتخزين: جميع بياناتك الأساسية محفوظة محلياً على جهازك فقط. استخدم النسخ الاحتياطي المشفّر لحفظ نسخة خارجية.</p>
+                    <p class="text-[var(--text-muted)]" data-i18n="aboutTanzilAttribution">نص القرآن: مشروع Tanzil، دون تعديل</p>
                 </div>
             </div>
         </div>
