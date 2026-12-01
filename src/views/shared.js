@@ -43,6 +43,8 @@ export const uiState = {
     selectedMood: 'happy',
     pendingMedPhotos: [],
     pendingNotePhotos: [],
+    medPhotosDirty: false,
+    notePhotosDirty: false,
     mediaPickContext: null
 };
 

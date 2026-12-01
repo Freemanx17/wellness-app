@@ -1,5 +1,5 @@
 import { getDict, getLang, t } from '../lib/i18n.js';
-import { ICONS, MOOD_COLORS, moodFaceSvg } from '../lib/icons.js';
+import { ICONS, metricIconSvg, MOOD_COLORS, moodFaceSvg } from '../lib/icons.js';
 import {
     defaultMediaRepo,
     getCachedMediaForOwner,
@@ -84,6 +84,7 @@ export function deleteNoteFormPhoto(idx) {
     const i = Number(idx);
     if (!Number.isInteger(i) || i < 0 || !Array.isArray(uiState.pendingNotePhotos)) return;
     uiState.pendingNotePhotos = uiState.pendingNotePhotos.filter((_, pos) => pos !== i);
+    uiState.notePhotosDirty = true;
     renderNoteFormPhotos();
 }
 
@@ -134,11 +135,12 @@ export function editNote(id) {
     if (saveBtn) saveBtn.innerText = t('saveChanges');
     const existing = getCachedMediaForOwner('note', id);
     uiState.pendingNotePhotos = existing.map(p => ({ ...p, isPending: false }));
+    uiState.notePhotosDirty = false;
     renderNoteFormPhotos();
     defaultMediaRepo.listByOwner('note', id).then(items => {
         if (uiState.editingNoteId !== id) return;
         for (const it of items) upsertCachedMedia(it);
-        if (items.length && !uiState.pendingNotePhotos.some(x => x.isPending)) {
+        if (items.length && !uiState.notePhotosDirty) {
             uiState.pendingNotePhotos = items.map(p => ({ ...p, isPending: false }));
             renderNoteFormPhotos();
         }
@@ -162,6 +164,7 @@ export function deleteNote(id, opts = {}) {
 export function resetNoteForm(opts = {}) {
     uiState.editingNoteId = null;
     uiState.pendingNotePhotos = [];
+    uiState.notePhotosDirty = false;
     const textInp = document.getElementById('note-text-input');
     const titleEl = document.getElementById('note-form-title');
     const saveBtn = document.getElementById('btn-save-note');
@@ -186,7 +189,7 @@ export function renderNotesList() {
 
     notesList.forEach(n => {
         const item = document.createElement('div');
-        item.className = 'bg-[var(--bg-subtle)] p-4 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-start gap-3 transition hover:border-[var(--color-primary)]';
+        item.className = 'bg-[var(--bg-subtle)] p-3 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-start gap-2.5 transition hover:border-[var(--color-primary)]';
         const notePhotos = getCachedMediaForOwner('note', n.id);
         const thumbsHtml = notePhotos.length > 0
             ? `<div class="flex flex-wrap gap-2 pt-2">${notePhotos.map(p => `
@@ -309,7 +312,7 @@ export function renderApptList() {
     const item = (x, isPast) => {
         const rel = isPast ? '' : `<span class="t-caption font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 px-2.5 py-0.5 rounded-md">${esc(relDays(daysBetween(todayKey, x.dt), lang))}</span>`;
         return `
-            <div data-appt-id="${esc(x.a.id)}" class="bg-[var(--bg-subtle)] p-4 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-start gap-3 transition hover:border-[var(--color-primary)] ${isPast ? 'opacity-65' : ''}">
+            <div data-appt-id="${esc(x.a.id)}" class="bg-[var(--bg-subtle)] p-3 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-start gap-2.5 transition hover:border-[var(--color-primary)] ${isPast ? 'opacity-65' : ''}">
                 <div class="flex-1 min-w-0 cursor-pointer space-y-1.5" role="button" tabindex="0" data-action="edit-appt" data-id="${esc(x.a.id)}">
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="t-caption font-bold tabular-nums bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary-text)] dark:text-indigo-300 px-2.5 py-0.5 rounded-md"><bdi>${esc(dayLabel(x.dt, dict.dayNames))}/${x.dt.getFullYear()} • ${esc(x.a.time)}</bdi></span>
@@ -401,9 +404,17 @@ export function initMetricsView() {
 export function updateMetricPlaceholder() {
     const sel = document.getElementById('metric-type-input');
     const valInp = document.getElementById('metric-value-input');
-    if (!sel || !valInp) return;
+    if (!sel) return;
     const dict = getDict();
-    valInp.placeholder = (dict.metricPlaceholders && dict.metricPlaceholders[sel.value]) || '';
+    if (valInp) {
+        valInp.placeholder = (dict.metricPlaceholders && dict.metricPlaceholders[sel.value]) || '';
+    }
+    const preview = document.getElementById('metric-type-preview');
+    if (preview) {
+        const type = sel.value || 'bp';
+        preview.className = `metric-icon-badge metric-tone-${type}`;
+        preview.innerHTML = metricIconSvg(type, 'w-6 h-6');
+    }
 }
 
 export function saveMetric() {
@@ -447,7 +458,7 @@ function renderMetricsSummary(lang, dict) {
         box.innerHTML = rows.map(({ k, sum }) => {
             const label = (dict.metricTypes && dict.metricTypes[k]) || k;
             const val = `${sum.latest.value} ${sum.unit || ''}`.trim();
-            return `<div class="bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50 rounded-2xl px-3 py-2 space-y-0.5"><div class="t-caption font-bold truncate">${esc(label)} (${sum.count})</div><div class="t-body font-black text-[var(--color-primary-text)] dark:text-indigo-300 truncate tabular-nums"><bdi>${esc(val)}</bdi></div></div>`;
+            return `<div class="bg-indigo-50/75 dark:bg-indigo-950/35 border border-indigo-200/70 dark:border-indigo-800/50 rounded-2xl px-2.5 py-2 flex items-center gap-2 min-w-0"><span class="metric-icon-badge metric-tone-${esc(k)} !w-8 !h-8" aria-hidden="true">${metricIconSvg(k, 'w-5 h-5')}</span><div class="min-w-0 flex-1 space-y-0.5"><div class="t-caption font-bold truncate">${esc(label)} (${sum.count})</div><div class="t-body font-black text-[var(--color-primary-text)] dark:text-indigo-300 truncate tabular-nums"><bdi>${esc(val)}</bdi></div></div></div>`;
         }).join('');
         return;
     }
@@ -485,13 +496,16 @@ export function renderMetricsList() {
         return;
     }
     container.innerHTML = list.map(m => `
-        <div class="bg-[var(--bg-subtle)] p-4 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-start gap-3">
-            <div class="space-y-1 flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <span class="t-caption font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary-text)] dark:text-indigo-300 px-2.5 py-0.5 rounded-md">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
-                    <span class="t-body font-black tabular-nums"><bdi>${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')}</bdi></span>
+        <div class="bg-[var(--bg-subtle)] p-3 rounded-2xl border border-[var(--border-subtle)] flex justify-between items-center gap-2.5">
+            <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                <span class="metric-icon-badge metric-tone-${esc(m.type)}" aria-hidden="true">${metricIconSvg(m.type, 'w-6 h-6')}</span>
+                <div class="space-y-0.5 flex-1 min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="t-caption font-bold bg-indigo-100 dark:bg-indigo-900/60 text-[var(--color-primary-text)] dark:text-indigo-300 px-2 py-0.5 rounded-md">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
+                        <span class="t-body font-black tabular-nums"><bdi>${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')}</bdi></span>
+                    </div>
+                    <p class="t-caption tabular-nums truncate"><bdi>${esc(fmtKey(m.date))} • ${esc(m.time || '')}</bdi>${m.note ? ` — <bdi>${esc(m.note)}</bdi>` : ''}</p>
                 </div>
-                <p class="t-caption tabular-nums"><bdi>${esc(fmtKey(m.date))} • ${esc(m.time || '')}</bdi>${m.note ? ` — <bdi>${esc(m.note)}</bdi>` : ''}</p>
             </div>
             <button type="button" data-action="delete-metric" data-id="${esc(m.id)}" aria-label="${esc(t('deleteMetricTitle', {}, lang))}" class="icon-btn shrink-0 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">
                 ${ICONS.trash}
@@ -638,8 +652,8 @@ export function renderMoodView() {
         const dk = getDateKey(dt);
         const hhmm = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
         return `
-            <div class="bg-[var(--bg-subtle)] p-3.5 rounded-2xl border border-[var(--border-subtle)] flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0 flex-1">
+            <div class="bg-[var(--bg-subtle)] p-3 rounded-2xl border border-[var(--border-subtle)] flex items-start justify-between gap-2.5">
+                <div class="flex items-start gap-2.5 min-w-0 flex-1">
                     ${moodFaceSvg(e.mood, 'w-10 h-10')}
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">

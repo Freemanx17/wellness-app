@@ -23,12 +23,14 @@ export const DEFAULT_WATER_CFG = {
     endTime: '21:00'
 };
 
-export const METRIC_TYPES = ['bp', 'glucose', 'weight', 'hr'];
+export const METRIC_TYPES = ['bp', 'glucose', 'weight', 'hr', 'temp', 'spo2'];
 export const METRIC_UNITS = {
     bp: 'mmHg',
     glucose: 'mg/dL',
     weight: 'kg',
-    hr: 'bpm'
+    hr: 'bpm',
+    temp: '°C',
+    spo2: '%'
 };
 
 export function getModules(customStore) {

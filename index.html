@@ -52,7 +52,7 @@
 </header>
 
 <!-- Main Container -->
-<main class="flex-1 max-w-md w-full mx-auto px-4 pt-4 main-safe-bottom space-y-4">
+<main class="flex-1 max-w-md w-full mx-auto px-3 pt-2.5 main-safe-bottom space-y-2.5">
 
     <!-- Banners (visible in all views) -->
     <div id="appt-alert" class="hidden space-y-2" aria-live="polite"></div>
@@ -61,13 +61,13 @@
     <div id="health-alert" class="hidden" aria-live="polite"></div>
 
     <!-- VIEW 1: DAILY MEDS -->
-    <section id="view-daily" class="space-y-4" aria-label="الجدول اليومي" data-i18n-aria="ariaDailyView">
+    <section id="view-daily" class="space-y-2.5" aria-label="الجدول اليومي" data-i18n-aria="ariaDailyView">
 
         <!-- Daily Message Card (up to 3x/day, optional module) -->
         <div id="daily-message-card" class="hidden" aria-live="polite"></div>
 
         <!-- Missed dose badge -->
-        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-2xl p-3.5 space-y-1 touch-target">
+        <button id="missed-badge" type="button" data-action="go-missed-day" class="hidden w-full text-start bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 rounded-2xl p-3 space-y-1 touch-target">
             <div class="flex items-center gap-2 t-caption font-black text-rose-700 dark:text-rose-300"><span aria-hidden="true">⚠️</span><span data-i18n="missedDoseTitle">فاتتك جرعة</span></div>
             <div id="missed-badge-text" class="t-caption text-rose-800 dark:text-rose-200 leading-relaxed whitespace-pre-line"></div>
             <div class="t-caption font-semibold text-rose-600 dark:text-rose-400" data-i18n="missedDoseHint">انقر للانتقال إلى ذلك اليوم</div>
@@ -77,28 +77,28 @@
         <div id="next-dose-card" class="hidden"></div>
 
         <!-- 7-Day Strip + Single Slim Progress Line -->
-        <div class="card p-3 space-y-2.5">
-            <div class="flex items-center gap-1">
-                <button type="button" data-action="change-day" data-delta="-1" aria-label="الأمس" data-i18n-aria="prevDay" class="icon-btn shrink-0">
+        <div class="card px-2.5 py-2 space-y-2">
+            <div class="flex items-center gap-0.5">
+                <button type="button" data-action="change-day" data-delta="-1" aria-label="الأمس" data-i18n-aria="prevDay" class="day-strip-nav-btn shrink-0">
                     <span id="day-strip-prev-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
                 </button>
-                <div id="day-strip-days" role="group" aria-label="أيام الأسبوع" data-i18n-aria="ariaDayStrip" class="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
-                <button type="button" data-action="change-day" data-delta="1" aria-label="الغد" data-i18n-aria="nextDay" class="icon-btn shrink-0">
+                <div id="day-strip-days" role="group" aria-label="أيام الأسبوع" data-i18n-aria="ariaDayStrip" class="flex-1 grid grid-cols-7 gap-0.5 min-w-0"></div>
+                <button type="button" data-action="change-day" data-delta="1" aria-label="الغد" data-i18n-aria="nextDay" class="day-strip-nav-btn shrink-0">
                     <span id="day-strip-next-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
                 </button>
             </div>
             <div id="today-indicator" class="hidden flex justify-center"></div>
 
-            <div class="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800/70">
+            <div class="space-y-1 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/70">
                 <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                    <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                         <span class="t-caption font-bold text-slate-600 dark:text-slate-300" data-i18n="completionRate">نسبة الإنجاز</span>
-                        <span id="streak-chip" class="hidden t-caption font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700/60 px-2.5 py-0.5 rounded-full"></span>
+                        <span id="streak-chip" class="hidden t-caption font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700/60 px-2 py-0.5 rounded-full"></span>
                     </div>
                     <span id="progress-text-label" class="t-body font-extrabold text-[var(--color-primary)] dark:text-indigo-300 tabular-nums shrink-0">0</span>
                 </div>
-                <div class="w-full bg-slate-200 dark:bg-white/10 h-2 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
-                    <div id="progress-bar" class="bg-[var(--color-primary)] h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                <div class="w-full bg-slate-200 dark:bg-white/10 h-1.5 rounded-full overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-wrap">
+                    <div id="progress-bar" class="bg-[var(--color-primary)] h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
                 </div>
             </div>
         </div>
@@ -107,7 +107,7 @@
 
         <div id="mood-daily-card" class="hidden"></div>
 
-        <div id="medications-container" class="space-y-2.5"></div>
+        <div id="medications-container" class="space-y-2"></div>
 
         <!-- Dismissible Medical Tip Bar (below doses) -->
         <div id="insight-banner" class="card px-3.5 py-2.5 flex items-start justify-between gap-2">
@@ -149,30 +149,30 @@
     </section>
 
     <!-- VIEW 2: MEDS LIST -->
-    <section id="view-meds" class="hidden space-y-4" aria-label="أدويتي" data-i18n-aria="ariaMedsView">
+    <section id="view-meds" class="hidden space-y-2.5" aria-label="أدويتي" data-i18n-aria="ariaMedsView">
         <div class="section-title px-1">
             <h2 class="t-heading" data-i18n="myMedsTitle">أدويتي</h2>
         </div>
         <div id="meds-tools-row" class="hidden flex items-stretch gap-2">
             <div id="meds-drug-guide-entry" class="hidden flex-1 min-w-0">
-                <button type="button" data-action="open-drug-guide" class="w-full h-full btn-secondary !px-3.5 text-start">
+                <button type="button" data-action="open-drug-guide" class="w-full h-full btn-secondary !px-3 text-start">
                     <span id="meds-guide-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
                     <span class="t-body font-bold truncate" data-i18n="drugGuideTitle">دليل الأدوية</span>
                 </button>
             </div>
             <div id="meds-scanner-entry" class="hidden flex-1 min-w-0">
-                <button type="button" data-action="open-scanner" class="w-full h-full btn-secondary !px-3.5 text-start">
+                <button type="button" data-action="open-scanner" class="w-full h-full btn-secondary !px-3 text-start">
                     <span id="meds-scanner-icon" class="text-[var(--color-primary)] dark:text-indigo-300 shrink-0" aria-hidden="true"></span>
                     <span class="t-body font-bold truncate" data-i18n="scannerCompactBtn">مسح علبة دواء</span>
                 </button>
             </div>
         </div>
-        <div class="card p-3 space-y-2.5">
+        <div class="card p-2.5 space-y-2">
             <div class="relative flex items-center">
                 <span id="meds-search-icon" class="absolute start-3.5 text-slate-400 pointer-events-none flex items-center" aria-hidden="true"></span>
                 <input type="search" id="meds-search-input" data-i18n-placeholder="medSearchPlaceholder" placeholder="ابحث عن دواء بالاسم أو الجرعة..." class="field !ps-10">
             </div>
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" role="group" aria-label="تصفية الأدوية" data-i18n-aria="ariaFilterMeds">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="تصفية الأدوية" data-i18n-aria="ariaFilterMeds">
                 <button type="button" id="meds-filter-all" data-action="set-meds-filter" data-filter="all" aria-pressed="true" class="chip is-active" data-i18n="filterAll">الكل</button>
                 <button type="button" id="meds-filter-active" data-action="set-meds-filter" data-filter="active" aria-pressed="false" class="chip" data-i18n="filterActive">النشطة</button>
                 <button type="button" id="meds-filter-alerts" data-action="set-meds-filter" data-filter="alerts" aria-pressed="false" class="chip" data-i18n="filterAlerts">تنبيه مخزون/صلاحية</button>
@@ -180,29 +180,29 @@
         </div>
         <div class="flex items-center justify-between gap-2 px-1">
             <label for="meds-sort-select" class="t-caption font-bold text-[var(--text-muted)] shrink-0" data-i18n="medsSortLabel">الترتيب:</label>
-            <select id="meds-sort-select" data-action="set-meds-sort" class="field !w-auto min-w-[170px] !py-2 !rounded-xl t-caption font-bold">
+            <select id="meds-sort-select" data-action="set-meds-sort" class="field !w-auto min-w-[170px] !py-1.5 !rounded-xl t-caption font-bold">
                 <option value="newest" data-i18n="medsSortNewest">الأحدث بدءاً (الافتراضي)</option>
                 <option value="oldest" data-i18n="medsSortOldest">الأقدم</option>
                 <option value="name" data-i18n="medsSortName">الاسم</option>
                 <option value="nextDose" data-i18n="medsSortNextDose">الجرعة القادمة</option>
             </select>
         </div>
-        <div id="meds-list" class="space-y-2.5"></div>
+        <div id="meds-list" class="space-y-2"></div>
     </section>
 
     <!-- VIEW 3: WEEKLY ACCORDION -->
-    <section id="view-weekly" class="hidden space-y-4" aria-label="الجدول الأسبوعي" data-i18n-aria="ariaWeeklyView">
+    <section id="view-weekly" class="hidden space-y-2.5" aria-label="الجدول الأسبوعي" data-i18n-aria="ariaWeeklyView">
         <div class="tabs-slot"></div>
         <div class="section-title px-1">
             <h2 class="t-title" data-i18n="weeklyScheduleTitle">الجدول الأسبوعي المجدول</h2>
         </div>
-        <div id="weekly-accordion" class="space-y-2.5"></div>
+        <div id="weekly-accordion" class="space-y-2"></div>
     </section>
 
     <!-- VIEW 4: MONTHLY CALENDAR -->
-    <section id="view-monthly" class="hidden space-y-4" aria-label="التقويم الشهري" data-i18n-aria="ariaMonthlyView">
+    <section id="view-monthly" class="hidden space-y-2.5" aria-label="التقويم الشهري" data-i18n-aria="ariaMonthlyView">
         <div class="tabs-slot"></div>
-        <div class="card p-4 space-y-4">
+        <div class="card p-3 space-y-3">
             <div class="flex items-center justify-between gap-2">
                 <button type="button" data-action="change-month" data-delta="-1" aria-label="الشهر السابق" data-i18n-aria="prevMonth" class="icon-btn shrink-0">
                     <span id="cal-prev-icon" class="inline-flex rtl:rotate-180" aria-hidden="true"></span>
@@ -215,8 +215,8 @@
             <div id="calendar-weekdays" class="grid grid-cols-7 gap-0.5 text-center font-bold mb-1">
                 <div>الأحد</div><div>الإثنين</div><div>الثلاثاء</div><div>الأربعاء</div><div>الخميس</div><div>الجمعة</div><div>السبت</div>
             </div>
-            <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 text-center"></div>
-            <div id="calendar-legend" class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-center"></div>
+            <div id="calendar-legend" class="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap justify-center gap-1.5">
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--scheduled" aria-hidden="true"></span><span data-i18n="legendScheduled">مجدول</span></span>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--partial" aria-hidden="true"></span><span data-i18n="legendPartial">منجز جزئياً</span></span>
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption font-semibold"><span class="cal-legend-ring cal-legend-ring--complete" aria-hidden="true"></span><span data-i18n="legendDone">مكتمل</span></span>
@@ -229,19 +229,19 @@
     </section>
 
     <!-- VIEW 5: NOTES MANAGEMENT (List-first) -->
-    <section id="view-notes" class="hidden space-y-4" aria-label="الملاحظات الصحية" data-i18n-aria="ariaNotesView">
+    <section id="view-notes" class="hidden space-y-2.5" aria-label="الملاحظات الصحية" data-i18n-aria="ariaNotesView">
         <div class="tabs-slot"></div>
-        <div class="flex items-center justify-between gap-3 px-1">
+        <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="t-title" data-i18n="savedNotesHeader">سجل الملاحظات المحفوظة</h2>
             <button type="button" data-action="open-note-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-        <div class="card p-4 space-y-3">
-            <div id="notes-list-container" class="space-y-2.5"></div>
+        <div class="card p-3 space-y-2.5">
+            <div id="notes-list-container" class="space-y-2"></div>
         </div>
     </section>
 
     <!-- VIEW 6: SETTINGS (6 grouped sections, SVG icons, status summaries) -->
-    <section id="view-settings" class="hidden space-y-5" aria-label="الإعدادات" data-i18n-aria="ariaSettingsView">
+    <section id="view-settings" class="hidden space-y-3.5" aria-label="الإعدادات" data-i18n-aria="ariaSettingsView">
         <div class="section-title px-1">
             <h2 class="t-heading" data-i18n="navSettings">الإعدادات</h2>
         </div>
@@ -314,13 +314,13 @@
             <div class="card settings-accordion-card">
                 <button type="button" data-action="toggle-section" data-section="battery" aria-expanded="false" aria-controls="sec-battery" class="list-row justify-between"><span class="flex items-center gap-3 min-w-0 flex-1"><span id="icon-battery" class="settings-row-icon" aria-hidden="true"></span><span class="min-w-0 flex-1"><span class="block t-body font-extrabold text-[var(--text-main)] truncate" data-i18n="secBattery">ضمان وصول التنبيهات</span><span id="summary-battery" class="block t-caption text-[var(--text-muted)] truncate"></span></span></span><span id="chev-battery" class="settings-chev inline-flex shrink-0 text-[var(--text-muted)] transition-transform duration-200" aria-hidden="true"></span></button>
                 <div id="sec-battery" class="hidden px-4 pb-4 space-y-3 border-t border-[var(--border-subtle)] pt-3">
-                    <p class="t-caption text-[var(--text-muted)] leading-relaxed">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
+                    <p class="t-caption text-[var(--text-muted)] leading-relaxed" data-i18n="batteryIntro">بعض الهواتف توقف التطبيقات في الخلفية لتوفير البطارية فيتأخر التنبيه أو لا يصل. اضبط الآتي مرة واحدة:</p>
                     <ol class="t-caption text-[var(--text-main)] leading-relaxed space-y-2 list-decimal ps-4">
-                        <li><b>الإشعارات:</b> الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</li>
-                        <li><b>المنبّهات والتذكيرات</b> (أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</li>
-                        <li><b>التشغيل في الخلفية:</b> الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</li>
-                        <li><b>استثناء البطارية:</b> اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</li>
-                        <li>لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
+                        <li><b data-i18n="batteryStep1Title">الإشعارات:</b> <span data-i18n="batteryStep1Body">الإعدادات ← التطبيقات ← Wellness ← الإشعارات، وفعّلها كلها.</span></li>
+                        <li><b data-i18n="batteryStep2Title">المنبّهات والتذكيرات</b> <span data-i18n="batteryStep2Body">(أندرويد 12 فما فوق): في صفحة التطبيق نفسها، اسمح بها. تجد زراً مختصراً بالأسفل.</span></li>
+                        <li><b data-i18n="batteryStep3Title">التشغيل في الخلفية:</b> <span data-i18n="batteryStep3Body">الإعدادات ← البطارية ← تشغيل التطبيقات (App launch) ← Wellness ← إدارة يدوية، وفعّل: التشغيل التلقائي، والتشغيل الثانوي، والتشغيل في الخلفية.</span></li>
+                        <li><b data-i18n="batteryStep4Title">استثناء البطارية:</b> <span data-i18n="batteryStep4Body">اجعل التطبيق "غير مقيّد" أو "بلا تحسين" في إعدادات البطارية.</span></li>
+                        <li data-i18n="batteryStep5Body">لا تستخدم أدوات "تنظيف الذاكرة" التي تغلق كل التطبيقات.</li>
                     </ol>
                     <button type="button" data-action="exact-alarm" class="w-full btn-secondary" data-i18n="exactAlarmBtn">⏰ ضبط المنبّهات والتذكيرات</button>
                 </div>
@@ -350,7 +350,6 @@
                     <div class="segmented" role="group" aria-label="حجم الخط" data-i18n-aria="secFont">
                         <button type="button" id="font-1" data-action="set-font" data-level="1" class="segmented-btn text-xs" data-i18n="font1">عادي</button>
                         <button type="button" id="font-2" data-action="set-font" data-level="2" class="segmented-btn text-sm" data-i18n="font2">كبير</button>
-                        <button type="button" id="font-3" data-action="set-font" data-level="3" class="segmented-btn text-base" data-i18n="font3">أكبر</button>
                     </div>
                     <p class="t-caption text-[var(--text-main)] bg-[var(--bg-subtle)] border border-[var(--border-subtle)] rounded-2xl p-3 leading-relaxed" data-i18n="fontPreview">مثال: خذ جرعتك في موعدها ولا تنسَ شرب الماء 💧</p>
                 </div>
@@ -505,49 +504,49 @@
     </section>
 
     <!-- VIEW 7: MEDICAL APPOINTMENTS (List-first under Care) -->
-    <section id="view-appointments" class="hidden space-y-4" aria-label="الرعاية والمتابعة" data-i18n-aria="ariaCareView">
+    <section id="view-appointments" class="hidden space-y-2.5" aria-label="الرعاية والمتابعة" data-i18n-aria="ariaCareView">
         <div class="tabs-slot"></div>
-        <div class="flex items-center justify-between gap-3 px-1">
+        <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="t-title" data-i18n="tabAppointments">المواعيد</h2>
             <button type="button" data-action="open-appt-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-        <div class="card p-4 space-y-3">
-            <div id="appt-list-container" class="space-y-2.5"></div>
+        <div class="card p-3 space-y-2.5">
+            <div id="appt-list-container" class="space-y-2"></div>
         </div>
     </section>
 
     <!-- VIEW 8: HEALTH METRICS (List-first under Care, Optional Module) -->
-    <section id="view-metrics" class="hidden space-y-4" aria-label="القياسات الصحية" data-i18n-aria="ariaMetricsView">
+    <section id="view-metrics" class="hidden space-y-2.5" aria-label="القياسات الصحية" data-i18n-aria="ariaMetricsView">
         <div class="tabs-slot"></div>
-        <div class="flex items-center justify-between gap-3 px-1">
+        <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="t-title" data-i18n="tabMetrics">القياسات</h2>
             <button type="button" data-action="open-metric-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-        <div class="card p-4 space-y-3">
+        <div class="card p-3 space-y-2.5">
             <div class="flex justify-between items-center gap-2 flex-wrap">
-                <h3 class="t-heading" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
-                <select id="metrics-filter-type" data-action="metrics-filter" aria-label="تصفية القياسات" data-i18n-aria="ariaFilterMetrics" class="field !w-auto min-w-[140px] !py-2 !text-xs font-bold"></select>
+                <h3 class="t-title" data-i18n="savedMetricsHeader">سجل القياسات المحفوظة</h3>
+                <select id="metrics-filter-type" data-action="metrics-filter" aria-label="تصفية القياسات" data-i18n-aria="ariaFilterMetrics" class="field !w-auto min-w-[140px] !py-1.5 !text-xs font-bold"></select>
             </div>
             <div id="metrics-summary-box" class="hidden grid grid-cols-2 gap-2 text-xs"></div>
-            <div id="metrics-list-container" class="space-y-2.5"></div>
+            <div id="metrics-list-container" class="space-y-2"></div>
         </div>
     </section>
 
     <!-- VIEW 8B: CARE REPORTS & ADHERENCE STATS -->
-    <section id="view-reports" class="hidden space-y-4" aria-label="الإحصاءات وتقارير الطبيب" data-i18n-aria="ariaReportsView">
+    <section id="view-reports" class="hidden space-y-2.5" aria-label="الإحصاءات وتقارير الطبيب" data-i18n-aria="ariaReportsView">
         <div class="tabs-slot"></div>
-        <div id="reports-stats-card" class="card p-4 space-y-3">
-            <div class="flex items-center justify-between gap-3">
+        <div id="reports-stats-card" class="card p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
                 <h2 class="t-title" data-i18n="statsCardTitle">إحصاءات الالتزام</h2>
-                <select id="stats-days" data-action="stats-days" aria-label="إحصاءات الالتزام" data-i18n-aria="statsCardTitle" class="field !w-auto min-w-[130px] !py-2 !text-xs font-bold">
+                <select id="stats-days" data-action="stats-days" aria-label="إحصاءات الالتزام" data-i18n-aria="statsCardTitle" class="field !w-auto min-w-[130px] !py-1.5 !text-xs font-bold">
                     <option value="7" data-i18n="stats7">آخر 7 أيام</option>
                     <option value="30" selected data-i18n="stats30">آخر 30 يوماً</option>
                     <option value="90" data-i18n="stats90">آخر 90 يوماً</option>
                 </select>
             </div>
-            <div id="stats-box" class="space-y-3"></div>
+            <div id="stats-box" class="space-y-2.5"></div>
         </div>
-        <div id="reports-doctor-card" class="card p-4 space-y-3">
+        <div id="reports-doctor-card" class="card p-3 space-y-2.5">
             <h2 class="t-title" data-i18n="reportCardTitle">تقرير الطبيب</h2>
             <p class="t-caption leading-relaxed" data-i18n="reportDesc">ملخص مرتب لالتزامك ومواعيدك وملاحظاتك، جاهز للمشاركة مع طبيبك.</p>
             <select id="report-days" aria-label="تقرير الطبيب" data-i18n-aria="reportCardTitle" class="field">
@@ -567,40 +566,40 @@
     </section>
 
     <!-- VIEW 8C: MOOD TRACKER (List-first under Care, Optional Module) -->
-    <section id="view-mood" class="hidden space-y-4" aria-label="الحالة المزاجية" data-i18n-aria="ariaMoodView">
+    <section id="view-mood" class="hidden space-y-2.5" aria-label="الحالة المزاجية" data-i18n-aria="ariaMoodView">
         <div class="tabs-slot"></div>
-        <div class="flex items-center justify-between gap-3 px-1">
+        <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="t-title" data-i18n="tabMood">المزاج</h2>
             <button type="button" data-action="open-mood-sheet" class="btn-primary shrink-0" data-i18n="addItemBtn">+ إضافة</button>
         </div>
-        <div id="mood-support-note" class="hidden card p-3.5 bg-[var(--color-info-bg)] border border-[var(--color-info-border)] text-[var(--color-info)] t-caption leading-relaxed"></div>
-        <div id="mood-30d-card" class="card p-4 space-y-3">
+        <div id="mood-support-note" class="hidden card p-3 bg-[var(--color-info-bg)] border border-[var(--color-info-border)] text-[var(--color-info)] t-caption leading-relaxed"></div>
+        <div id="mood-30d-card" class="card p-3 space-y-2.5">
             <h3 class="t-body font-extrabold" data-i18n="mood30DaysTitle">آخر 30 يوماً</h3>
             <div id="mood-30d-bar" class="mood-bar-30d"></div>
             <div id="mood-counters" class="grid grid-cols-3 gap-2"></div>
             <p class="t-caption text-[var(--text-muted)] leading-relaxed pt-2 border-t border-[var(--border-subtle)]" data-i18n="moodDisclaimerNote">للمتابعة الشخصية، ولا يغني عن استشارة مختص</p>
         </div>
-        <div class="card p-4 space-y-3">
+        <div class="card p-3 space-y-2.5">
             <h3 class="t-title" data-i18n="moodHistoryTitle">السجل الزمني</h3>
-            <div id="mood-list-container" class="space-y-2.5"></div>
+            <div id="mood-list-container" class="space-y-2"></div>
         </div>
     </section>
 
     <!-- VIEW 9: DRUG GUIDE (Optional Module) -->
-    <section id="view-drug-guide" class="hidden space-y-4" aria-label="دليل الأدوية" data-i18n-aria="ariaDrugGuideView">
-        <div class="flex items-center justify-between gap-3 px-1">
+    <section id="view-drug-guide" class="hidden space-y-2.5" aria-label="دليل الأدوية" data-i18n-aria="ariaDrugGuideView">
+        <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="t-heading" data-i18n="drugGuideTitle">دليل الأدوية</h2>
             <button type="button" data-action="switch-view" data-view="meds" class="btn-secondary shrink-0" data-i18n="backBtn">رجوع</button>
         </div>
         <div id="dg-search-disclaimer" class="rounded-2xl p-3 t-caption leading-relaxed bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] text-[var(--color-warning)]" data-i18n="drugGuideDefaultDisclaimer">معلومة استرشادية فقط وليست وصفة طبية. راجع طبيبك أو صيدلانيك.</div>
-        <div class="card p-3 space-y-2">
+        <div class="card p-2.5 space-y-2">
             <div class="relative flex items-center">
                 <span id="dg-search-icon" class="absolute start-3.5 text-[var(--text-muted)] pointer-events-none flex items-center" aria-hidden="true"></span>
                 <input type="search" id="dg-search-input" data-i18n-placeholder="drugGuideSearchPlaceholder" placeholder="🔍 ابحث بالاسم العلمي، التجاري، أو رقم التسجيل..." class="field !ps-10">
             </div>
             <p id="dg-reg-helper" class="t-caption text-[var(--text-muted)] leading-relaxed">الرقم المطبوع على العلبة بعد عبارة رقم مقرر التسجيل (مثال: <bdi dir="ltr">003/12 E 020/97/25</bdi> أو <bdi dir="ltr">020/003 … 12 E</bdi>)</p>
         </div>
-        <div id="dg-results-list" class="space-y-2.5"></div>
+        <div id="dg-results-list" class="space-y-2"></div>
     </section>
 
 </main>
@@ -1097,7 +1096,10 @@
         <div class="sheet-body space-y-3">
             <div class="space-y-1">
                 <label for="metric-type-input" class="t-caption font-bold block" data-i18n="metricTypeLabel">نوع القياس:</label>
-                <select id="metric-type-input" data-action="metric-type-change" class="field"></select>
+                <div class="flex items-center gap-2">
+                    <span id="metric-type-preview" class="metric-icon-badge" aria-hidden="true"></span>
+                    <select id="metric-type-input" data-action="metric-type-change" class="field flex-1"></select>
+                </div>
             </div>
             <div class="space-y-1">
                 <label for="metric-value-input" class="t-caption font-bold block" data-i18n="metricValueLabel">القيمة:</label>
@@ -1244,7 +1246,7 @@
 <input type="file" id="media-file-input" accept="image/*" data-action="media-file-picked" class="hidden">
 
 <!-- Bottom Navigation (SVG icons, 48dp targets) -->
-<nav aria-label="التنقل الرئيسي" data-i18n-aria="ariaMainNav" class="fixed z-40 left-0 right-0 px-3" style="bottom:calc(10px + env(safe-area-inset-bottom, 0px))">
+<nav aria-label="التنقل الرئيسي" data-i18n-aria="ariaMainNav" class="bottom-nav-wrap fixed z-40 left-0 right-0 px-3" style="bottom:calc(8px + env(safe-area-inset-bottom, 0px))">
     <div class="relative max-w-md mx-auto rounded-full p-1.5 flex" style="background:rgba(14,16,42,.95);border:1px solid rgba(148,163,184,.28);box-shadow:0 10px 30px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)">
         <div id="nav-indicator" class="absolute top-1.5 bottom-1.5 rounded-full" style="width:calc((100% - 12px) / 5);inset-inline-start:6px;background:var(--color-primary);box-shadow:0 4px 14px rgba(67,56,202,.45);transition:inset-inline-start .3s cubic-bezier(.4,0,.2,1)"></div>
         <button id="nav-daily" type="button" data-action="switch-view" data-view="daily" aria-label="الرئيسية" data-i18n-aria="navDaily" class="relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5"><span class="nav-icon" aria-hidden="true"></span><span class="text-xs font-bold leading-none" data-i18n="navDaily">الرئيسية</span></button>

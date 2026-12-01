@@ -204,7 +204,8 @@ export function getUserName(customStore) {
 export function getFontLevel(customStore) {
     const s = getStore(customStore);
     const v = parseInt(s ? s.getItem('wellness_font_scale') : '', 10);
-    return FONT_SCALES[v] ? v : 1;
+    if (!Number.isFinite(v) || v <= 1) return 1;
+    return FONT_SCALES[v] ? v : 2;
 }
 
 export function getHighContrast(customStore) {
@@ -218,16 +219,63 @@ export function getHijriOffset(customStore) {
     return Number.isFinite(v) ? Math.max(-3, Math.min(3, v)) : 0;
 }
 
+export const HIJRI_MONTHS = {
+    ar: [
+        'محرم',
+        'صفر',
+        'ربيع الأول',
+        'ربيع الثاني',
+        'جمادى الأولى',
+        'جمادى الآخرة',
+        'رجب',
+        'شعبان',
+        'رمضان',
+        'شوال',
+        'ذو القعدة',
+        'ذو الحجة'
+    ],
+    fr: [
+        'Mouharram',
+        'Safar',
+        'Rabia al-Awwal',
+        'Rabia ath-Thani',
+        'Joumada al-Oula',
+        'Joumada ath-Thania',
+        'Rajab',
+        'Chaabane',
+        'Ramadan',
+        'Chawwal',
+        "Dhou al-Qi'da",
+        'Dhou al-Hijja'
+    ],
+    en: [
+        'Muharram',
+        'Safar',
+        'Rabi al-Awwal',
+        'Rabi al-Thani',
+        'Jumada al-Awwal',
+        'Jumada al-Thani',
+        'Rajab',
+        "Sha'ban",
+        'Ramadan',
+        'Shawwal',
+        "Dhul-Qi'dah",
+        'Dhul-Hijjah'
+    ]
+};
+
 export function hijriText(d0, customStore, lang = 'ar') {
     try {
         const d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + getHijriOffset(customStore), 12);
-        const locale = lang === 'fr' ? 'fr-u-ca-islamic-umalqura' : lang === 'en' ? 'en-u-ca-islamic-umalqura' : 'ar-u-ca-islamic-umalqura-nu-latn';
-        const parts = new Intl.DateTimeFormat(locale, {
-            day: 'numeric', month: 'long', year: 'numeric'
+        const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', {
+            day: 'numeric', month: 'numeric', year: 'numeric'
         }).formatToParts(d);
         const g = t => (parts.find(p => p.type === t) || {}).value || '';
+        const monthNum = parseInt(g('month'), 10);
+        const list = HIJRI_MONTHS[lang] || HIJRI_MONTHS.ar;
+        const monthName = (monthNum >= 1 && monthNum <= 12) ? list[monthNum - 1] : g('month');
         const suffix = lang === 'ar' ? ' هـ' : ' AH';
-        return `${g('day')} ${g('month')} ${g('year')}${suffix}`;
+        return `${g('day')} ${monthName} ${g('year')}${suffix}`;
     } catch {
         return '';
     }

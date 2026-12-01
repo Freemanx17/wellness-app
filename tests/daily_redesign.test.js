@@ -272,7 +272,7 @@ test('D2 regression: main-safe-bottom lives in @layer utilities without p-4 over
     assert.ok(mainMatch, '<main> tag missing');
     assert.ok(mainMatch[0].includes('main-safe-bottom'));
     assert.equal(/\bp-4\b/.test(mainMatch[0]), false, '<main> must not use p-4 which overrides main-safe-bottom');
-    assert.ok(/\bpx-4\b/.test(mainMatch[0]) && /\bpt-4\b/.test(mainMatch[0]));
+    assert.ok(/\bpx-3\b/.test(mainMatch[0]) && /\bpt-2\.5\b/.test(mainMatch[0]));
 
     const css = fs.readFileSync('src/styles/input.css', 'utf8');
     const utilBlock = css.slice(css.indexOf('@layer utilities'));

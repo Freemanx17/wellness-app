@@ -60,8 +60,9 @@ function isValidMed(m) {
     if (!isPlainObj(m)) return false;
     if (typeof m.id !== 'string' || !m.id.trim() || m.id.length > 100) return false;
     if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 120) return false;
-    if (!optStrMax(m.type, 40) || !optStrMax(m.meal, 20) || !optStrMax(m.dose, 200) || !optStrMax(m.sub, 200) || !optStrMax(m.timeStr, 200) || !optStrMax(m.warning, 500) || !optStrMax(m.desc, 1000)) return false;
+    if (!optStrMax(m.type, 40) || !optStrMax(m.meal, 20) || !optStrMax(m.strength, 120) || !optStrMax(m.dose, 200) || !optStrMax(m.sub, 200) || !optStrMax(m.timeStr, 200) || !optStrMax(m.warning, 500) || !optStrMax(m.desc, 1000)) return false;
     if (m.confirm !== undefined && typeof m.confirm !== 'boolean') return false;
+    if (m.createdAt !== undefined && (typeof m.createdAt !== 'number' || !Number.isFinite(m.createdAt) || m.createdAt <= 0)) return false;
     if (m.slots !== undefined) {
         if (!Array.isArray(m.slots) || m.slots.length === 0 || !m.slots.every(sl => Number.isInteger(sl) && sl >= 1 && sl <= 3)) return false;
     }

@@ -163,17 +163,19 @@ export function applyFontScale() {
 }
 
 export function updateFontButtons() {
-    [1, 2, 3].forEach(l => {
+    const active = getFontLevel();
+    [1, 2].forEach(l => {
         const btn = document.getElementById('font-' + l);
         if (!btn) return;
-        btn.className = 'segmented-btn' + (getFontLevel() === l ? ' is-active' : '') +
-            ' ' + ({ 1: 'text-xs', 2: 'text-sm', 3: 'text-base' })[l];
-        btn.setAttribute('aria-pressed', String(getFontLevel() === l));
+        btn.className = 'segmented-btn' + (active === l ? ' is-active' : '') +
+            ' ' + ({ 1: 'text-xs', 2: 'text-sm' })[l];
+        btn.setAttribute('aria-pressed', String(active === l));
     });
 }
 
 export function setFontScale(l) {
-    safeSet('wellness_font_scale', String(l));
+    const cleanLevel = Number(l) >= 2 ? 2 : 1;
+    safeSet('wellness_font_scale', String(cleanLevel));
     applyFontScale();
     updateFontButtons();
     renderSettingsSummaries();
@@ -1047,8 +1049,8 @@ export function updateHijriModal() {
 
 export function generateBackupCode() {
     try {
-        safeSet('wellness_last_backup', String(Date.now()));
         const code = buildBackupCode();
+        safeSet('wellness_last_backup', String(Date.now()));
         document.getElementById('export-code-box').value = code;
         uiShell.updateBackupReminder();
         renderSettingsSummaries();

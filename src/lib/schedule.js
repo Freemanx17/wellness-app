@@ -1,4 +1,5 @@
 import { DEFAULT_TIMES, SLOT_LABEL } from './constants.js';
+import { getLang, t } from './i18n.js';
 import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from './storage.js';
 
 export const WEEK_START_KEY = 'wellness_week_start';
@@ -71,17 +72,22 @@ export function computeWeeklyProgress({ now = new Date(), store, startDate } = {
     };
 }
 
-export function expandSlots(m) {
+const SLOT_I18N_KEY = { 1: 'slotMorning', 2: 'slotNoon', 3: 'slotNight' };
+
+export function expandSlots(m, opts) {
+    const activeLang = (opts && typeof opts === 'object' && opts.lang) ? opts.lang : getLang();
     const validOrder = [1, 2, 3].includes(m.order) ? m.order : 2;
     const rawSlots = Array.isArray(m.slots) ? m.slots.filter(sl => [1, 2, 3].includes(sl)) : [];
     const slots = rawSlots.length ? rawSlots : [validOrder];
     return slots.map((sl, i) => {
-        const t = (m.times && /^\d{2}:\d{2}$/.test(m.times[sl])) ? m.times[sl] : DEFAULT_TIMES[sl];
+        const tm = (m.times && /^\d{2}:\d{2}$/.test(m.times[sl])) ? m.times[sl] : DEFAULT_TIMES[sl];
+        const slotKey = SLOT_I18N_KEY[sl];
+        const localizedLabel = slotKey ? t(slotKey, {}, activeLang) : (SLOT_LABEL[sl] || m.timeStr || '');
         return {
             ...m,
             order: sl,
-            time: t,
-            timeStr: (SLOT_LABEL[sl] || m.timeStr || '') + ' ' + t,
+            time: tm,
+            timeStr: localizedLabel + ' ' + tm,
             key: i === 0 ? m.id : m.id + '_' + sl
         };
     });
@@ -113,7 +119,7 @@ export function getMedsForDate(date, { store, startDate } = {}) {
 
     const list = readArr('customMeds', store)
         .filter(m => medOccursOn(m, date))
-        .flatMap(expandSlots);
+        .flatMap(m => expandSlots(m));
 
     return list.sort((a, b) => a.order - b.order);
 }
@@ -126,7 +132,7 @@ export function getMedsForWeekday(dow, { store, now = new Date() } = {}) {
         if (Array.isArray(m.days) && !m.days.includes(dow)) return false;
         if (m.durationDays && m.startDate && daysBetween(m.startDate, now) >= m.durationDays) return false;
         return true;
-    }).flatMap(expandSlots).sort((a, b) => a.order - b.order);
+    }).flatMap(m => expandSlots(m)).sort((a, b) => a.order - b.order);
 }
 
 export function dayStats(date, opts = {}) {

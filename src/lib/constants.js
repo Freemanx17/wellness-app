@@ -16,7 +16,7 @@ export const DEFAULT_TIMES = { 1: '08:00', 2: '13:00', 3: '21:30' };
 
 export const CHIP_ORDER = [6, 0, 1, 2, 3, 4, 5];
 
-export const FONT_SCALES = { 1: 1, 2: 1.15, 3: 1.3 };
+export const FONT_SCALES = { 1: 1, 2: 1.15 };
 
 export const SECTIONS = ['modules', 'drugGuide', 'profile', 'security', 'motion', 'hijri', 'weekStart', 'feedback', 'notify', 'battery', 'stats', 'report', 'backup', 'guide', 'theme', 'font', 'lang', 'name', 'about'];
 

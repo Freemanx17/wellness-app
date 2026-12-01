@@ -662,16 +662,28 @@ function startRotators() {
     }, 5000);
 }
 
-function maintTick() {
+export function maintTick(now = new Date()) {
     if (!document.hidden) {
-        updateApptAlert();
-        updateMissedBadge();
-        updateBackupReminder();
+        const nowTodayKey = getDateKey(now);
+        if (uiState.activeTodayKey !== nowTodayKey) {
+            if (!uiState.activeTodayKey || getDateKey(uiState.currentDate) === uiState.activeTodayKey) {
+                uiState.currentDate = new Date(now);
+            }
+            uiState.activeTodayKey = nowTodayKey;
+            initDailyMessage({ now }).catch(() => {});
+        }
+        if (uiState.currentView === 'daily' && document.getElementById('medications-container')) {
+            renderDailyView();
+        } else {
+            updateApptAlert();
+            updateMissedBadge();
+            updateBackupReminder();
+        }
         checkNotifyHealth();
         syncStateToInbox();
     }
     if (uiState.maintTimer) clearTimeout(uiState.maintTimer);
-    uiState.maintTimer = setTimeout(maintTick, document.documentElement.classList.contains('calm') ? 300000 : 60000);
+    uiState.maintTimer = setTimeout(() => maintTick(), document.documentElement.classList.contains('calm') ? 300000 : 60000);
 }
 
 export function handleHardwareBack() {

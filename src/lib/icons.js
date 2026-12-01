@@ -110,3 +110,63 @@ export function moodFaceSvg(mood, sizeClass = 'w-9 h-9') {
     }
     return `<svg class="${sizeClass} shrink-0" viewBox="0 0 40 40" fill="none" aria-hidden="true"><circle cx="20" cy="20" r="17.5" fill="${c.fill}" stroke="${c.bar}" stroke-width="1.75"/>${facePaths}</svg>`;
 }
+
+export function metricIconSvg(type, sizeClass = 'w-6 h-6') {
+    const cls = `${sizeClass} shrink-0`;
+    if (type === 'weight') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<rect x="4" y="5" width="28" height="26" rx="6" fill="#A7F3D0" stroke="#34D399" stroke-width="1.2"/>`
+            + `<path d="M9.5 13.5a9.5 9.5 0 0 1 17 0h-17z" fill="#FFFFFF"/>`
+            + `<path d="M18 8.2v2.2M13.2 9.8l1.2 1.8M22.8 9.8l-1.2 1.8" stroke="#475569" stroke-width="1.3" stroke-linecap="round"/>`
+            + `<path d="M18 13.5l2.8-3.8" stroke="#EF4444" stroke-width="1.6" stroke-linecap="round"/>`
+            + `<circle cx="18" cy="13.5" r="1.4" fill="#334155"/>`
+            + `<rect x="7.5" y="16.5" width="21" height="11" rx="2.5" fill="#475569"/>`
+            + `<rect x="9.5" y="18.2" width="17" height="1.8" rx="0.9" fill="#64748B" opacity="0.55"/>`
+            + `</svg>`;
+    }
+    if (type === 'temp') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<g transform="rotate(18 18 18)">`
+            + `<path d="M15.2 6.5a2.8 2.8 0 0 1 5.6 0v14.8a5.4 5.4 0 1 1-5.6 0V6.5z" fill="#BAE6FD" stroke="#38BDF8" stroke-width="1.2"/>`
+            + `<path d="M16.7 13.5h2.6v9.2a3.3 3.3 0 1 1-2.6 0v-9.2z" fill="#EF4444"/>`
+            + `<circle cx="17.2" cy="25.2" r="1" fill="#FCA5A5"/>`
+            + `<path d="M21 9.5h2.2M21 12.8h1.6M21 16.1h2.2" stroke="#64748B" stroke-width="1.3" stroke-linecap="round"/>`
+            + `</g></svg>`;
+    }
+    if (type === 'bp') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<path d="M9.5 7.5v5.8a6 6 0 0 0 12 0V7.5" stroke="#94A3B8" stroke-width="2.4" stroke-linecap="round"/>`
+            + `<circle cx="9.5" cy="7.2" r="1.8" fill="#475569"/>`
+            + `<circle cx="21.5" cy="7.2" r="1.8" fill="#475569"/>`
+            + `<path d="M15.5 19.3v3.5a5.8 5.8 0 0 0 11.6 0v-4.2" stroke="#3B82F6" stroke-width="2.6" stroke-linecap="round"/>`
+            + `<circle cx="27.1" cy="16.4" r="3.4" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>`
+            + `<circle cx="27.1" cy="16.4" r="1.2" fill="#2563EB"/>`
+            + `</svg>`;
+    }
+    if (type === 'glucose') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<rect x="15.8" y="25.5" width="4.4" height="6.2" rx="1.2" fill="#94A3B8"/>`
+            + `<rect x="17" y="29" width="2" height="2" rx="0.5" fill="#F97316"/>`
+            + `<path d="M10.5 7.5a3.5 3.5 0 0 1 3.5-3.5h8a3.5 3.5 0 0 1 3.5 3.5v11.5c0 4.2-3.2 7.5-7.5 7.5s-7.5-3.3-7.5-7.5V7.5z" fill="#475569"/>`
+            + `<rect x="13" y="7" width="10" height="10.2" rx="2" fill="#F8FAFC"/>`
+            + `<path d="M18 9c0 0-2.6 2.9-2.6 4.6a2.6 2.6 0 1 0 5.2 0C20.6 11.9 18 9 18 9z" fill="#F97316"/>`
+            + `<circle cx="18" cy="21.5" r="1.6" fill="#CBD5E1"/>`
+            + `</svg>`;
+    }
+    if (type === 'hr') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<path d="M18 30.2S6 22.8 6 13.8A6.6 6.6 0 0 1 18 10a6.6 6.6 0 0 1 12 3.8c0 9-12 16.4-12 16.4z" fill="#EF4444"/>`
+            + `<path d="M5.5 18.2h5.8l2.1-4.6 3.1 8.4 2.4-5.4 1.6 1.6h9.8" stroke="#FCD34D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>`
+            + `</svg>`;
+    }
+    if (type === 'spo2') {
+        return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true">`
+            + `<circle cx="18" cy="18" r="13.5" fill="#E0F2FE" stroke="#38BDF8" stroke-width="1.4"/>`
+            + `<circle cx="14.5" cy="16.5" r="5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2.2"/>`
+            + `<path d="M22.2 19.2c0-1.3 1-2.2 2.3-2.2s2.2.8 2.2 2c0 .9-.5 1.5-1.4 2.2l-3.1 2.4h4.7" stroke="#0369A1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`
+            + `<circle cx="24" cy="11.2" r="2" fill="#38BDF8"/>`
+            + `<circle cx="27.2" cy="14" r="1.2" fill="#7DD3FC"/>`
+            + `</svg>`;
+    }
+    return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="18" cy="18" r="13" fill="#E0E7FF" stroke="#6366F1" stroke-width="1.6"/><path d="M9 18h4.5l2.5-6 4 12 2.5-6H27" stroke="#4338CA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}

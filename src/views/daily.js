@@ -10,7 +10,7 @@ import {
 import { applyDoseTaken, canMarkDoseTaken, getDoseMeta, getDoseScheduledHHMM, getInventoryStatus, isDoseTimeInFuture } from '../lib/dose.js';
 import { decideDoseFeedback, isCalmModeActive, isReducedMotionActive, playCheckChime } from '../lib/feedback.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
-import { ICONS, moodFaceSvg } from '../lib/icons.js';
+import { ICONS, metricIconSvg, moodFaceSvg } from '../lib/icons.js';
 import { getCachedPrimaryThumb } from '../lib/media.js';
 import {
     addMoodEntry,
@@ -104,7 +104,7 @@ export function updateMissedBadge() {
     const badge = document.getElementById('missed-badge');
     if (!badge) return;
     const now = new Date();
-    const hour = now.getHours();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
     const startDate = getStartDate();
     const lang = getLang();
     const dict = getDict(lang);
@@ -125,8 +125,8 @@ export function updateMissedBadge() {
             const meta = getDoseMeta(key, mk);
             if (meta && meta.status === 'skipped') return;
             if (i === 0) {
-                const passed = m.order === 1 ? hour >= 12 : m.order === 2 ? hour >= 18 : false;
-                if (!passed) return;
+                const schedMins = parseTimeToMins(getDoseScheduledHHMM(m) || m.time || m.timeStr, m.order);
+                if (nowMins < schedMins + 120) return;
             }
             names.push(m.name);
         });
@@ -324,7 +324,7 @@ export function updateApptAlert() {
         return;
     }
     box.innerHTML = items.map(({ a, dt, stage }) => `
-        <button type="button" data-action="switch-view" data-view="appointments" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-400 dark:border-amber-700/60 rounded-3xl p-4 space-y-1 shadow-sm touch-target">
+        <button type="button" data-action="switch-view" data-view="appointments" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border-2 border-amber-400 dark:border-amber-700/60 rounded-2xl p-3 space-y-1 shadow-sm touch-target">
             <div class="flex items-center gap-2 text-xs font-black text-amber-800 dark:text-amber-300"><span aria-hidden="true">🩺</span><span>${esc(t(stage === 'today' ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang))}</span></div>
             <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">${esc(a.note || t('defaultApptName', {}, lang))} — ${stage === 'today' ? esc(t('atTime', {}, lang) + ' ' + a.time) : esc(dayLabel(dt, dict.dayNames) + ' ' + t('atTime', {}, lang) + ' ' + a.time)}</div>
         </button>`).join('');
@@ -355,7 +355,7 @@ export function updateBackupReminder() {
         return;
     }
     box.innerHTML = `
-        <div class="bg-sky-50 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800/60 rounded-3xl p-4 space-y-2.5">
+        <div class="bg-sky-50 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800/60 rounded-2xl p-3 space-y-2">
             <div class="flex items-center gap-2 text-xs font-black text-sky-800 dark:text-sky-300"><span aria-hidden="true">💾</span><span>${esc(t('backupReminderTitle', {}, lang))}</span></div>
             <p class="text-xs text-sky-900 dark:text-sky-200 leading-relaxed">${esc(text)} ${esc(t('backupReminderLocalNote', {}, lang))}</p>
             <div class="flex gap-2">
@@ -381,7 +381,7 @@ export async function checkNotifyHealth() {
         box.innerHTML = '';
         return;
     }
-    box.innerHTML = `<div class="bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800/60 rounded-3xl p-4 space-y-2.5">
+    box.innerHTML = `<div class="bg-rose-50 dark:bg-rose-950/30 border-2 border-rose-300 dark:border-rose-800/60 rounded-2xl p-3 space-y-2">
         <div class="flex items-center gap-2 text-xs font-black text-rose-800 dark:text-rose-300"><span aria-hidden="true">🚨</span><span>${esc(t('healthAlertTitle', {}, lang))}</span></div>
         <p class="text-xs text-rose-900 dark:text-rose-200 leading-relaxed">${esc(status.msg)}</p>
         <div class="flex gap-2"><button type="button" data-action="${esc(status.action)}" class="flex-1 btn-danger btn-danger-solid">${esc(status.label)}</button><button type="button" data-action="snooze-health" class="btn-secondary">${esc(t('snooze6h', {}, lang))}</button></div></div>`;
@@ -415,7 +415,7 @@ export function updateInventoryAlert() {
         return;
     }
     box.innerHTML = `
-        <button type="button" data-action="switch-view" data-view="meds" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-3xl p-4 space-y-1 touch-target">
+        <button type="button" data-action="switch-view" data-view="meds" class="w-full text-start bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-3 space-y-1 touch-target">
             <div class="flex items-center gap-2 text-xs font-black text-amber-800 dark:text-amber-300"><span aria-hidden="true">📦</span><span>${esc(t('inventoryAlertTitle', {}, lang))}</span></div>
             <div class="text-xs text-amber-900 dark:text-amber-200 leading-relaxed whitespace-pre-line">${esc(alerts.slice(0, 4).join('\n'))}</div>
             <div class="text-xs font-semibold text-amber-700 dark:text-amber-300">${esc(t('inventoryAlertHint', {}, lang))}</div>
@@ -541,9 +541,12 @@ function renderMetricsCard() {
                 <button type="button" data-action="switch-view" data-view="metrics" class="t-caption font-bold text-[var(--color-primary)] dark:text-indigo-300 underline min-h-[36px] px-1">${esc(t('openMetricsBtn', {}, lang))}</button>
             </div>
             ${list.length ? list.map(m => `
-                <div class="flex justify-between items-center gap-2 t-caption bg-white dark:bg-slate-900/70 rounded-xl px-3 py-2 border border-slate-200/70 dark:border-slate-700/50">
-                    <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
-                    <span class="font-black text-[var(--color-primary)] dark:text-indigo-300 shrink-0 tabular-nums">${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')} · ${esc(fmtKey(m.date))}</span>
+                <div class="flex justify-between items-center gap-2 t-caption bg-white dark:bg-slate-900/70 rounded-xl px-2.5 py-2 border border-slate-200/70 dark:border-slate-700/50">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="metric-icon-badge metric-tone-${esc(m.type)} !w-8 !h-8" aria-hidden="true">${metricIconSvg(m.type, 'w-5 h-5')}</span>
+                        <span class="font-bold text-slate-700 dark:text-slate-200 truncate">${esc((dict.metricTypes && dict.metricTypes[m.type]) || m.type)}</span>
+                    </div>
+                    <span class="font-black text-[var(--color-primary)] dark:text-indigo-300 shrink-0 tabular-nums"><bdi>${esc(m.value)} ${esc(m.unit || METRIC_UNITS[m.type] || '')}</bdi> · ${esc(fmtKey(m.date))}</span>
                 </div>
             `).join('') : `<p class="t-caption text-slate-600 dark:text-slate-300">${esc(t('noMetricsLatest', {}, lang))}</p>`}
         </div>
@@ -629,23 +632,27 @@ export function renderNextDoseCard(now = new Date()) {
             ? ` <span class="t-caption font-bold text-slate-500 dark:text-slate-300">(${esc(t('nextDoseMoreCount', { n: chosen.meds.length - 1 }, lang))})</span>`
             : '';
         const typeSlug = getMedTypeSlug(firstMed);
+        const allFuture = chosen.meds.every(item => isDoseTimeInFuture(item, now, now));
+        const actionBtnCls = allFuture
+            ? 'btn-secondary opacity-75 shrink-0 px-3.5'
+            : 'btn-primary shrink-0 px-3.5';
 
         box.classList.remove('hidden');
         box.innerHTML = `
-            <div class="card p-3.5 border-[var(--color-primary)]/40 bg-indigo-50/45 dark:bg-indigo-950/25 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="card p-3 border-[var(--color-primary)]/40 bg-indigo-50/45 dark:bg-indigo-950/25 flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
                     <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(firstMed)}</div>
                     <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('nextDoseTitle', {}, lang))}</span>
-                            <span aria-hidden="true" class="text-slate-400">·</span>
-                            <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(timeLabel)}</span>
+                        <div class="flex items-center gap-1 whitespace-nowrap overflow-hidden">
+                            <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300 shrink-0">${esc(t('nextDoseTitle', {}, lang))}</span>
+                            <span aria-hidden="true" class="text-slate-400 shrink-0">·</span>
+                            <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums truncate">${esc(timeLabel)}</span>
                         </div>
                         <p class="t-title text-slate-900 dark:text-slate-100 truncate"><bdi>${esc(firstMed.name)}</bdi>${extraCount}</p>
                         <p class="t-body text-slate-600 dark:text-slate-300 truncate">${firstMed.dose ? `<bdi>${esc(firstMed.dose)}</bdi> · ` : ''}<span class="tabular-nums">${esc(chosen.timeStr)}</span></p>
                     </div>
                 </div>
-                <button type="button" data-action="complete-slot" data-slot="${chosen.order}" class="btn-primary shrink-0 px-4">${esc(t('nextDoseMarkTaken', {}, lang))}</button>
+                <button type="button" data-action="complete-slot" data-slot="${chosen.order}" class="${actionBtnCls}">${esc(t('nextDoseMarkTaken', {}, lang))}</button>
             </div>
         `;
         return;
@@ -662,13 +669,13 @@ export function renderNextDoseCard(now = new Date()) {
         const typeSlug = getMedTypeSlug(firstT);
         box.classList.remove('hidden');
         box.innerHTML = `
-            <div class="card p-3.5 flex items-center gap-3">
+            <div class="card p-3 flex items-center gap-2.5">
                 <div class="med-icon-badge med-type-${esc(typeSlug)}" aria-hidden="true">${medIcon(firstT)}</div>
                 <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300">${esc(t('nextDoseTitle', {}, lang))}</span>
-                        <span aria-hidden="true" class="text-slate-400">·</span>
-                        <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums">${esc(t('nextDoseTomorrowAt', { time: firstT.timeStr }, lang))}</span>
+                    <div class="flex items-center gap-1 whitespace-nowrap overflow-hidden">
+                        <span class="t-caption font-extrabold text-[var(--color-primary)] dark:text-indigo-300 shrink-0">${esc(t('nextDoseTitle', {}, lang))}</span>
+                        <span aria-hidden="true" class="text-slate-400 shrink-0">·</span>
+                        <span class="t-caption font-bold text-slate-600 dark:text-slate-300 tabular-nums truncate">${esc(t('nextDoseTomorrowAt', { time: firstT.timeStr }, lang))}</span>
                     </div>
                     <p class="t-title text-slate-900 dark:text-slate-100 truncate"><bdi>${esc(firstT.name)}</bdi>${extraCount}</p>
                     ${firstT.dose ? `<p class="t-body text-slate-600 dark:text-slate-300 truncate"><bdi>${esc(firstT.dose)}</bdi></p>` : ''}
@@ -703,7 +710,7 @@ function renderDayStrip(cur, now, lang, dict) {
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
         const dotCls = isSelected ? 'bg-white' : 'bg-[var(--color-primary)]';
         return `
-            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[48px] min-w-[42px] flex-1 rounded-xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
+            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[46px] min-w-0 w-full rounded-xl px-0.5 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
                 <span class="day-strip-dow leading-none">${esc(dict.daysShort[d.getDay()])}</span>
                 <span class="t-body font-extrabold tabular-nums leading-tight">${d.getDate()}</span>
                 <span class="w-1.5 h-1.5 rounded-full ${isTodayItem ? dotCls : 'opacity-0'}" aria-hidden="true"></span>
@@ -866,7 +873,7 @@ export function renderDailyView() {
                 ? `<button type="button" data-action="complete-slot" data-slot="${med.order}" class="t-caption font-bold text-[var(--color-primary)] dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800/60 px-3 py-1 rounded-full min-h-[36px] shrink-0">${esc(t('slotCompleteAllBtn', {}, lang))}</button>`
                 : '';
             const head = document.createElement('div');
-            head.className = 'flex items-center gap-2 px-1 pt-1.5 t-caption font-extrabold text-slate-600 dark:text-slate-300';
+            head.className = 'flex items-center gap-2 px-1 pt-1 t-caption font-extrabold text-slate-600 dark:text-slate-300';
             head.innerHTML = `<span aria-hidden="true">${meta[0]}</span><span>${esc(meta[1])}</span><span class="text-[var(--color-primary)] dark:text-indigo-300 tabular-nums">(${gs.done}/${gs.total})</span><span class="flex-1 h-px bg-slate-200 dark:bg-slate-800"></span>${batchBtnHtml}`;
             container.appendChild(head);
         }
@@ -926,9 +933,9 @@ export function renderDailyView() {
                 <span>${esc(swipeActionLabel)}</span>
                 <span>${esc(swipeActionLabel)}</span>
             </div>
-            <div class="dose-swipe-card ${justPopClass} p-3.5 rounded-2xl border flex flex-col gap-2 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] shadow-sm'}">
-                <div class="flex items-center justify-between gap-2.5">
-                    <div class="flex items-center gap-3 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
+            <div class="dose-swipe-card ${justPopClass} px-3 py-2.5 rounded-2xl border flex flex-col gap-1.5 ${isChecked ? 'bg-emerald-50/75 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60' : isSkipped ? 'bg-slate-100/80 dark:bg-slate-800/60 border-slate-300 dark:border-slate-700' : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] shadow-sm'}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 flex-1 cursor-pointer min-w-0" role="button" tabindex="0" data-action="open-detail" data-id="${esc(med.id)}" data-med-key="${esc(medKey)}">
                         ${avatarHtml}
                         <div class="min-w-0 flex-1 space-y-0.5">
                             <div class="flex items-baseline gap-1.5 min-w-0">
@@ -1034,20 +1041,20 @@ export function renderMoodDailyCard(now = new Date(), isTodayView = getDateKey(u
     const lang = getLang();
     el.classList.remove('hidden');
     el.innerHTML = `
-        <div class="card p-3.5 space-y-2.5">
+        <div class="card px-3 py-2 space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-                <h2 class="t-body font-extrabold text-[var(--text-main)]">${esc(t('moodDailyPromptTitle', {}, lang))}</h2>
-                <button type="button" data-action="dismiss-mood-prompt" aria-label="${esc(t('ariaDismissMoodPrompt', {}, lang))}" class="icon-btn shrink-0 -me-1.5 -mt-1">
+                <h2 class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('moodDailyPromptTitle', {}, lang))}</h2>
+                <button type="button" data-action="dismiss-mood-prompt" aria-label="${esc(t('ariaDismissMoodPrompt', {}, lang))}" class="icon-btn-sm shrink-0">
                     ${ICONS.close}
                 </button>
             </div>
-            <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            <div class="grid grid-cols-6 gap-1">
                 ${MOOD_STATES.map(m => {
                     const label = t(DAILY_MOOD_LABEL_KEYS[m] || 'moodNeutral', {}, lang);
                     return `
                         <button type="button" data-action="quick-log-mood" data-mood="${esc(m)}" class="mood-daily-face-btn">
-                            ${moodFaceSvg(m, 'w-8 h-8')}
-                            <span class="t-caption font-bold text-[var(--text-main)] leading-tight text-center">${esc(label)}</span>
+                            ${moodFaceSvg(m, 'w-7 h-7')}
+                            <span class="mood-daily-label text-[var(--text-main)]">${esc(label)}</span>
                         </button>`;
                 }).join('')}
             </div>
@@ -1108,14 +1115,14 @@ export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRunti
     const surahAyah = t('dailyMsgSurahAyah', { surah: msg.surah, aya: msg.aya }, lang);
     box.classList.remove('hidden');
     box.innerHTML = `
-        <div class="card p-3.5 space-y-1.5">
+        <div class="card px-3 py-2 space-y-1">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                     <span class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('dailyMsgLabel', {}, lang))}</span>
                     <span aria-hidden="true" class="text-[var(--text-muted)]">·</span>
                     <span class="t-caption text-[var(--text-muted)]"><bdi>${esc(surahAyah)}</bdi></span>
                 </div>
-                <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn shrink-0 -me-1.5 -mt-1">
+                <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn-sm shrink-0">
                     ${ICONS.close}
                 </button>
             </div>

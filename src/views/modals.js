@@ -232,6 +232,16 @@ export function saveDoseTakenTimeFromModal() {
 export function skipDoseFromModal() {
     const ctx = uiState.detailContext;
     if (!ctx || !ctx.medKey) return;
+    const todayKeyNow = getDateKey(new Date());
+    if (ctx.dateKey > todayKeyNow) {
+        showToast(t('toastFutureLocked'), '⚠️');
+        return;
+    }
+    const state = readJSON(`meds_${ctx.dateKey}`, {});
+    if (state[ctx.medKey] && ctx.dateKey < todayKeyNow) {
+        showToast(t('toastPastLocked'), '🔒');
+        return;
+    }
     const reason = document.getElementById('detail-skip-reason').value || 'other';
     const medObj = { id: ctx.medId, key: ctx.medKey };
     applyDoseSkipped(ctx.dateKey, medObj, reason);
@@ -369,13 +379,14 @@ export function openEditMed(id) {
     if (advSec) advSec.open = (Boolean(m.meal) && m.meal !== 'any') || Boolean(m.expiryDate) || Boolean(m.confirm);
     const existingPhotos = getCachedMediaForOwner('med', id);
     uiState.pendingMedPhotos = existingPhotos.map(p => ({ ...p, isPending: false }));
+    uiState.medPhotosDirty = false;
     renderMedFormPhotos();
     const photosSec = g('add-photos-section');
     if (photosSec) photosSec.open = existingPhotos.length > 0;
     defaultMediaRepo.listByOwner('med', id).then(items => {
         if (uiState.editingMedId !== id) return;
         for (const it of items) upsertCachedMedia(it);
-        if (items.length && !uiState.pendingMedPhotos.some(x => x.isPending)) {
+        if (items.length && !uiState.medPhotosDirty) {
             uiState.pendingMedPhotos = items.map(p => ({ ...p, isPending: false }));
             renderMedFormPhotos();
             if (photosSec) photosSec.open = true;
@@ -431,6 +442,7 @@ function initAddForm() {
     uiState.addSlots = [1];
     uiState.addTimes = {};
     uiState.pendingMedPhotos = [];
+    uiState.medPhotosDirty = false;
     renderAddSlots();
     renderMedFormPhotos();
     setAddMode('daily');
@@ -612,8 +624,10 @@ export function saveCustomMed() {
 
     const list = readArr('customMeds');
     const wasEdit = !!uiState.editingMedId;
+    const existing = wasEdit ? list.find(x => x.id === uiState.editingMedId) : null;
     const medObj = {
         id: uiState.editingMedId || 'custom_' + Date.now(),
+        createdAt: (existing && typeof existing.createdAt === 'number' && Number.isFinite(existing.createdAt) && existing.createdAt > 0) ? existing.createdAt : Date.now(),
         slots,
         name,
         ...(strength ? { strength } : {}),
@@ -646,6 +660,7 @@ export function saveCustomMed() {
     const pendingPhotos = (uiState.pendingMedPhotos || []).slice(0, MAX_MEDIA_PER_ITEM);
     uiState.editingMedId = null;
     uiState.pendingMedPhotos = [];
+    uiState.medPhotosDirty = false;
     safeSet('customMeds', JSON.stringify(list));
     closeAddModal();
     showToast(t(wasEdit ? 'toastMedUpdated' : 'toastMedAdded', {}, lang), '💊');
@@ -1499,6 +1514,7 @@ export function deleteMedFormPhoto(index) {
     const i = Number(index);
     if (!Number.isInteger(i) || i < 0 || !Array.isArray(uiState.pendingMedPhotos)) return;
     uiState.pendingMedPhotos = uiState.pendingMedPhotos.filter((_, pos) => pos !== i);
+    uiState.medPhotosDirty = true;
     renderMedFormPhotos();
 }
 
@@ -1546,6 +1562,7 @@ export async function applyCapturedMediaPayload(target, payload, opts = {}) {
             }
             uiState.pendingMedPhotos = [...cur, { ...payload, isPending: true }];
         }
+        uiState.medPhotosDirty = true;
         renderMedFormPhotos(lang);
         const sec = typeof document !== 'undefined' ? document.getElementById('add-photos-section') : null;
         if (sec) sec.open = true;
@@ -1560,6 +1577,7 @@ export async function applyCapturedMediaPayload(target, payload, opts = {}) {
             return false;
         }
         uiState.pendingNotePhotos = [...cur, { ...payload, isPending: true }];
+        uiState.notePhotosDirty = true;
         uiShell.renderNoteFormPhotos?.(lang);
         showToast(t('photoAddedToast', {}, lang), '📷');
         return true;
