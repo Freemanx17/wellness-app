@@ -136,21 +136,27 @@ test('D2: 3-language parity for all new D2 i18n keys', () => {
     assert.equal(t('progressCountOf', { done: 3, total: 4 }, 'en'), '3 of 4');
 });
 
-test('D2: index.html includes compact header, next-dose-card, day strip, tip bar below doses, daily-more-section, and safe bottom padding', () => {
+test('D2: index.html includes compact header, greeting+message hero card, classic day navigator card, next-dose-card, tip bar below doses, daily-more-section, and safe bottom padding', () => {
     const html = fs.readFileSync('index.html', 'utf8');
     const dailyHtml = html.slice(html.indexOf('id="view-daily"'), html.indexOf('id="view-meds"'));
 
     assert.ok(html.includes('main-safe-bottom'));
-    assert.ok(html.includes('id="greeting-text"'));
+    assert.ok(dailyHtml.includes('id="daily-hero-card"'));
+    assert.ok(dailyHtml.includes('id="greeting-text"'));
+    assert.ok(dailyHtml.includes('id="daily-date-card"'));
+    assert.ok(dailyHtml.includes('id="current-day-name"'));
+    assert.ok(dailyHtml.includes('id="hijri-date"'));
     assert.ok(!html.includes('id="header-day-tag"'));
 
+    const posHero = dailyHtml.indexOf('id="daily-hero-card"');
+    const posMsg = dailyHtml.indexOf('id="daily-message-card"');
+    const posDateCard = dailyHtml.indexOf('id="daily-date-card"');
     const posNext = dailyHtml.indexOf('id="next-dose-card"');
-    const posStrip = dailyHtml.indexOf('id="day-strip-days"');
     const posMeds = dailyHtml.indexOf('id="medications-container"');
     const posTip = dailyHtml.indexOf('id="insight-banner"');
     const posMore = dailyHtml.indexOf('id="daily-more-section"');
 
-    assert.ok(posNext > 0 && posStrip > posNext && posMeds > posStrip && posTip > posMeds && posMore > posTip);
+    assert.ok(posHero > 0 && posMsg > posHero && posDateCard > posMsg && posNext > posDateCard && posMeds > posNext && posTip > posMeds && posMore > posTip);
 });
 
 test('D2: renderNextDoseCard, 7-day strip, slim progress, depleted-only stock chips, dismissible tip, and daily-more persistence', async () => {
@@ -203,13 +209,13 @@ test('D2: renderNextDoseCard, 7-day strip, slim progress, depleted-only stock ch
 
         renderDailyView();
 
-        // 1. 7-day strip has 7 day buttons + today-indicator hidden on today
-        const stripHtml = env.elems.get('day-strip-days').innerHTML;
-        assert.equal((stripHtml.match(/data-action="change-day"/g) || []).length, 7);
-        assert.equal(env.elems.get('today-indicator').classList.contains('hidden'), true);
+        // 1. Classic day navigator displays today pill badge on today
+        assert.equal(env.elems.get('today-indicator').classList.contains('hidden'), false);
+        assert.ok(env.elems.get('today-indicator').innerHTML.includes(t('todayLabel', {}, 'ar')));
+        assert.equal(env.elems.get('today-indicator').innerHTML.includes('data-action="go-today"'), false);
 
-        // 2. Slim progress label uses "0 من 2"
-        assert.equal(env.elems.get('progress-text-label').innerText, '0 من 2');
+        // 2. Progress label formats as "0% (0/2)"
+        assert.equal(env.elems.get('progress-text-label').innerText, '0% (0/2)');
 
         // 3. Next dose card shows pending med with complete-slot button
         const nextCardHtml = env.elems.get('next-dose-card').innerHTML;

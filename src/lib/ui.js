@@ -337,8 +337,6 @@ function injectStaticIcons() {
         'header-logo-icon': ICONS.pill,
         'inbox-btn-icon': ICONS.bell,
         'fab-add-med': ICONS.plus,
-        'day-strip-prev-icon': ICONS.chevronLeft,
-        'day-strip-next-icon': ICONS.chevronRight,
         'insight-icon': ICONS.info,
         'insight-close-icon': ICONS.close,
         'daily-more-icon': ICONS.layers,

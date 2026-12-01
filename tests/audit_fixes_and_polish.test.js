@@ -297,8 +297,9 @@ test('B1 & B4 & B5: maintTick handles midnight rollover, dirty photo flags preve
     const html = fs.readFileSync('index.html', 'utf8');
     const css = fs.readFileSync('src/styles/input.css', 'utf8');
 
-    // L2: 7-day strip uses 7 equal columns
-    assert.match(html, /id="day-strip-days"[^>]*class="[^"]*grid grid-cols-7/);
+    // L2: Classic 3-column day navigator with prev/next pills
+    assert.match(html, /id="daily-date-card"[\s\S]*grid-cols-\[auto_1fr_auto\]/);
+    assert.ok(css.includes('.day-nav-pill'));
     // L3: FAB positioned on inset-inline-start at 48px
     assert.match(css, /\.fab-btn\s*\{[^}]*inset-inline-start:\s*0\.875rem/);
     assert.match(css, /\.fab-btn\s*\{[^}]*width:\s*48px/);

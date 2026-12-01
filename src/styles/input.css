@@ -547,6 +547,34 @@ html.high-contrast .brand-title {
         transform: scale(0.94);
     }
 
+    .day-nav-pill {
+        min-height: 40px;
+        padding: 0.4rem 0.85rem;
+        border-radius: 9999px;
+        background-color: var(--bg-subtle);
+        color: var(--text-main);
+        font-size: 0.8125rem;
+        font-weight: 700;
+        line-height: 1.2;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+        cursor: pointer;
+    }
+    .day-nav-pill:hover {
+        background-color: var(--color-primary-soft);
+        color: var(--color-primary-text);
+    }
+    .day-nav-pill:active {
+        transform: scale(0.95);
+    }
+    html.high-contrast .day-nav-pill {
+        border: 1.5px solid var(--border-subtle);
+    }
+
     /* شارة أيقونة نوع الدواء بألوان ناعمة ذات معنى */
     .med-icon-badge {
         width: 40px;

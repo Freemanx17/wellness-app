@@ -27,7 +27,7 @@ import {
     saveWaterConfig
 } from '../lib/modules.js';
 import { getNotifyHealthStatus } from '../lib/notifications.js';
-import { apptDateTime, computeStreak, computeWeeklyProgress, dayStats, getAppointments, getMedsForDate, getWeekDates, nextOccurrence } from '../lib/schedule.js';
+import { apptDateTime, computeStreak, computeWeeklyProgress, dayStats, getAppointments, getMedsForDate, nextOccurrence } from '../lib/schedule.js';
 import {
     dayLabel,
     daysBetween,
@@ -689,37 +689,6 @@ export function renderNextDoseCard(now = new Date()) {
     box.innerHTML = '';
 }
 
-function renderDayStrip(cur, now, lang, dict) {
-    const strip = document.getElementById('day-strip-days');
-    if (!strip) return;
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const curDay = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
-    const selectedKey = getDateKey(curDay);
-    const todayKeyNow = getDateKey(today);
-    const weekDates = getWeekDates(curDay);
-
-    const buttons = weekDates.map(d => {
-        const k = getDateKey(d);
-        const deltaFromCur = Math.round((d - curDay) / 86400000);
-        const isSelected = k === selectedKey;
-        const isTodayItem = k === todayKeyNow;
-        const cls = isSelected
-            ? 'bg-[var(--color-primary)] text-white shadow-sm'
-            : isTodayItem
-                ? 'bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] dark:text-indigo-200 ring-1 ring-[var(--color-primary)]'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800';
-        const dotCls = isSelected ? 'bg-white' : 'bg-[var(--color-primary)]';
-        return `
-            <button type="button" data-action="change-day" data-delta="${deltaFromCur}" aria-pressed="${isSelected ? 'true' : 'false'}" class="min-h-[46px] min-w-0 w-full rounded-xl px-0.5 py-1 flex flex-col items-center justify-center gap-0.5 transition-colors ${cls}">
-                <span class="day-strip-dow leading-none">${esc(dict.daysShort[d.getDay()])}</span>
-                <span class="t-body font-extrabold tabular-nums leading-tight">${d.getDate()}</span>
-                <span class="w-1.5 h-1.5 rounded-full ${isTodayItem ? dotCls : 'opacity-0'}" aria-hidden="true"></span>
-            </button>
-        `;
-    });
-    strip.innerHTML = buttons.join('');
-}
-
 export function renderDailyView() {
     const startDate = getStartDate();
     const lang = getLang();
@@ -745,29 +714,17 @@ export function renderDailyView() {
 
     const greetEl = document.getElementById('greeting-text');
     if (greetEl) {
-        const diffDays = daysBetween(todayKeyNow, cur);
-        if (isTodayView) {
-            greetEl.innerText = greetingForNow(getUserName());
-        } else if (diffDays === -1) {
-            greetEl.innerText = t('yesterdayLabel', {}, lang);
-        } else if (diffDays === 1) {
-            greetEl.innerText = t('tomorrowLabel', {}, lang);
-        } else {
-            greetEl.innerText = dayName;
-        }
+        greetEl.innerText = greetingForNow(getUserName());
         greetEl.classList.remove('hidden');
     }
 
-    renderDayStrip(cur, now, lang, dict);
-
     const todayInd = document.getElementById('today-indicator');
     if (todayInd) {
+        todayInd.classList.remove('hidden');
         if (isTodayView) {
-            todayInd.innerHTML = '';
-            todayInd.classList.add('hidden');
+            todayInd.innerHTML = `<span class="inline-flex items-center justify-center px-4 py-1 rounded-full bg-[var(--color-primary)] text-white t-caption font-bold shadow-sm">${esc(t('todayLabel', {}, lang))}</span>`;
         } else {
-            todayInd.classList.remove('hidden');
-            todayInd.innerHTML = `<button type="button" data-action="go-today" class="btn-secondary !min-h-[48px] !py-2 !px-4 t-caption">${esc(t('backToToday', {}, lang))}</button>`;
+            todayInd.innerHTML = `<button type="button" data-action="go-today" class="inline-flex items-center justify-center gap-1 px-4 py-1.5 rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-text)] dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-700/50 t-caption font-bold min-h-[36px] active:scale-95 transition">${esc(t('backToToday', {}, lang))}</button>`;
         }
     }
 
@@ -967,12 +924,12 @@ export function renderDailyView() {
     const complete = meds.length > 0 && completedCount === meds.length;
     const progressEl = document.getElementById('progress-text-label');
     if (progressEl) {
-        progressEl.innerText = meds.length > 0 ? t('progressCountOf', { done: completedCount, total: meds.length }, lang) : '0';
+        progressEl.innerText = `${percent}% (${completedCount}/${meds.length})`;
     }
     const bar = document.getElementById('progress-bar');
     if (bar) {
         bar.style.width = `${percent}%`;
-        bar.className = (complete ? 'bg-emerald-600' : 'bg-[var(--color-primary)]') + ' h-2 rounded-full transition-all duration-500';
+        bar.className = (complete ? 'bg-emerald-500' : 'bg-[var(--color-primary)]') + ' h-2.5 rounded-full transition-all duration-500';
     }
     const barWrap = document.getElementById('progress-bar-wrap');
     if (barWrap) barWrap.setAttribute('aria-valuenow', String(percent));
@@ -1115,19 +1072,17 @@ export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRunti
     const surahAyah = t('dailyMsgSurahAyah', { surah: msg.surah, aya: msg.aya }, lang);
     box.classList.remove('hidden');
     box.innerHTML = `
-        <div class="card px-3 py-2 space-y-1">
-            <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
-                    <span class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('dailyMsgLabel', {}, lang))}</span>
-                    <span aria-hidden="true" class="text-[var(--text-muted)]">·</span>
-                    <span class="t-caption text-[var(--text-muted)]"><bdi>${esc(surahAyah)}</bdi></span>
-                </div>
-                <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn-sm shrink-0">
-                    ${ICONS.close}
-                </button>
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span class="t-caption font-extrabold text-[var(--color-primary-text)]">${esc(t('dailyMsgLabel', {}, lang))}</span>
+                <span aria-hidden="true" class="text-[var(--text-muted)]">·</span>
+                <span class="t-caption text-[var(--text-muted)]"><bdi>${esc(surahAyah)}</bdi></span>
             </div>
-            <p dir="rtl" class="t-body text-[var(--text-main)] leading-relaxed font-medium"><bdi>${esc(msg.text)}</bdi></p>
-        </div>`;
+            <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn-sm shrink-0 -me-1.5">
+                ${ICONS.close}
+            </button>
+        </div>
+        <p dir="rtl" class="t-body text-[var(--text-main)] leading-relaxed font-medium"><bdi>${esc(msg.text)}</bdi></p>`;
     return true;
 }
 
