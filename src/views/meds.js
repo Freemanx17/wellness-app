@@ -12,9 +12,62 @@ import { updateMedsScannerVisibility } from './scanner.js';
 export const MEDS_SORT_KEY = 'wellness_meds_sort';
 export const VALID_MEDS_SORTS = ['newest', 'oldest', 'name', 'nextDose'];
 
+const MEDS_SORT_META = [
+    { value: 'newest', i18nKey: 'medsSortNewest', icon: ICONS.sparkles },
+    { value: 'oldest', i18nKey: 'medsSortOldest', icon: ICONS.clock },
+    { value: 'name', i18nKey: 'medsSortName', icon: ICONS.type },
+    { value: 'nextDose', i18nKey: 'medsSortNextDose', icon: ICONS.bell }
+];
+
 export function getMedsSort(customStore) {
     const val = safeGet(MEDS_SORT_KEY, 'newest', customStore);
     return VALID_MEDS_SORTS.includes(val) ? val : 'newest';
+}
+
+export function renderMedsSortDropdown(sortMode = getMedsSort(), lang = getLang()) {
+    if (typeof document === 'undefined') return;
+    const clean = VALID_MEDS_SORTS.includes(sortMode) ? sortMode : 'newest';
+    const currentMeta = MEDS_SORT_META.find(m => m.value === clean) || MEDS_SORT_META[0];
+    const labelEl = document.getElementById('meds-sort-label');
+    if (labelEl) labelEl.innerText = t(currentMeta.i18nKey, {}, lang);
+    const menuEl = document.getElementById('meds-sort-menu');
+    if (!menuEl) return;
+    menuEl.innerHTML = MEDS_SORT_META.map(opt => {
+        const active = opt.value === clean;
+        return `<button type="button" role="option" aria-selected="${active ? 'true' : 'false'}" data-action="pick-meds-sort" data-value="${esc(opt.value)}" class="neu-dropdown-option${active ? ' is-active' : ''}">
+            <span class="neu-dropdown-option-icon" aria-hidden="true">${opt.icon}</span>
+            <span class="flex-1 truncate">${esc(t(opt.i18nKey, {}, lang))}</span>
+            <span class="neu-dropdown-option-check" aria-hidden="true">${active ? ICONS.check : ''}</span>
+        </button>`;
+    }).join('');
+}
+
+export function closeMedsSortMenu() {
+    if (typeof document === 'undefined') return false;
+    const menuEl = document.getElementById('meds-sort-menu');
+    const triggerEl = document.getElementById('meds-sort-trigger');
+    const wasOpen = Boolean(menuEl && !menuEl.classList?.contains('hidden'));
+    if (menuEl) menuEl.classList?.add('hidden');
+    if (triggerEl) triggerEl.setAttribute?.('aria-expanded', 'false');
+    return wasOpen;
+}
+
+export function toggleMedsSortMenu(forceOpen) {
+    if (typeof document === 'undefined') return false;
+    const menuEl = document.getElementById('meds-sort-menu');
+    const triggerEl = document.getElementById('meds-sort-trigger');
+    if (!menuEl) return false;
+    const isCurrentlyOpen = !menuEl.classList.contains('hidden');
+    const nextOpen = typeof forceOpen === 'boolean' ? forceOpen : !isCurrentlyOpen;
+    if (nextOpen) renderMedsSortDropdown();
+    menuEl.classList.toggle('hidden', !nextOpen);
+    if (triggerEl) triggerEl.setAttribute('aria-expanded', String(nextOpen));
+    return nextOpen;
+}
+
+export function selectMedsSortOption(mode) {
+    closeMedsSortMenu();
+    return setMedsSort(mode);
 }
 
 export function setMedsSort(mode, customStore) {
@@ -184,6 +237,7 @@ export function renderMedsList() {
     const sortMode = getMedsSort();
     const sortSel = document.getElementById('meds-sort-select');
     if (sortSel) sortSel.value = sortMode;
+    renderMedsSortDropdown(sortMode, lang);
     const all = sortMedsList(readArr('customMeds'), sortMode, { lang });
     if (all.length === 0) {
         box.innerHTML = `<div class="card p-8 text-center t-body text-slate-600 dark:text-slate-300 leading-relaxed space-y-3">

@@ -355,10 +355,64 @@ export function focusApptCard(apptId) {
     return true;
 }
 
+export function renderMetricTypePicker(selectedType, lang = getLang(), dict = getDict(lang)) {
+    const picker = typeof document !== 'undefined' ? document.getElementById('metric-type-picker') : null;
+    const sel = typeof document !== 'undefined' ? document.getElementById('metric-type-input') : null;
+    const active = METRIC_TYPES.includes(selectedType) ? selectedType : (METRIC_TYPES.includes(sel?.value) ? sel.value : 'bp');
+    if (sel && sel.value !== active) sel.value = active;
+    if (!picker) return;
+    picker.innerHTML = METRIC_TYPES.map(k => {
+        const isSelected = k === active;
+        const label = (dict.metricTypes && dict.metricTypes[k]) || k;
+        const unit = METRIC_UNITS[k] || '';
+        return `<button type="button" role="radio" aria-checked="${isSelected ? 'true' : 'false'}" data-action="pick-metric-type" data-value="${esc(k)}" class="metric-type-tile${isSelected ? ' is-active' : ''}">
+            <span class="metric-icon-badge metric-tone-${esc(k)}" aria-hidden="true">${metricIconSvg(k, 'w-5 h-5')}</span>
+            <span class="t-caption font-extrabold text-[var(--text-main)] text-center leading-tight">${esc(label)}</span>
+            <span class="metric-type-tile-unit" dir="ltr">${esc(unit)}</span>
+        </button>`;
+    }).join('');
+}
+
+export function selectMetricType(type) {
+    const clean = METRIC_TYPES.includes(type) ? type : 'bp';
+    const sel = document.getElementById('metric-type-input');
+    if (sel) sel.value = clean;
+    updateMetricPlaceholder();
+}
+
+export function renderMetricsFilterChips(lang = getLang(), dict = getDict(lang)) {
+    const rail = typeof document !== 'undefined' ? document.getElementById('metrics-filter-chips') : null;
+    if (!rail) return;
+    const active = METRIC_TYPES.includes(uiState.metricsFilter) ? uiState.metricsFilter : 'all';
+    const allBtn = `<button type="button" data-action="pick-metrics-filter" data-value="all" aria-pressed="${active === 'all' ? 'true' : 'false'}" class="chip metric-filter-chip${active === 'all' ? ' is-active' : ''}">
+        <span class="metric-filter-chip-icon" aria-hidden="true">${ICONS.layers}</span>
+        <span>${esc(t('metricFilterAll', {}, lang))}</span>
+    </button>`;
+    const metricBtns = METRIC_TYPES.map(k => {
+        const isSelected = active === k;
+        const label = (dict.metricTypes && dict.metricTypes[k]) || k;
+        return `<button type="button" data-action="pick-metrics-filter" data-value="${esc(k)}" aria-pressed="${isSelected ? 'true' : 'false'}" class="chip metric-filter-chip${isSelected ? ' is-active' : ''}">
+            <span class="metric-filter-chip-icon" aria-hidden="true">${metricIconSvg(k, 'w-4 h-4')}</span>
+            <span>${esc(label)}</span>
+        </button>`;
+    }).join('');
+    rail.innerHTML = allBtn + metricBtns;
+}
+
+export function selectMetricsFilter(val) {
+    const clean = METRIC_TYPES.includes(val) ? val : 'all';
+    uiState.metricsFilter = clean;
+    const filterSel = document.getElementById('metrics-filter-type');
+    if (filterSel) filterSel.value = clean;
+    renderMetricsFilterChips();
+    renderMetricsList();
+}
+
 function prepareMetricFormInputs(lang, dict) {
     const sel = document.getElementById('metric-type-input');
     if (sel) {
         sel.innerHTML = METRIC_TYPES.map(k => `<option value="${k}">${esc((dict.metricTypes && dict.metricTypes[k]) || k)} (${esc(METRIC_UNITS[k])})</option>`).join('');
+        if (!METRIC_TYPES.includes(sel.value)) sel.value = 'bp';
     }
     const now = new Date();
     const dateInp = document.getElementById('metric-date-input');
@@ -398,6 +452,7 @@ export function initMetricsView() {
         filterSel.value = METRIC_TYPES.includes(uiState.metricsFilter) ? uiState.metricsFilter : 'all';
         uiState.metricsFilter = filterSel.value;
     }
+    renderMetricsFilterChips(lang, dict);
     renderMetricsList();
 }
 
@@ -405,16 +460,18 @@ export function updateMetricPlaceholder() {
     const sel = document.getElementById('metric-type-input');
     const valInp = document.getElementById('metric-value-input');
     if (!sel) return;
-    const dict = getDict();
+    const lang = getLang();
+    const dict = getDict(lang);
+    const type = METRIC_TYPES.includes(sel.value) ? sel.value : 'bp';
     if (valInp) {
-        valInp.placeholder = (dict.metricPlaceholders && dict.metricPlaceholders[sel.value]) || '';
+        valInp.placeholder = (dict.metricPlaceholders && dict.metricPlaceholders[type]) || '';
     }
     const preview = document.getElementById('metric-type-preview');
     if (preview) {
-        const type = sel.value || 'bp';
         preview.className = `metric-icon-badge metric-tone-${type}`;
         preview.innerHTML = metricIconSvg(type, 'w-6 h-6');
     }
+    renderMetricTypePicker(type, lang, dict);
 }
 
 export function saveMetric() {

@@ -226,7 +226,7 @@ function renderWeeklySummary() {
     const mood = pct >= 90 ? t('moodGreat', {}, lang) : pct >= 70 ? t('moodGood', {}, lang) : t('moodKeepGoing', {}, lang);
     const missedPart = missed ? t('missedCountPart', { n: missed }, lang) : '';
     box.innerHTML = `<div class="bg-slate-50/80 dark:bg-slate-800/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 space-y-3">
-        <div class="flex justify-between items-center gap-2"><h3 class="font-extrabold t-body text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))} <button type="button" data-action="open-settings" data-section="stats" class="t-caption text-[var(--color-primary)] dark:text-indigo-300 font-bold ms-2 min-h-[36px] px-1 underline">${esc(t('detailsLink', {}, lang))}</button></h3><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300">${pct}%</span></div>
+        <div class="flex justify-between items-center gap-2"><div class="flex items-center flex-wrap gap-2 min-w-0"><h3 class="font-extrabold t-body text-slate-800 dark:text-slate-100">${esc(t('weeklySummaryTitle', {}, lang))}</h3><button type="button" data-action="open-settings" data-section="stats" class="action-pill-btn"><span class="action-pill-icon" aria-hidden="true">${ICONS.barChart}</span><span>${esc(t('detailsLink', {}, lang))}</span><span class="action-pill-chevron rtl:rotate-180" aria-hidden="true">${ICONS.chevronRight}</span></button></div><span class="calli text-2xl text-[var(--color-primary)] dark:text-indigo-300 shrink-0">${pct}%</span></div>
         <div class="flex items-end justify-between gap-1.5 h-16">${cols.map(c => {
             const p = c.st.total ? c.st.done / c.st.total : 0;
             const color = (c.isFuture || !c.st.total) ? 'bg-slate-200 dark:bg-slate-700' : p === 1 ? 'bg-emerald-600' : c.isToday ? 'bg-amber-500' : 'bg-rose-500';
@@ -538,7 +538,7 @@ function renderMetricsCard() {
                     <span class="text-[var(--color-primary)] dark:text-indigo-300" aria-hidden="true">${ICONS.heartPulse}</span>
                     <span>${esc(t('metricsCardTitle', {}, lang))}</span>
                 </div>
-                <button type="button" data-action="switch-view" data-view="metrics" class="t-caption font-bold text-[var(--color-primary)] dark:text-indigo-300 underline min-h-[36px] px-1">${esc(t('openMetricsBtn', {}, lang))}</button>
+                <button type="button" data-action="switch-view" data-view="metrics" class="action-pill-btn"><span class="action-pill-icon" aria-hidden="true">${ICONS.sliders}</span><span>${esc(t('openMetricsBtn', {}, lang))}</span><span class="action-pill-chevron rtl:rotate-180" aria-hidden="true">${ICONS.chevronRight}</span></button>
             </div>
             ${list.length ? list.map(m => `
                 <div class="flex justify-between items-center gap-2 t-caption bg-white dark:bg-slate-900/70 rounded-xl px-2.5 py-2 border border-slate-200/70 dark:border-slate-700/50">
@@ -1001,7 +1001,7 @@ export function renderMoodDailyCard(now = new Date(), isTodayView = getDateKey(u
         <div class="card px-3 py-2 space-y-1.5">
             <div class="flex items-center justify-between gap-2">
                 <h2 class="t-caption font-extrabold text-[var(--text-main)]">${esc(t('moodDailyPromptTitle', {}, lang))}</h2>
-                <button type="button" data-action="dismiss-mood-prompt" aria-label="${esc(t('ariaDismissMoodPrompt', {}, lang))}" class="icon-btn-sm shrink-0">
+                <button type="button" data-action="dismiss-mood-prompt" aria-label="${esc(t('ariaDismissMoodPrompt', {}, lang))}" class="icon-btn-sm close-circle-btn close-circle-btn--sm shrink-0">
                     ${ICONS.close}
                 </button>
             </div>
@@ -1078,7 +1078,7 @@ export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRunti
                 <span aria-hidden="true" class="text-[var(--text-muted)]">·</span>
                 <span class="t-caption text-[var(--text-muted)]"><bdi>${esc(surahAyah)}</bdi></span>
             </div>
-            <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn-sm shrink-0 -me-1.5">
+            <button type="button" data-action="dismiss-daily-message" aria-label="${esc(t('ariaDismissDailyMsg', {}, lang))}" class="icon-btn-sm close-circle-btn close-circle-btn--sm shrink-0 -me-1.5">
                 ${ICONS.close}
             </button>
         </div>

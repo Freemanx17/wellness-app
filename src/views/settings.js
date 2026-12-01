@@ -440,7 +440,6 @@ export function formatNomenclatureEdition(edition, lang = getLang()) {
 }
 
 const DG_AUTO_UPDATE_KEY = 'wellness_dg_auto_update';
-const DG_WIFI_ONLY_KEY = 'wellness_dg_wifi_only';
 const DG_LAST_CHECKED_KEY = 'wellness_dg_last_checked';
 const DG_LAST_UPDATED_KEY = 'wellness_dg_last_updated';
 
@@ -472,14 +471,6 @@ export function setDrugGuideAutoUpdate(enabled, customStore) {
     safeSet(DG_AUTO_UPDATE_KEY, enabled ? '1' : '0', { store: customStore });
 }
 
-export function isDrugGuideWifiOnlyEnabled(customStore) {
-    return safeGet(DG_WIFI_ONLY_KEY, null, customStore) !== '0';
-}
-
-export function setDrugGuideWifiOnly(enabled, customStore) {
-    safeSet(DG_WIFI_ONLY_KEY, enabled ? '1' : '0', { store: customStore });
-}
-
 export function formatBytes(bytes) {
     const n = Number(bytes) || 0;
     if (n <= 0) return '—';
@@ -497,22 +488,15 @@ export function formatDrugGuideTimestamp(msStr, lang = getLang()) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function isWifiOrAllowedNetwork(wifiOnly, env = {}) {
+export function isOnlineForDrugGuide(env = {}) {
     const online = env.onLine !== undefined
         ? env.onLine
         : (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : true);
     if (!online) return { allowed: false, reason: 'offline' };
-    if (!wifiOnly) return { allowed: true };
     const conn = env.connection !== undefined
         ? env.connection
         : (typeof navigator !== 'undefined' ? (navigator.connection || navigator.mozConnection || navigator.webkitConnection || null) : null);
-    if (conn) {
-        if (conn.type === 'none') return { allowed: false, reason: 'offline' };
-        if (conn.type && conn.type !== 'wifi' && conn.type !== 'ethernet') {
-            return { allowed: false, reason: 'wifi-only' };
-        }
-        if (conn.saveData) return { allowed: false, reason: 'wifi-only' };
-    }
+    if (conn && conn.type === 'none') return { allowed: false, reason: 'offline' };
     return { allowed: true };
 }
 
@@ -526,7 +510,6 @@ export function renderDrugGuideUpdateBox(opts = {}) {
     }
 
     const autoOn = isDrugGuideAutoUpdateEnabled(opts.store);
-    const wifiOnly = isDrugGuideWifiOnlyEnabled(opts.store);
     const lastChecked = formatDrugGuideTimestamp(safeGet(DG_LAST_CHECKED_KEY, null, opts.store), lang);
     const lastUpdated = formatDrugGuideTimestamp(safeGet(DG_LAST_UPDATED_KEY, null, opts.store), lang);
     const hasPrev = opts.hasPrevious !== undefined ? !!opts.hasPrevious : dgUpdateState.hasPrevious;
@@ -565,10 +548,6 @@ export function renderDrugGuideUpdateBox(opts = {}) {
                 <span class="font-bold text-[var(--text-main)]">${esc(t('drugGuideAutoUpdateLabel', {}, lang))}</span>
                 <input type="checkbox" id="dg-auto-update-check" data-action="dg-toggle-auto-update" ${autoOn ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
             </label>
-            <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
-                <span class="font-bold text-[var(--text-main)]">${esc(t('drugGuideWifiOnlyLabel', {}, lang))}</span>
-                <input type="checkbox" id="dg-wifi-only-check" data-action="dg-toggle-wifi-only" ${wifiOnly ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
-            </label>
             <div class="pt-1 border-t border-[var(--border-subtle)] space-y-1">
                 <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastChecked)}</span></div>
                 <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastUpdated)}</span></div>
@@ -590,23 +569,16 @@ export function toggleDrugGuideAutoUpdate(enabled, opts = {}) {
     showToast(t('toastModuleUpdated'), '🔄');
 }
 
-export function toggleDrugGuideWifiOnly(enabled, opts = {}) {
-    setDrugGuideWifiOnly(!!enabled, opts.store);
-    renderDrugGuideUpdateBox(opts);
-    showToast(t('toastModuleUpdated'), '📶');
-}
-
 export async function checkDrugGuideUpdatesNow(opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('drugGuide', opts.store)) return null;
 
-    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    const net = isOnlineForDrugGuide(opts.env);
     if (!net.allowed) {
-        const msgKey = net.reason === 'wifi-only' ? 'drugGuideUpdateWifiBlocked' : 'drugGuideUpdateFailedCalm';
         dgUpdateState.statusTone = 'warn';
-        dgUpdateState.statusMessage = t(msgKey, {}, lang);
+        dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
         renderDrugGuideUpdateBox(opts);
-        showToast(dgUpdateState.statusMessage, '📶');
+        showToast(dgUpdateState.statusMessage, '⚠️');
         return { status: 'blocked', reason: net.reason };
     }
 
@@ -662,13 +634,12 @@ export async function installPendingDrugGuideUpdate(opts = {}) {
     const pending = opts.pending || dgUpdateState.pendingUpdate;
     if (!pending || !pending.manifest) return null;
 
-    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    const net = isOnlineForDrugGuide(opts.env);
     if (!net.allowed) {
-        const msgKey = net.reason === 'wifi-only' ? 'drugGuideUpdateWifiBlocked' : 'drugGuideUpdateFailedCalm';
         dgUpdateState.statusTone = 'warn';
-        dgUpdateState.statusMessage = t(msgKey, {}, lang);
+        dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
         renderDrugGuideUpdateBox(opts);
-        showToast(dgUpdateState.statusMessage, '📶');
+        showToast(dgUpdateState.statusMessage, '⚠️');
         return { status: 'blocked', reason: net.reason };
     }
 
@@ -735,7 +706,7 @@ export async function maybeAutoUpdateDrugGuide(opts = {}) {
         return { skipped: true, reason: 'throttled' };
     }
 
-    const net = isWifiOrAllowedNetwork(isDrugGuideWifiOnlyEnabled(opts.store), opts.env);
+    const net = isOnlineForDrugGuide(opts.env);
     if (!net.allowed) return { skipped: true, reason: net.reason };
 
     let currentVersion = dgUpdateState.currentVersion;
@@ -867,7 +838,45 @@ export function renderGuide() {
         <p class="t-caption text-[var(--text-muted)] text-center leading-relaxed px-4">${esc(disclaimer)}</p>`;
 }
 
+const VALID_REPORT_PERIODS = ['7', '30', '90'];
+
+export function syncPeriodSegmented(selectId, groupId) {
+    if (typeof document === 'undefined') return;
+    const sel = document.getElementById(selectId);
+    const grp = document.getElementById(groupId);
+    if (!grp) return;
+    const val = VALID_REPORT_PERIODS.includes(String(sel?.value || '')) ? String(sel.value) : '30';
+    if (sel && sel.value !== val) sel.value = val;
+    const btns = grp.querySelectorAll ? Array.from(grp.querySelectorAll('.segmented-btn')) : [];
+    btns.forEach(btn => {
+        const active = String(btn.dataset?.value || '') === val;
+        btn.classList?.toggle?.('is-active', active);
+        btn.setAttribute?.('aria-pressed', String(active));
+    });
+}
+
+export function syncReportsPeriodUI() {
+    syncPeriodSegmented('stats-days', 'stats-days-segmented');
+    syncPeriodSegmented('report-days', 'report-days-segmented');
+}
+
+export function selectStatsDays(days) {
+    const val = VALID_REPORT_PERIODS.includes(String(days)) ? String(days) : '30';
+    const sel = document.getElementById('stats-days');
+    if (sel) sel.value = val;
+    syncPeriodSegmented('stats-days', 'stats-days-segmented');
+    renderStats();
+}
+
+export function selectReportDays(days) {
+    const val = VALID_REPORT_PERIODS.includes(String(days)) ? String(days) : '30';
+    const sel = document.getElementById('report-days');
+    if (sel) sel.value = val;
+    syncPeriodSegmented('report-days', 'report-days-segmented');
+}
+
 export function renderStats() {
+    syncPeriodSegmented('stats-days', 'stats-days-segmented');
     const box = document.getElementById('stats-box');
     if (!box) return;
     const lang = getLang();
@@ -896,6 +905,7 @@ export function renderStats() {
 }
 
 export function updateReportEditUI() {
+    syncPeriodSegmented('report-days', 'report-days-segmented');
     const box = document.getElementById('report-box');
     const btn = document.getElementById('btn-toggle-report-edit');
     if (!box || !btn) return;
@@ -916,6 +926,7 @@ export function toggleReportEdit() {
 }
 
 export function makeReport() {
+    syncPeriodSegmented('report-days', 'report-days-segmented');
     const days = parseInt(document.getElementById('report-days').value, 10);
     document.getElementById('report-box').value = buildDoctorReport({ days, lang: getLang() });
     uiState.reportEditable = false;

@@ -27,14 +27,12 @@ import {
     formatBytes,
     installPendingDrugGuideUpdate,
     isDrugGuideAutoUpdateEnabled,
-    isDrugGuideWifiOnlyEnabled,
-    isWifiOrAllowedNetwork,
+    isOnlineForDrugGuide,
     maybeAutoUpdateDrugGuide,
     renderDrugGuideInfo,
     resetDrugGuideUpdateState,
     rollbackDrugGuideVersion,
-    setDrugGuideAutoUpdate,
-    setDrugGuideWifiOnly
+    setDrugGuideAutoUpdate
 } from '../src/views/settings.js';
 import { createMemoryStore } from './helpers.js';
 
@@ -168,7 +166,7 @@ function makeSimpleDoc(ids = []) {
     };
 }
 
-test('Step 7 defaults: manifest URL matches GitHub Pages, public key is valid P-256 JWK (null fails closed), auto-update OFF, Wi-Fi-only ON, excluded from backups', async () => {
+test('Step 7 defaults: manifest URL matches GitHub Pages, public key is valid P-256 JWK (null fails closed), auto-update OFF, excluded from backups', async () => {
     assert.equal(DRUG_GUIDE_MANIFEST_URL, 'https://freemanx17.github.io/wellness-app/drug-guide/latest.json');
     assert.equal(DRUG_GUIDE_PUBLIC_KEY?.kty, 'EC');
     assert.equal(DRUG_GUIDE_PUBLIC_KEY?.crv, 'P-256');
@@ -178,25 +176,21 @@ test('Step 7 defaults: manifest URL matches GitHub Pages, public key is valid P-
 
     const store = createMemoryStore({ wellness_user_name: 'أمين' });
     assert.equal(isDrugGuideAutoUpdateEnabled(store), false);
-    assert.equal(isDrugGuideWifiOnlyEnabled(store), true);
 
     setDrugGuideAutoUpdate(true, store);
-    setDrugGuideWifiOnly(false, store);
     assert.equal(isDrugGuideAutoUpdateEnabled(store), true);
-    assert.equal(isDrugGuideWifiOnlyEnabled(store), false);
 
     // Backup must exclude wellness_dg_* preferences
     const backup = JSON.parse(buildBackupJSON(store));
     assert.equal('wellness_dg_auto_update' in backup.data, false);
-    assert.equal('wellness_dg_wifi_only' in backup.data, false);
 });
 
-test('Wi-Fi-only and offline network guard checks connection status properly', () => {
-    assert.deepEqual(isWifiOrAllowedNetwork(true, { onLine: false }), { allowed: false, reason: 'offline' });
-    assert.deepEqual(isWifiOrAllowedNetwork(true, { onLine: true, connection: { type: 'cellular' } }), { allowed: false, reason: 'wifi-only' });
-    assert.deepEqual(isWifiOrAllowedNetwork(true, { onLine: true, connection: { type: 'wifi', saveData: true } }), { allowed: false, reason: 'wifi-only' });
-    assert.deepEqual(isWifiOrAllowedNetwork(false, { onLine: true, connection: { type: 'cellular' } }), { allowed: true });
-    assert.deepEqual(isWifiOrAllowedNetwork(true, { onLine: true, connection: { type: 'wifi' } }), { allowed: true });
+test('Offline network guard blocks only offline state and allows both Wi-Fi and cellular connections', () => {
+    assert.deepEqual(isOnlineForDrugGuide({ onLine: false }), { allowed: false, reason: 'offline' });
+    assert.deepEqual(isOnlineForDrugGuide({ onLine: true, connection: { type: 'none' } }), { allowed: false, reason: 'offline' });
+    assert.deepEqual(isOnlineForDrugGuide({ onLine: true, connection: { type: 'cellular' } }), { allowed: true });
+    assert.deepEqual(isOnlineForDrugGuide({ onLine: true, connection: { type: 'cellular', saveData: true } }), { allowed: true });
+    assert.deepEqual(isOnlineForDrugGuide({ onLine: true, connection: { type: 'wifi' } }), { allowed: true });
 });
 
 test('checkDrugGuideManifest previews size before download, rejects invalid signatures/checksums, and swaps/rolls back atomically', async () => {
@@ -308,10 +302,11 @@ test('Settings UI shows pre-download size, performs install and rollback, and gu
             loader: async () => idbData.get('current')
         });
 
-        // Initial render has auto-update OFF and Wi-Fi-only ON, no rollback button yet
+        // Initial render has auto-update OFF, no Wi-Fi-only toggle, and no rollback button yet
         const initialHtml = els.get('drug-guide-update-box').innerHTML;
         assert.ok(initialHtml.includes('تحديث الدليل تلقائياً'));
-        assert.ok(initialHtml.includes('عبر Wi-Fi فقط'));
+        assert.equal(initialHtml.includes('عبر Wi-Fi فقط'), false);
+        assert.equal(initialHtml.includes('dg-wifi-only-check'), false);
         assert.ok(initialHtml.includes('تحقق الآن'));
         assert.equal(initialHtml.includes('dg-rollback'), false);
 
@@ -364,20 +359,20 @@ test('Settings UI shows pre-download size, performs install and rollback, and gu
         assert.ok(els.get('drug-guide-info-box').innerHTML.includes('2026.11.25'));
         assert.equal(idbData.get('current').meta.version, '2026.11.25');
 
-        // Auto-update triggers when enabled on Wi-Fi after throttle reset
+        // Auto-update skips when offline, and succeeds over cellular or Wi-Fi after throttle reset
         setDrugGuideAutoUpdate(true, store);
         store.removeItem('wellness_dg_last_checked');
-        const blockedCellular = await maybeAutoUpdateDrugGuide({
+        const blockedOffline = await maybeAutoUpdateDrugGuide({
             store,
-            env: { onLine: true, connection: { type: 'cellular' } }
+            env: { onLine: false }
         });
-        assert.deepEqual(blockedCellular, { skipped: true, reason: 'wifi-only' });
+        assert.deepEqual(blockedOffline, { skipped: true, reason: 'offline' });
 
         const autoRes = await maybeAutoUpdateDrugGuide({
             store,
             lang: 'ar',
             now: Date.now() + 99999999,
-            env: { onLine: true, connection: { type: 'wifi' } },
+            env: { onLine: true, connection: { type: 'cellular' } },
             loader: async () => idbData.get('current'),
             checkOpts: {
                 manifestUrl: 'https://freemanx17.github.io/wellness-app/drug-guide/latest.json',

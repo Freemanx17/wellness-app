@@ -11,7 +11,7 @@ import {
     updateDoseTakenTime
 } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
-import { ICONS } from '../lib/icons.js';
+import { ICONS, medFormIconSvg } from '../lib/icons.js';
 import {
     getPinLockoutState,
     recordPinFailure,
@@ -268,7 +268,9 @@ export function openAddFromDrugGuide({ name = '', type = 'pill', strength = '' }
     if (g('custom-name')) g('custom-name').value = String(name || '');
     if (g('custom-dose')) g('custom-dose').value = '';
     if (g('custom-strength')) g('custom-strength').value = String(strength || '');
-    if (g('custom-type')) g('custom-type').value = MED_TYPES[type] ? type : 'pill';
+    const chosenType = MED_TYPES[type] ? type : 'pill';
+    if (g('custom-type')) g('custom-type').value = chosenType;
+    renderMedTypePicker(chosenType);
 
     // Leave dose, frequency (repeat), and schedule times empty so user enters from prescription
     uiState.addSlots = [];
@@ -296,7 +298,9 @@ export function openAddFromScan({ name = '', type = 'pill', strength = '', expir
     if (g('custom-name')) g('custom-name').value = String(name || '');
     if (g('custom-dose')) g('custom-dose').value = '';
     if (g('custom-strength')) g('custom-strength').value = String(strength || '');
-    if (g('custom-type')) g('custom-type').value = MED_TYPES[type] ? type : 'pill';
+    const chosenType = MED_TYPES[type] ? type : 'pill';
+    if (g('custom-type')) g('custom-type').value = chosenType;
+    renderMedTypePicker(chosenType);
     if (g('custom-expiry')) g('custom-expiry').value = isValidYMD(expiryDate) ? expiryDate : '';
     syncExpiryDateEmptyState();
     if (g('custom-stock')) g('custom-stock').value = stock !== '' && stock !== null && stock !== undefined ? String(stock) : '';
@@ -350,7 +354,9 @@ export function openEditMed(id) {
     g('custom-name').value = m.name;
     g('custom-dose').value = m.dose === '-' ? '' : m.dose;
     if (g('custom-strength')) g('custom-strength').value = m.strength || '';
-    g('custom-type').value = MED_TYPES[m.type] ? m.type : guessType(m);
+    const editType = MED_TYPES[m.type] ? m.type : guessType(m);
+    g('custom-type').value = editType;
+    renderMedTypePicker(editType);
     uiState.addSlots = [...(m.slots && m.slots.length ? m.slots : [m.order || 2])];
     uiState.addTimes = { ...(m.times || {}) };
     renderAddSlots();
@@ -397,11 +403,37 @@ export function openEditMed(id) {
     openModal('add-modal');
 }
 
+export function renderMedTypePicker(selectedType, lang = getLang()) {
+    const picker = typeof document !== 'undefined' ? document.getElementById('custom-type-picker') : null;
+    const sel = typeof document !== 'undefined' ? document.getElementById('custom-type') : null;
+    const active = MED_TYPES[selectedType] ? selectedType : (MED_TYPES[sel?.value] ? sel.value : 'pill');
+    if (sel && sel.value !== active) sel.value = active;
+    if (!picker) return;
+    const dict = getDict(lang);
+    picker.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => {
+        const isSelected = k === active;
+        const label = (dict.medTypes && dict.medTypes[k]) || v[1];
+        return `<button type="button" role="radio" aria-checked="${isSelected ? 'true' : 'false'}" data-action="pick-med-type" data-value="${esc(k)}" class="med-type-tile${isSelected ? ' is-active' : ''}">
+            <span class="med-type-tile-icon med-type-${esc(k)}" aria-hidden="true">${medFormIconSvg(k, 'w-4 h-4')}</span>
+            <span class="med-type-tile-label">${esc(label)}</span>
+        </button>`;
+    }).join('');
+}
+
+export function selectMedType(type) {
+    const clean = MED_TYPES[type] ? type : 'pill';
+    const sel = document.getElementById('custom-type');
+    if (sel) sel.value = clean;
+    renderMedTypePicker(clean);
+}
+
 function initAddForm() {
-    const dict = getDict();
+    const lang = getLang();
+    const dict = getDict(lang);
     const typeSel = document.getElementById('custom-type');
     typeSel.innerHTML = Object.entries(MED_TYPES).map(([k, v]) => `<option value="${k}">${v[0]} ${esc((dict.medTypes && dict.medTypes[k]) || v[1])}</option>`).join('');
     typeSel.value = 'pill';
+    renderMedTypePicker('pill', lang);
     const mealSel = document.getElementById('custom-meal');
     if (mealSel) {
         mealSel.innerHTML = MEAL_MODES.map(k => `<option value="${k}">${esc((dict.mealModes && dict.mealModes[k]) || k)}</option>`).join('');

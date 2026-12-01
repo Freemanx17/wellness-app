@@ -60,7 +60,8 @@ export const ICONS = {
     emptyMetrics: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="8" width="32" height="32" rx="6"/><path stroke-linecap="round" stroke-linejoin="round" d="M14 26h4l3-7 5 12 3-5h5"/></svg>`,
     emptySearch: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><circle cx="21" cy="21" r="10"/><path stroke-linecap="round" d="M29 29l9 9"/></svg>`,
     emptyDrugGuide: `<svg class="w-14 h-14 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 64 64" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 14h28a4 4 0 014 4v32H20a4 4 0 01-4-4V14z"/><path stroke-linecap="round" d="M16 44h32M24 24h16M24 31h12"/></svg>`,
-    emptyMood: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16"/><circle cx="18.5" cy="20" r="1.5" fill="currentColor"/><circle cx="29.5" cy="20" r="1.5" fill="currentColor"/><path stroke-linecap="round" d="M18 28c1.6 2 3.8 3 6 3s4.4-1 6-3"/></svg>`
+    emptyMood: `<svg class="w-12 h-12 mx-auto opacity-80" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="16"/><circle cx="18.5" cy="20" r="1.5" fill="currentColor"/><circle cx="29.5" cy="20" r="1.5" fill="currentColor"/><path stroke-linecap="round" d="M18 28c1.6 2 3.8 3 6 3s4.4-1 6-3"/></svg>`,
+    sortArrows: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.85" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L4 7m3-3l3 3M17 8v12m0 0l3-3m-3 3l-3-3"/></svg>`
 };
 
 export const MOOD_COLORS = {
@@ -169,4 +170,26 @@ export function metricIconSvg(type, sizeClass = 'w-6 h-6') {
             + `</svg>`;
     }
     return `<svg class="${cls}" viewBox="0 0 36 36" fill="none" aria-hidden="true"><circle cx="18" cy="18" r="13" fill="#E0E7FF" stroke="#6366F1" stroke-width="1.6"/><path d="M9 18h4.5l2.5-6 4 12 2.5-6H27" stroke="#4338CA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+export function medFormIconSvg(type, sizeClass = 'w-5 h-5') {
+    const cls = `${sizeClass} shrink-0`;
+    switch (type) {
+        case 'pill':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6.5l7 7a4.95 4.95 0 11-7 7l-7-7a4.95 4.95 0 017-7z"/><path stroke-linecap="round" d="M8.5 11.5l4 4"/></svg>`;
+        case 'injection':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M18 3l3 3M16.5 4.5l3 3M13 8l3 3M10 11l3 3M19 5l-9.5 9.5a2 2 0 01-1.4.6H5v-3.1a2 2 0 01.6-1.4L15 1.1"/><path stroke-linecap="round" d="M5 19l-2 2"/></svg>`;
+        case 'ointment':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 5h10l-1.5 11a2 2 0 01-2 1.7h-3a2 2 0 01-2-1.7L7 5z"/><path stroke-linecap="round" stroke-linejoin="round" d="M9.5 18h5v2.5a1 1 0 01-1 1h-3a1 1 0 01-1-1V18zM8 9h8"/></svg>`;
+        case 'syrup':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6v3l2.5 3.5A3 3 0 0118 11.2V19a2 2 0 01-2 2H8a2 2 0 01-2-2v-7.8a3 3 0 01.5-1.7L9 6V3z"/><path stroke-linecap="round" d="M8.5 3h7M6 14h12"/></svg>`;
+        case 'drops':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3s6 6.8 6 11a6 6 0 11-12 0c0-4.2 6-11 6-11z"/><path stroke-linecap="round" d="M9.5 14.5a2.5 2.5 0 002.5 2.5"/></svg>`;
+        case 'spray':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="9" height="11" rx="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M8.5 10V7h4v3M10.5 7V5h3"/><path stroke-linecap="round" d="M16.5 6h2M18 4l1.5-1M18 8l1.5 1"/></svg>`;
+        case 'patch':
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="10" rx="4" transform="rotate(-35 12 12)"/><circle cx="10.5" cy="11" r="0.8" fill="currentColor"/><circle cx="13.5" cy="13" r="0.8" fill="currentColor"/><circle cx="13.2" cy="10.2" r="0.8" fill="currentColor"/><circle cx="10.8" cy="13.8" r="0.8" fill="currentColor"/></svg>`;
+        default:
+            return `<svg class="${cls}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6M10 3v5.5L5.5 17A2.5 2.5 0 007.7 20.5h8.6A2.5 2.5 0 0018.5 17L14 8.5V3"/><path stroke-linecap="round" d="M7.5 15h9"/></svg>`;
+    }
 }

@@ -45,7 +45,16 @@ import {
     updateMissedBadge
 } from '../views/daily.js';
 import { orderedWeekdays, getMedsForDate } from './schedule.js';
-import { renderMedsList, setMedsFilter, setMedsSort, updateMedsDrugGuideVisibility } from '../views/meds.js';
+import {
+    closeMedsSortMenu,
+    renderMedsList,
+    renderMedsSortDropdown,
+    selectMedsSortOption,
+    setMedsFilter,
+    setMedsSort,
+    toggleMedsSortMenu,
+    updateMedsDrugGuideVisibility
+} from '../views/meds.js';
 import {
     applyScanGuideSuggestion,
     cancelScanCrop,
@@ -117,7 +126,9 @@ import {
     openMoodSheet,
     openNoteSheet,
     renderApptList,
+    renderMetricsFilterChips,
     renderMetricsList,
+    renderMetricTypePicker,
     renderMoodView,
     renderNoteFormPhotos,
     renderNotesList,
@@ -127,6 +138,8 @@ import {
     saveMetric,
     saveMoodFromSheet,
     saveStructuredNote,
+    selectMetricsFilter,
+    selectMetricType,
     selectMoodChoice,
     updateMetricPlaceholder
 } from '../views/care.js';
@@ -164,6 +177,8 @@ import {
     savePinSetup,
     saveProfileFromSettings,
     saveUserName,
+    selectReportDays,
+    selectStatsDays,
     setAppLang,
     setFontScale,
     setMotion,
@@ -172,10 +187,10 @@ import {
     setupImportGuard,
     shareBackupCode,
     shareReport,
+    syncReportsPeriodUI,
     toggleContrast,
     toggleConfettiDosePref,
     toggleDrugGuideAutoUpdate,
-    toggleDrugGuideWifiOnly,
     toggleBackupMediaWarning,
     toggleModule,
     toggleRem2,
@@ -225,9 +240,11 @@ import {
     refillMedFromModal,
     renderEmergencyCardBody,
     renderInboxList,
+    renderMedTypePicker,
     renderSetup,
     saveCustomMed,
     saveDoseTakenTimeFromModal,
+    selectMedType,
     setupEnable,
     showCustomConfirm,
     showPinLockIfNeeded,
@@ -330,6 +347,11 @@ export function applyTranslations() {
     updateLangButtons();
     renderSettingsSummaries();
     updateAddSchedSummary();
+    renderMedsSortDropdown(undefined, lang);
+    renderMetricsFilterChips(lang, dict);
+    if (document.getElementById('custom-type-picker')) renderMedTypePicker(undefined, lang);
+    if (document.getElementById('metric-type-picker')) renderMetricTypePicker(undefined, lang, dict);
+    syncReportsPeriodUI();
 }
 
 function injectStaticIcons() {
@@ -344,6 +366,8 @@ function injectStaticIcons() {
         'meds-guide-icon': ICONS.book,
         'meds-scanner-icon': ICONS.camera,
         'meds-search-icon': ICONS.search,
+        'meds-sort-icon': ICONS.sortArrows,
+        'meds-sort-chev': ICONS.chevronDown,
         'cal-prev-icon': ICONS.chevronLeft,
         'cal-next-icon': ICONS.chevronRight,
         'appt-close-icon': ICONS.close,
@@ -372,6 +396,8 @@ function injectStaticIcons() {
         'scan-pick-icon': ICONS.image,
         'scan-barcode-icon': ICONS.barcode,
         'scan-manual-icon': ICONS.edit,
+        'scan-reg-toggle-icon': ICONS.search,
+        'scan-reg-toggle-chev': ICONS.chevronDown,
         'scan-crop-close-icon': ICONS.close,
         'scan-review-close-icon': ICONS.close,
         'confirm-icon': ICONS.alertTriangle,
@@ -452,7 +478,7 @@ function updateNav(v) {
         const el = document.getElementById('nav-' + id);
         if (!el) return;
         const isCurrent = id === active;
-        el.className = 'relative z-10 flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors duration-300 ' + (isCurrent ? 'text-white' : 'text-slate-300');
+        el.className = 'nav-item min-h-[48px]' + (isCurrent ? ' is-active' : '');
         if (isCurrent) el.setAttribute('aria-current', 'page');
         else el.removeAttribute('aria-current');
     });
@@ -460,7 +486,15 @@ function updateNav(v) {
     const indicator = document.getElementById('nav-indicator');
     if (indicator) {
         indicator.style.right = '';
-        indicator.style.insetInlineStart = `calc(6px + ${i} * (100% - 12px) / 5)`;
+        indicator.style.insetInlineStart = '';
+        if (typeof indicator.style.setProperty === 'function') {
+            indicator.style.setProperty('--nav-index', String(i));
+        }
+        if (indicator.dataset) {
+            indicator.dataset.activeIndex = String(i);
+        }
+        const isLtr = document.documentElement?.dir === 'ltr';
+        indicator.style.transform = `translate3d(${(isLtr ? 1 : -1) * i * 100}%, 0, 0)`;
     }
     const fab = document.getElementById('fab-add-med');
     if (fab) fab.classList.toggle('hidden', !['daily', 'meds'].includes(v));
@@ -488,6 +522,7 @@ export function switchView(viewName, opts = {}) {
     if (viewName === 'mood' && !isModuleEnabled('mood')) viewName = 'appointments';
     if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
     uiState.currentView = viewName;
+    closeMedsSortMenu();
     clearBackupBoxes();
     ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'mood', 'reports', 'drug-guide'].forEach(v => {
         const el = document.getElementById(`view-${v}`);
@@ -510,6 +545,7 @@ export function switchView(viewName, opts = {}) {
     if (viewName === 'metrics') initMetricsView();
     if (viewName === 'mood') initMoodView();
     if (viewName === 'reports') {
+        syncReportsPeriodUI();
         renderStats();
         updateReportEditUI();
     }
@@ -779,6 +815,9 @@ export function bindEvents() {
     };
 
     document.addEventListener('click', (e) => {
+        if (!e.target?.closest?.('#meds-sort-dropdown')) {
+            closeMedsSortMenu();
+        }
         if (e.target && e.target.id && MODAL_BACKDROP_CLOSE[e.target.id] && !e.target.classList?.contains('hidden')) {
             if (isPinLockVisible()) return;
             MODAL_BACKDROP_CLOSE[e.target.id]();
@@ -938,6 +977,13 @@ export function bindEvents() {
             case 'delete-note-form-photo': deleteNoteFormPhoto(el.dataset.index); break;
             case 'open-media-viewer': openMediaViewerFromTrigger(el); break;
             case 'close-media-viewer': closeMediaViewer(); break;
+            case 'pick-med-type': selectMedType(el.dataset.value); break;
+            case 'pick-metric-type': selectMetricType(el.dataset.value); break;
+            case 'pick-metrics-filter': selectMetricsFilter(el.dataset.value); break;
+            case 'pick-stats-days': selectStatsDays(el.dataset.value); break;
+            case 'pick-report-days': selectReportDays(el.dataset.value); break;
+            case 'toggle-meds-sort-menu': toggleMedsSortMenu(); break;
+            case 'pick-meds-sort': selectMedsSortOption(el.dataset.value); break;
             default: break;
         }
     });
@@ -955,9 +1001,8 @@ export function bindEvents() {
         else if (action === 'toggle-module') toggleModule(el.dataset.moduleKey, el.checked);
         else if (action === 'toggle-daily-msg-theme') handleDailyMsgThemeToggle(el.dataset.theme, el.checked);
         else if (action === 'dg-toggle-auto-update') toggleDrugGuideAutoUpdate(el.checked);
-        else if (action === 'dg-toggle-wifi-only') toggleDrugGuideWifiOnly(el.checked);
         else if (action === 'metric-type-change') updateMetricPlaceholder();
-        else if (action === 'metrics-filter') { uiState.metricsFilter = el.value || 'all'; renderMetricsList(); }
+        else if (action === 'metrics-filter') selectMetricsFilter(el.value || 'all');
         else if (action === 'stats-days') renderStats();
         else if (action === 'set-meds-sort') setMedsSort(el.value);
         else if (action === 'duration-change') onDurationChange();
@@ -1019,6 +1064,10 @@ export function bindEvents() {
             return;
         }
         if (e.key === 'Escape') {
+            if (closeMedsSortMenu()) {
+                e.preventDefault();
+                return;
+            }
             if (closeTopModal()) e.preventDefault();
             return;
         }
