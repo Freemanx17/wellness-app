@@ -272,7 +272,7 @@ test('Inbox & system notification taps route to Home (daily) or Appointments wit
         wellness_first_use: dateKey,
         wellness_lang: 'ar',
         customMeds: JSON.stringify([
-            { id: 'med_a', name: 'دواء أ', dose: '500mg', slots: [1], times: { 1: '08:00' }, order: 1, schedule: { type: 'daily' }, startDate: dateKey }
+            { id: 'med_a', name: 'دواء أ', dose: '500mg', slots: [1], times: { 1: '00:00' }, order: 1, schedule: { type: 'daily' }, startDate: dateKey }
         ]),
         wellness_appointments: JSON.stringify([
             { id: 'appt_1', date: dateKey, time: '16:30', note: 'د. كريم' }
@@ -337,7 +337,7 @@ test('Inbox & system notification taps route to Home (daily) or Appointments wit
 
         // Confirm appointment "today" stage uses distinct dedupeKey from "tomorrow" stage
         env.store.setItem('customMeds', JSON.stringify([
-            { id: 'med_a', name: 'دواء أ', dose: '500mg', slots: [1], times: { 1: '08:00' }, order: 1, schedule: { type: 'daily' }, startDate: dateKey }
+            { id: 'med_a', name: 'دواء أ', dose: '500mg', slots: [1], times: { 1: '00:00' }, order: 1, schedule: { type: 'daily' }, startDate: dateKey }
         ]));
         await syncStateToInbox();
         // Tap system notification for med quick-action 'taken' (must switch to daily, mark taken, highlight card, never open detail modal)

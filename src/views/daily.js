@@ -1135,20 +1135,21 @@ export async function initDailyMessage({ loader, now = new Date(), store } = {})
     }
     const todayKey = getDateKey(now);
     const hasItems = Array.isArray(dailyMsgRuntime.items) && dailyMsgRuntime.items.length > 0;
-    if (hasItems && isModuleEnabled('dailyMessage', store)) {
+    const enabled = isModuleEnabled('dailyMessage', store);
+    if (hasItems && enabled) {
         if (dailyMsgRuntime.sessionDateKey !== todayKey) {
             const res = recordDailyMessageShown(now, store);
             dailyMsgRuntime.sessionAllowed = res.visible;
             dailyMsgRuntime.sessionDateKey = todayKey;
         }
-    } else {
+    } else if (!hasItems) {
         dailyMsgRuntime.sessionAllowed = false;
     }
     renderDailyMessageCard({ now, store });
     return {
         loaded: dailyMsgRuntime.loaded,
         count: hasItems ? dailyMsgRuntime.items.length : 0,
-        allowed: dailyMsgRuntime.sessionAllowed
+        allowed: enabled && dailyMsgRuntime.sessionAllowed && dailyMsgRuntime.sessionDateKey === todayKey
     };
 }
 

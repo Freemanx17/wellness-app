@@ -412,6 +412,28 @@ test('F8 Asset & Runtime: built assets/data/daily-messages.json loads cleanly an
         assert.equal(cardBox.classList.contains('hidden'), false);
         assert.ok(cardBox.innerHTML.includes('رسالة اليوم'));
         assert.ok(cardBox.innerHTML.includes('dismiss-daily-message'));
+
+        // Disabling, resuming, then re-enabling in the same session restores the card without double-counting
+        const now = new Date();
+        assert.equal(getDailyMsgState(now, store).shown, 1);
+        setModuleEnabled('dailyMessage', false, store);
+        const offRes = await daily.initDailyMessage({ loader: async () => built.items, now, store });
+        assert.equal(offRes.allowed, false);
+        assert.equal(cardBox.classList.contains('hidden'), true);
+
+        setModuleEnabled('dailyMessage', true, store);
+        const onRes = await daily.initDailyMessage({ loader: async () => built.items, now, store });
+        assert.equal(onRes.allowed, true);
+        assert.equal(cardBox.classList.contains('hidden'), false);
+        assert.equal(getDailyMsgState(now, store).shown, 1);
+
+        // Dismissing hides for the rest of today even after re-init
+        daily.dismissDailyMessage(now, store);
+        assert.equal(cardBox.classList.contains('hidden'), true);
+        const afterDismiss = await daily.initDailyMessage({ loader: async () => built.items, now, store });
+        assert.equal(afterDismiss.allowed, false);
+        assert.equal(cardBox.classList.contains('hidden'), true);
+
         daily.resetDailyMessageRuntime();
     } finally {
         globalThis.document = prevDoc;
