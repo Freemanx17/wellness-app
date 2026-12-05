@@ -117,3 +117,13 @@ test('safety notes survive on the entries that need them', () => {
     assert.ok(f('dz-rivaroxaban').includes('bleeding'));
     assert.ok(f('dz-bromazepam').includes('dependence'));
 });
+
+test('capsules (GELULE/GELLULE) are never typed as gel/ointment', async () => {
+    const { guessMedTypeFromText } = await import('../src/lib/scan/barcode.js');
+    for (const [txt, want] of [['GELULE', 'pill'], ['GELLULE GASTRO RESISTANTE', 'pill'], ['GEL DERMIQUE', 'ointment'], ['GEL OPHTALMIQUE', 'drops'], ['GEL BUVABLE', 'syrup'], ['POUDRE POUR INHALATION EN GELULE', 'spray']]) {
+        assert.equal(guessMedTypeFromText(txt, ''), want, txt);
+    }
+    const d = guide.drugs.find((x) => x.id === 'dz-sulpiride');
+    assert.ok(d.forms.some((f) => f.type === 'pill' && f.strengths.includes('50 mg')));
+    assert.ok(!d.forms.some((f) => f.type === 'ointment'));
+});

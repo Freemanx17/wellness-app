@@ -72,7 +72,9 @@ function formType(f) {
   if (/INJECT|PERFUS|SERINGUE|STYLO|AMPOULE|LYOPHILISAT POUR/.test(s)) return 'injection';
   if (/BUVABLE|SIROP/.test(s)) return 'syrup';
   if (/TRANSDERMIQUE|PATCH|EMPLATRE/.test(s)) return 'patch';
-  if (/SPRAY|AEROSOL|INHALATION|NEBULIS|NASAL/.test(s)) return 'spray';
+  if (/SPRAY|AEROSOL|INHAL|NEBULIS|NASAL/.test(s)) return 'spray';
+  // capsules BEFORE the gel/ointment rule: GELULE / GELLULE contain "GEL"
+  if (/GEL{1,2}ULES?\b|CAPSULE/.test(s)) return 'pill';
   if (/CREME|POMMADE|GEL|LOTION|ONGUENT|EMULSION|PATE|SHAMPOO/.test(s)) return 'ointment';
   if (/COMPRIME|GELULE|CAPSULE|DRAGEE|PASTILLE|LYOPHILISAT ORAL/.test(s)) return 'pill';
   return 'other';

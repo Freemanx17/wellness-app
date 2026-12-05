@@ -22,6 +22,10 @@ const VARIABLE_GS1_AIS = ['10', '21', '22', '30', '37', '240', '241', '710', '71
 export function guessMedTypeFromText(rawText, fallback = 'pill') {
     const s = normalizeText(rawText).toUpperCase();
     if (!s) return MED_TYPES[fallback] ? fallback : 'pill';
+    // Capsules first: "GELULE"/"GELLULE" contain "GEL" and used to be misread as a gel/ointment.
+    // Inhalation-powder capsules stay 'spray' (checked before the generic capsule rule below).
+    const isCapsule = /(GEL{1,2}ULES?|CAPSULE|GELLULE)/.test(s);
+    if (isCapsule && !/(SACHET|SUPPOSITOIRE|OVULE|GOUTTE|COLLYRE|INJECT|BUVABLE|SIROP|INHAL|CREME|POMMADE)/.test(s)) return 'pill';
     if (/(SACHET|SUPPOSITOIRE|SUPPO|OVULE|GRANULE|تحاميل|أكياس|كيس|لبوس)/.test(s)) return 'other';
     if (/(GOUTTE|COLLYRE|AURICULAIRE|OPHTALMIQUE|DROPS|EYE|EAR|قطر|قطرة|قطرات)/.test(s)) return 'drops';
     if (/(INJECT|PERFUS|SERINGUE|STYLO|AMPOULE|LYOPHILISAT|VIAL|IM\/IV|S\/C|حقن|حقنة|أمبول|إبرة)/.test(s)) return 'injection';
