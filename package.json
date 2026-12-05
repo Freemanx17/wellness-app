@@ -5,7 +5,7 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "dev": "tailwindcss -i ./src/styles/input.css -o ./dist/styles.css --minify && node server.js",
+    "dev": "node server.js",
     "start": "node server.js",
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./dist/styles.css --minify",
     "build": "node -e \"import('node:fs').then(async fs=>{if(fs.existsSync('data/quran-simple-clean.txt')){const{execFileSync}=await import('node:child_process');execFileSync(process.execPath,['scripts/build-daily-messages.mjs','--quran','data/quran-simple-clean.txt'],{stdio:'inherit'})}})\" && npm run build:css && node --check server.js && node --check src/main.js",

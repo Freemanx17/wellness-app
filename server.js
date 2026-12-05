@@ -1,5 +1,7 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
+import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -15,7 +17,8 @@ app.use((req, res, next) => {
   next();
 });
 
-const PORT = process.env.PORT || 3000;
+const rawPort = process.env.APP_PORT || process.env.PORT;
+const PORT = Number(rawPort && rawPort !== '8080' ? rawPort : 3000);
 const HOST = '0.0.0.0';
 
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
@@ -30,6 +33,22 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+function refreshStylesAsync() {
+  const stylesOut = path.join(__dirname, 'dist', 'styles.css');
+  const stylesIn = path.join(__dirname, 'src', 'styles', 'input.css');
+  const isDev = process.env.npm_lifecycle_event === 'dev';
+  if (!isDev && fs.existsSync(stylesOut)) return;
+  if (!fs.existsSync(stylesIn)) return;
+  const bin = path.join(__dirname, 'node_modules', '.bin', process.platform === 'win32' ? 'tailwindcss.cmd' : 'tailwindcss');
+  if (!fs.existsSync(bin)) return;
+  const child = spawn(bin, ['-i', './src/styles/input.css', '-o', './dist/styles.css', '--minify'], {
+    cwd: __dirname,
+    stdio: 'ignore'
+  });
+  child.on('error', () => {});
+}
+
 app.listen(PORT, HOST, () => {
   console.log(`Wellness app running at http://${HOST}:${PORT}`);
+  refreshStylesAsync();
 });

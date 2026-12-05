@@ -2297,8 +2297,8 @@ html.high-contrast .dose-swipe-card {
     100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 @keyframes toastSlideDown {
-    0% { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
-    100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    0% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 [role="dialog"]:not(.hidden) {
     animation: backdropFadeIn 180ms ease-out;
