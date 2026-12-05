@@ -4,6 +4,7 @@ import { findByRegistration } from '../scanReg.js';
 import { guessMedTypeFromText, parseGS1Barcode } from './barcode.js';
 import { MAX_SESSION_PHOTOS } from './crop.js';
 import {
+    EXP_KW_RE,
     extractFromOcrText,
     extractPackStockFromText,
     hasClinicalUnit,
@@ -111,10 +112,14 @@ function findMatchingProductInDrug(drug, ocrData, guide, ocrTokens) {
 
         let pScore = brandSim + 0.3;
         const pDesc = describeProduct(guide, p);
+        const prodForm = pDesc.form ? guessMedTypeFromText(pDesc.form, '') : '';
+        if (ocrData.formCandidate && prodForm && prodForm !== ocrData.formCandidate) {
+            continue;
+        }
         if (strengthCompact && normStrengthCompact(pDesc.dosage) === strengthCompact) {
             pScore += 0.15;
         }
-        if (ocrData.formCandidate && guessMedTypeFromText(pDesc.form, '') === ocrData.formCandidate) {
+        if (ocrData.formCandidate && prodForm === ocrData.formCandidate) {
             pScore += 0.08;
         }
         if (pScore > bestProdScore) {
@@ -165,19 +170,36 @@ function assembleDraftFields({
         }, ocrName.photoIndex);
     }
 
-    // 2) Strength (prefer unitized OCR strength over unitless decimal guide strings)
+    // 2) Strength (registration wins; otherwise do not overwrite explicit unitized OCR strength with a conflicting product strength)
     let strengthField = withPhoto({ value: '', source: 'manual', confidence: 'low' }, null);
     const guideDosage = guideMatch?.productDescription?.dosage ? String(guideMatch.productDescription.dosage).trim() : '';
     const guideDosageHasUnit = hasClinicalUnit(guideDosage);
     const ocrStrengthHasUnit = hasClinicalUnit(ocrStrength?.value);
+    const isExactRegMatch = guideMatch?.method === 'registration';
+    const guideStrengthMatchesOcr = Boolean(
+        ocrStrength?.value
+        && guideDosage
+        && (
+            normStrengthCompact(guideDosage) === normStrengthCompact(ocrStrength.value)
+            || normStrengthCompact(guideDosage).includes(normStrengthCompact(ocrStrength.value))
+        )
+    );
+    const allowGuideStrength = Boolean(
+        guideDosage
+        && (
+            isExactRegMatch
+            || (guideDosageHasUnit && (!ocrStrengthHasUnit || guideStrengthMatchesOcr))
+            || (!guideDosageHasUnit && !ocrStrengthHasUnit)
+        )
+    );
 
-    if (guideDosage && (guideDosageHasUnit || !ocrStrengthHasUnit)) {
+    if (allowGuideStrength) {
         const matchingStrengthPhoto = (ocrStrength?.value && normStrengthCompact(ocrStrength.value) === normStrengthCompact(guideDosage))
             ? ocrStrength.photoIndex
             : (guideMatch.photoIndex || ocrStrength?.photoIndex || null);
         strengthField = withPhoto({
             value: guideDosage,
-            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            source: isExactRegMatch ? 'reg' : 'guide',
             confidence: guideDosageHasUnit ? guideMatch.confidence : 'low'
         }, matchingStrengthPhoto);
     } else if (ocrStrength?.value) {
@@ -195,13 +217,13 @@ function assembleDraftFields({
         }, guideMatch.photoIndex || null);
     }
 
-    // 3) Form (type)
+    // 3) Form (registration wins; otherwise explicit OCR clinical form is never overridden by fuzzy product/guide metadata)
     let typeField = withPhoto({ value: 'pill', source: 'manual', confidence: 'low' }, null);
-    if (guideMatch?.productDescription?.form) {
+    if (isExactRegMatch && guideMatch?.productDescription?.form) {
         const guessedGuideForm = guessMedTypeFromText(guideMatch.productDescription.form, guideMatch.drug.forms?.[0]?.type || 'pill');
         typeField = withPhoto({
             value: guessedGuideForm,
-            source: guideMatch.method === 'registration' ? 'reg' : 'guide',
+            source: 'reg',
             confidence: guideMatch.confidence
         }, (ocrForm && ocrForm.value === guessedGuideForm) ? ocrForm.photoIndex : (guideMatch.photoIndex || null));
     } else if (ocrForm?.value) {
@@ -210,6 +232,13 @@ function assembleDraftFields({
             source: 'ocr',
             confidence: 'medium'
         }, ocrForm.photoIndex);
+    } else if (guideMatch?.productDescription?.form) {
+        const guessedGuideForm = guessMedTypeFromText(guideMatch.productDescription.form, guideMatch.drug.forms?.[0]?.type || 'pill');
+        typeField = withPhoto({
+            value: guessedGuideForm,
+            source: 'guide',
+            confidence: guideMatch.confidence
+        }, guideMatch.photoIndex || null);
     } else if (guideMatch?.drug?.forms?.[0]?.type && MED_TYPES[guideMatch.drug.forms[0].type]) {
         typeField = withPhoto({
             value: guideMatch.drug.forms[0].type,
@@ -388,11 +417,15 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
             if (effectiveSim < 0.82) return;
 
             const productDesc = describeProduct(guide, product);
+            const prodForm = productDesc.form ? guessMedTypeFromText(productDesc.form, '') : '';
+            if (ocrData.formCandidate && prodForm && prodForm !== ocrData.formCandidate) {
+                return;
+            }
             let bonus = 0.3;
             if (primaryCandidate && diceSimilarity(primaryCandidate, label) >= 0.78) bonus += 0.06;
             if (strengthCompact && normStrengthCompact(productDesc.dosage) === strengthCompact) bonus += 0.14;
             else if (strengthCompact && normStrengthCompact(productDesc.dosage).includes(strengthCompact)) bonus += 0.08;
-            if (ocrData.formCandidate && guessMedTypeFromText(productDesc.form, '') === ocrData.formCandidate) bonus += 0.06;
+            if (ocrData.formCandidate && prodForm === ocrData.formCandidate) bonus += 0.06;
 
             const rankScore = topSim + bonus;
             const clampedScore = Math.min(1, rankScore);
@@ -428,9 +461,10 @@ export function matchScanWithGuide({ barcodes = [], ocr = null, guide = null, la
         if (topSim < 0.75) return;
 
         let bonus = 0;
-        if (strengthCompact && Array.isArray(drug.forms)) {
-            const hasStrength = drug.forms.some((f) => Array.isArray(f.strengths) && f.strengths.some((st) => normStrengthCompact(st) === strengthCompact));
+        if (Array.isArray(drug.forms)) {
+            const hasStrength = strengthCompact && drug.forms.some((f) => Array.isArray(f.strengths) && f.strengths.some((st) => normStrengthCompact(st) === strengthCompact));
             if (hasStrength) bonus += 0.08;
+            if (ocrData.formCandidate && drug.forms.some((f) => f.type === ocrData.formCandidate)) bonus += 0.04;
         }
 
         const rankScore = topSim + bonus;
@@ -572,8 +606,7 @@ function scoreStrengthCandidate(strVal) {
 function scoreExpiryCandidate(exp) {
     if (!exp || !exp.value || exp.confidence === 'low') return -1;
     let s = exp.confidence === 'high' ? 20 : 10;
-    const EXP_ANCHOR_RE = /\b(?:EXP(?:IRY|IRE|IRES|IRATION)?|P[EÉ]R(?:EMP(?:TION)?)?|VAL(?:ID(?:E|ITE)?)?)\b/i;
-    if (EXP_ANCHOR_RE.test(String(exp.rawLine || exp.rawMatch || ''))) s += 5;
+    if (EXP_KW_RE.test(String(exp.rawLine || exp.rawMatch || ''))) s += 5;
     return s;
 }
 

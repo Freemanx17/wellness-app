@@ -409,3 +409,29 @@ test('Stage 4 dose-check integration: regular dose triggers light 14/600ms confe
         globalThis.AudioContext = prevAC;
     }
 });
+
+test('Stage 4 updateCalm: auto mode does not force calm mode during late night hours', async () => {
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    const prevStore = globalThis.localStorage;
+    const prevIdle = uiState.isIdle;
+    const docEl = makeRichEl('html', 'HTML');
+    const store = createMemoryStore({ wellness_motion: 'auto' });
+
+    globalThis.localStorage = store;
+    globalThis.document = { documentElement: docEl };
+    globalThis.window = { localStorage: store, matchMedia: () => ({ matches: false }) };
+    uiState.isIdle = false;
+
+    try {
+        const { updateCalm } = await import('../src/views/settings.js');
+        updateCalm();
+        assert.equal(docEl.classList.contains('calm'), false);
+    } finally {
+        uiState.isIdle = prevIdle;
+        globalThis.document = prevDoc;
+        globalThis.window = prevWin;
+        globalThis.localStorage = prevStore;
+    }
+});
+

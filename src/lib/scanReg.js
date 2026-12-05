@@ -11,6 +11,7 @@ const TOK3 = `(?<!${DIG})(${DIG}{3})(?!${DIG})`;
 const SEP = '\\s*[\\/\\\\]\\s*';
 
 const OFFICIAL_RE = new RegExp(`${TOK3}${SEP}(\\d{2})\\s*([A-Z])\\s*${TOK3}(?:${SEP}(\\d{2}))?(?:${SEP}(\\d{2}))?`, 'g');
+const REVERSED_OFFICIAL_RE = new RegExp(`(?<!\\d)(\\d{2})(?:${SEP}(\\d{2}))?${SEP}(\\d{2})\\s*([A-Z])\\s*${TOK3}${SEP}${TOK3}`, 'g');
 const PAIR_RE = new RegExp(`${TOK3}${SEP}${TOK3}`, 'g');
 const CLASS_RE = /(?<!\d)(\d{2})\s*([A-Z])(?![A-Za-z])/;
 const REG_PREFIX_RE = /(?:enreg(?:istrement)?|enr\.?|n°|nº|de\s*:|en\s*:|رقم|مقرر|التسجيل|ر\s*\.\s*م\s*\.\s*ت)/i;
@@ -32,6 +33,11 @@ export function parseRegistrationCandidates(rawText) {
         if (realDigits(m[1]) < 1 || realDigits(m[4]) < 1) continue;
         const lab = fixDigits(m[1]), seq = fixDigits(m[4]);
         push({ key: makeKey(lab, m[2], m[3], seq), lab, cc: m[2], letter: m[3], seq, years: [m[5], m[6]].filter(Boolean), source: 'official', raw: m[0] });
+    }
+    for (const m of text.matchAll(REVERSED_OFFICIAL_RE)) {
+        if (realDigits(m[5]) < 1 || realDigits(m[6]) < 1) continue;
+        const seq = fixDigits(m[5]), lab = fixDigits(m[6]);
+        push({ key: makeKey(lab, m[3], m[4], seq), lab, cc: m[3], letter: m[4], seq, years: [m[1], m[2]].filter(Boolean), source: 'official-reversed', raw: m[0] });
     }
     for (const m of text.matchAll(PAIR_RE)) {
         if (realDigits(m[1]) < 1 || realDigits(m[2]) < 1) continue;

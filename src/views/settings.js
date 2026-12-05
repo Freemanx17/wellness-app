@@ -1022,12 +1022,11 @@ export function motionMode() {
 
 export function updateCalm() {
     const m = motionMode();
-    const h = new Date().getHours();
     let calm = m === 'low';
     if (m === 'auto') {
         let pref = false;
         try { pref = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch {}
-        calm = uiState.isIdle || h >= 22 || h < 6 || pref;
+        calm = uiState.isIdle || pref;
     }
     document.documentElement.classList.toggle('calm', calm);
 }

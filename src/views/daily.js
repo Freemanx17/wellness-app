@@ -186,16 +186,16 @@ export function launchConfetti(host, opts = {}) {
         el.className = 'confetti-piece';
         const isRect = i % 2 === 1;
         if (el.dataset) el.dataset.shape = isRect ? 'rect' : 'square';
-        el.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+        el.style.left = `${(4 + Math.random() * 92).toFixed(1)}%`;
         el.style.width = isRect ? '10px' : '7px';
         el.style.height = isRect ? '5px' : '7px';
         el.style.background = colors[i % colors.length];
         el.style.animationDuration = `${durationMs}ms`;
         el.style.animationDelay = `${Math.round(Math.random() * maxDelayMs)}ms`;
         if (typeof el.style.setProperty === 'function') {
-            const drift = Math.round((Math.random() - 0.5) * 90);
+            const drift = Math.round((Math.random() - 0.5) * 76);
             const rot = Math.round((Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 360));
-            const fallY = isDoseMode ? Math.round(70 + Math.random() * 50) : Math.round(140 + Math.random() * 110);
+            const fallY = isDoseMode ? Math.round(38 + Math.random() * 24) : Math.round(64 + Math.random() * 44);
             el.style.setProperty('--confetti-drift', `${drift}px`);
             el.style.setProperty('--confetti-rot', `${rot}deg`);
             el.style.setProperty('--confetti-fall-y', `${fallY}px`);

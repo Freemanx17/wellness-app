@@ -23,7 +23,10 @@ const OCR_NOISE_LINE_RE = /^(?:exp|per|fab|mfg|prod|dom|lot|batch|ppa|prix|tarif
 
 const CODE_PREFIX_RE = /^(?:EXP|PER|FAB|MFG|PROD|DOM|LOT|BATCH|PPA|PRIX|REF|CODE|SN|QR|GTIN|EAN|CIP|AMM|NHRN|LISTE|ENREG|N°|TEL|FAX|WWW)\b(?:\s|[:.\-\/#]|$)/i;
 
-const BOILERPLATE_PHRASE_RE = /(hors de port[eé]e|a l['’ ]?abri|abri de la lumi[eè]re|tenir hors|ne pas d[eé]passer|ne pas avaler|voie orale|usage externe|keep out of reach|store below|store away|protect from light|oral use|external use|consultez votre|read the leaflet|date de p[eé]remption|date d['’ ]?expiration|expiry date|batch number|num[eé]ro de lot|num[eé]ro d['’ ]?enregistrement|n°\s*(?:de\s*lot|d['’ ]?enregistrement)|bo[iî]te de|etui de|[eé]tui de|flacon de|tube de|pack of|box of|conserver [aà]|sur ordonnance|prescription only|sans ordonnance|agiter avant|shake well|لا تتجاوز|يحفظ بعيدا)/i;
+const BOILERPLATE_PHRASE_RE = /(hors de port[eé]e|a l['’ ]?abri|abri de la lumi[eè]re|tenir hors|ne pas d[eé]passer|ne pas avaler|voie orale|usage externe|keep out of reach|store below|store away|protect from light|oral use|external use|consultez votre|read the leaflet|date de p[eé]remption|date d['’ ]?expiration|date de fab|expiry date|batch number|num[eé]ro de lot|num[eé]ro d['’ ]?enregistrement|n°\s*(?:de\s*lot|d['’ ]?enregistrement)|[aà]\s*utilis[eé]r?\s*avant|utilis[eé]r?\s*avant|bo[iî]te de|etui de|[eé]tui de|flacon de|tube de|pack of|box of|conserver [aà]|sur ordonnance|prescription only|sans ordonnance|agiter avant|shake well|لا تتجاوز|يحفظ بعيدا)/i;
+
+export const EXP_KW_RE = /\b(?:EXP(?:IRY|IRE|IRES|IRATION)?|P[EÉ]R(?:EMP(?:TION)?)?|VAL(?:ID(?:E|ITE)?)?|USE\s*BY|BB|D\.?P\.?|D\.?L\.?U\.?O?|[AÀ]\s*UTILIS[EÉ]R?(?:\s+AVANT)?|UTILIS[EÉ]R?\s+AVANT)\b|تاريخ\s*الانتهاء|انتهاء|صلاحية|صالحية|ينتهي|يستعمل\s*قبل|تستعمل\s*قبل|صالح\s*(?:قبل|إلى|الى|لغاية)|تاريخ\s*الصلاحية/i;
+export const MFG_KW_RE = /\b(?:MFG|FAB(?:R)?|PROD(?:UCTION)?|DOM)\b|تاريخ\s*(?:الصنع|الانتاج|الإنتاج)|صنع\s*(?:في|بـ?)/i;
 
 export function extractExpiryFromText(rawText, opts = {}) {
     const text = String(rawText || '');
@@ -34,36 +37,26 @@ export function extractExpiryFromText(rawText, opts = {}) {
     if (!text.trim()) return { value: null, rawMatch: null, confidence: 'low' };
 
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const candidates = [];
+    const parsedDates = [];
+    const lineHasDate = new Array(lines.length).fill(false);
 
-    const EXP_KW_RE = /\b(?:EXP(?:IRY|IRE|IRES|IRATION)?|P[EÉ]R(?:EMP(?:TION)?)?|VAL(?:ID(?:E|ITE)?)?|USE\s*BY|BB|D\.?P\.?|D\.?L\.?U\.?O?|[AÀ]\s*UTILISER)\b|تاريخ\s*الانتهاء|انتهاء|صلاحية|صالحية|ينتهي/i;
-    const MFG_KW_RE = /\b(?:MFG|FAB(?:R)?|PROD(?:UCTION)?|DOM)\b|تاريخ\s*(?:الصنع|الانتاج|الإنتاج)/i;
-
-    const addCandidate = (year, month, day, rawMatch, line, isFullDate, hasExpKeyword) => {
+    const recordDate = (lineIdx, year, month, day, rawMatch, isFullDate) => {
         if (year < 2020 || year > 2045) return;
         const resolvedDay = day || lastDayOfMonth(year, month);
         if (!isValidCalendarYMD(year, month, resolvedDay)) return;
-        const isMfg = MFG_KW_RE.test(line) && !EXP_KW_RE.test(line);
-        if (isMfg) return;
-        if (!hasExpKeyword) {
-            if (/\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(line)) return;
-            if (isFullDate) return;
-            if (nearStampDate(formatYMD(year, month, resolvedDay))) return;
-        }
-
-        let score = 0;
-        if (hasExpKeyword) score += 3;
-        if (isFullDate) score += 2;
-        else score += 1;
-
-        const confidence = (hasExpKeyword && isFullDate) ? 'high' : (hasExpKeyword || isFullDate ? 'medium' : 'low');
-        const snippet = (hasExpKeyword && line.length <= 42 && EXP_KW_RE.test(line)) ? line : rawMatch;
-        candidates.push({
-            value: formatYMD(year, month, resolvedDay),
+        const line = lines[lineIdx];
+        const ymd = formatYMD(year, month, resolvedDay);
+        lineHasDate[lineIdx] = true;
+        parsedDates.push({
+            lineIdx,
+            line,
+            ymd,
             rawMatch,
-            rawLine: snippet,
-            score,
-            confidence
+            isFullDate,
+            sameLineExp: EXP_KW_RE.test(line),
+            sameLineMfg: MFG_KW_RE.test(line) && !EXP_KW_RE.test(line),
+            hasTime: /\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(line),
+            nearStamp: nearStampDate(ymd)
         });
     };
 
@@ -74,22 +67,22 @@ export function extractExpiryFromText(rawText, opts = {}) {
 
         // 1) YYYY-MM-DD or YYYY/MM/DD
         for (const m of line.matchAll(/\b(20[2-4]\d)[\/\-.](0?[1-9]|1[0-2])[\/\-.](0?[1-9]|[12]\d|3[01])\b/g)) {
-            addCandidate(Number(m[1]), Number(m[2]), Number(m[3]), m[0], line, true, hasExpKw);
+            recordDate(i, Number(m[1]), Number(m[2]), Number(m[3]), m[0], true);
         }
 
         // 2) DD/MM/YYYY or DD-MM-YYYY or DD.MM.YYYY
         for (const m of line.matchAll(/\b(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])[\/\-.](20[2-4]\d)\b/g)) {
-            addCandidate(Number(m[3]), Number(m[2]), Number(m[1]), m[0], line, true, hasExpKw);
+            recordDate(i, Number(m[3]), Number(m[2]), Number(m[1]), m[0], true);
         }
 
         // 3) MM/YYYY, MM-YYYY, MM.YYYY, MM YYYY
         for (const m of line.matchAll(/(?:^|[^\d\/-])(?<!\d[\/\-.])(0?[1-9]|1[0-2])[\/\-. ](20[2-4]\d)\b/g)) {
-            addCandidate(Number(m[2]), Number(m[1]), null, m[0].trim(), line, false, hasExpKw);
+            recordDate(i, Number(m[2]), Number(m[1]), null, m[0].trim(), false);
         }
 
         // 4) YYYY/MM or YYYY-MM
         for (const m of line.matchAll(/\b(20[2-4]\d)[\/\-](0?[1-9]|1[0-2])(?![\/\-\d])/g)) {
-            addCandidate(Number(m[1]), Number(m[2]), null, m[0], line, false, hasExpKw);
+            recordDate(i, Number(m[1]), Number(m[2]), null, m[0], false);
         }
 
         // 5) Month name + year (e.g. EXP MAI 2027, AUG 26, 15 OCT 2026)
@@ -102,15 +95,98 @@ export function extractExpiryFromText(rawText, opts = {}) {
             if (rawY.length === 2 && !hasExpKw) continue;
             const year = rawY.length === 2 ? 2000 + Number(rawY) : Number(rawY);
             const day = m[1] ? Number(m[1]) : null;
-            addCandidate(year, monthNum, day, m[0].trim(), line, !!day, hasExpKw);
+            recordDate(i, year, monthNum, day, m[0].trim(), !!day);
         }
 
         // 6) MM/YY (only when anchored by EXP/PER/VAL keyword)
         if (hasExpKw) {
             for (const m of line.matchAll(/(?:^|[^\d\/-])(0?[1-9]|1[0-2])[\/\-]([2-4]\d)(?!\d)/g)) {
-                addCandidate(2000 + Number(m[2]), Number(m[1]), null, m[0].trim(), line, false, true);
+                recordDate(i, 2000 + Number(m[2]), Number(m[1]), null, m[0].trim(), false);
             }
         }
+    }
+
+    const orphanedHeaders = lines.map((line, idx) => {
+        if (lineHasDate[idx] || /\d{4}/.test(line)) return null;
+        if (EXP_KW_RE.test(line)) return 'exp';
+        if (MFG_KW_RE.test(line)) return 'mfg';
+        return null;
+    });
+
+    const candidates = [];
+    const pushCandidate = (entry, hasExpKeyword, anchorLine = null) => {
+        if (entry.sameLineMfg) return;
+        if (!hasExpKeyword) {
+            if (entry.hasTime || entry.isFullDate || entry.nearStamp) return;
+        }
+        let score = hasExpKeyword ? 3 : 0;
+        score += entry.isFullDate ? 2 : 1;
+        const confidence = (hasExpKeyword && entry.isFullDate) ? 'high' : (hasExpKeyword || entry.isFullDate ? 'medium' : 'low');
+        let rawLine = entry.rawMatch;
+        if (hasExpKeyword) {
+            if (EXP_KW_RE.test(entry.line) && entry.line.length <= 42) rawLine = entry.line;
+            else if (anchorLine && anchorLine.length <= 30) rawLine = `${anchorLine} ${entry.rawMatch}`;
+        }
+        candidates.push({
+            value: entry.ymd,
+            rawMatch: entry.rawMatch,
+            rawLine,
+            score,
+            confidence
+        });
+    };
+
+    const columnarConsumed = new Set();
+    for (let i = 0; i < lines.length; i++) {
+        if (orphanedHeaders[i] !== 'exp') continue;
+        // Skip duplicate adjacent bilingual EXP headers (handle once at the end of the contiguous EXP header run)
+        if (i + 1 < lines.length && orphanedHeaders[i + 1] === 'exp') continue;
+
+        let hasNearbyMfg = false;
+        for (let k = Math.max(0, i - 6); k < i; k++) {
+            if (orphanedHeaders[k] === 'mfg') {
+                hasNearbyMfg = true;
+                break;
+            }
+        }
+
+        const blockDates = parsedDates.filter((d) =>
+            d.lineIdx > i
+            && d.lineIdx <= i + 8
+            && !d.sameLineMfg
+            && !d.sameLineExp
+            && !d.hasTime
+            && !d.nearStamp
+        );
+        if (!blockDates.length) continue;
+
+        if (hasNearbyMfg) {
+            const distinctDates = [...new Set(blockDates.map((d) => d.ymd))].sort();
+            if (distinctDates.length >= 2) {
+                const maxYmd = distinctDates[distinctDates.length - 1];
+                for (const d of blockDates) {
+                    columnarConsumed.add(d);
+                    if (d.ymd === maxYmd) {
+                        pushCandidate(d, true, lines[i]);
+                    }
+                }
+            }
+        } else if (blockDates.some((d) => d.lineIdx > i + 1)) {
+            // Multi-line label followed by lot/spacer line then expiry date (e.g. EXP -> LOT -> 02/2029)
+            for (const d of blockDates) {
+                columnarConsumed.add(d);
+                pushCandidate(d, true, lines[i]);
+            }
+        }
+    }
+
+    for (const d of parsedDates) {
+        if (columnarConsumed.has(d)) continue;
+        const prevExpHeader = d.lineIdx > 0 && orphanedHeaders[d.lineIdx - 1] === 'exp';
+        const prevMfgHeader = d.lineIdx > 0 && orphanedHeaders[d.lineIdx - 1] === 'mfg';
+        if (prevMfgHeader && !d.sameLineExp) continue;
+        const hasExpKeyword = d.sameLineExp || prevExpHeader;
+        pushCandidate(d, hasExpKeyword, prevExpHeader ? lines[d.lineIdx - 1] : null);
     }
 
     if (!candidates.length) return { value: null, rawMatch: null, confidence: 'low' };

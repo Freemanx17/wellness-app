@@ -255,3 +255,105 @@ test('R4-B: runBarcodeScan checks Google Barcode Scanner module availability bef
         dom.restore();
     }
 });
+
+test('Scanner generalization: reversed condensed registration (YY/ZZ/CCXSSS/LLL), two-column expiry (A utilisé avant / يستعمل قبل), and form-conflict protection', async () => {
+    const { extractExpiryFromText, mergeMultiPhotoScanDraft } = await import('../src/lib/scan.js');
+    const { findByRegistration } = await import('../src/lib/scanReg.js');
+
+    // 1) Reversed condensed official registration format YY/ZZ/CCXSSS/LLL
+    const rev1 = parseRegistrationCandidates("N° de décision d'enregistrement : 08/16/05A032/182");
+    assert.equal(rev1.length, 1);
+    assert.equal(rev1[0].key, '182/05 A 032');
+    assert.deepEqual(rev1[0].years, ['08', '16']);
+    const hit1 = findByRegistration(guide, '08/16/05A032/182');
+    assert.equal(hit1.hits.length, 1);
+    assert.equal(hit1.hits[0].product[1], 'CYTOTREX');
+
+    const rev2 = parseRegistrationCandidates('12/09/15B044/007');
+    assert.equal(rev2.length, 1);
+    assert.equal(rev2[0].key, '007/15 B 044');
+
+    // 2) Two-column bilingual MFG/EXP block + 'A utilisé avant' + Arabic 'يستعمل قبل'
+    const twoCol = [
+        'N° du lot:',
+        'رقم الحصة:',
+        'Date de fab:',
+        'تاريخ الصنع :',
+        'A utilisé avant:',
+        'يستعمل قبل :',
+        'LOT77A',
+        '03/2026',
+        '02/2029'
+    ].join('\n');
+    const expRes = extractExpiryFromText(twoCol, { today: '2026-12-04' });
+    assert.equal(expRes.value, '2029-02-28');
+    assert.equal(expRes.confidence, 'medium');
+
+    // Direct stacked header without spacer line still prefers later date when MFG + EXP headers precede dates
+    const stackedTwoCol = 'Date de fab:\nA utilisé avant:\n04/2025\n11/2028';
+    const stackedExp = extractExpiryFromText(stackedTwoCol, { today: '2026-12-04' });
+    assert.equal(stackedExp.value, '2028-11-30');
+    assert.equal(stackedExp.confidence, 'medium');
+
+    // Single-line French/Arabic keywords
+    assert.equal(extractExpiryFromText('A utilisé avant : 07/2029', { today: '2026-12-04' }).value, '2029-07-31');
+    assert.equal(extractExpiryFromText('يستعمل قبل :\n09/2029', { today: '2026-12-04' }).value, '2029-09-30');
+
+    // 3) Brand/lab token shared with an injectable product MUST NOT override explicit OCR pill form or strength
+    const syntheticGuide = {
+        meta: {
+            schema: 1,
+            version: '1.0.0',
+            disclaimer: { ar: 'تنبيه', fr: 'Avertissement', en: 'Disclaimer' }
+        },
+        dictionaries: {
+            classes: { c1: ['فئة', 'Classe', 'Class'] },
+            uses: {},
+            status: { s1: ['متاح', 'Disponible', 'Available'] },
+            flags: {},
+            refs: {
+                forms: { '1': 'COMPRIME', '2': 'SOLUTION INJECTABLE' },
+                labs: { '10': 'ACME PHARMA' },
+                countries: { '1': 'ALGERIE' }
+            }
+        },
+        drugs: [
+            {
+                id: 'syn-drug',
+                inn: 'examplium',
+                name: { ar: 'إكزامبليوم', fr: 'Examplium', en: 'Examplium' },
+                class: 'c1',
+                uses: [],
+                status: 's1',
+                flags: [],
+                forms: [
+                    { type: 'injection', strengths: ['10 mg/ml'] },
+                    { type: 'pill', strengths: ['2,5 mg'] }
+                ],
+                brands: ['EXAMPLIUM ACME'],
+                q: 'examplium acme',
+                products: [
+                    ['901/21 J 059/10', 'EXAMPLIUM ACME', '2', '10MG/ML', 'B/1 SERINGUE', '10', '1', 'GE', 'I', 'L1', 1, 0]
+                ]
+            }
+        ]
+    };
+
+    const multiDraft = mergeMultiPhotoScanDraft({
+        photos: [
+            { slotIndex: 0, ocrText: twoCol },
+            { slotIndex: 1, ocrText: 'Examplium ACME 2,5 mg\nComprimés\nBoîte de 50 comprimés' },
+            { slotIndex: 2, ocrText: '09/04/11A099/010' }
+        ],
+        guide: syntheticGuide,
+        lang: 'ar',
+        today: '2026-12-04'
+    });
+
+    assert.equal(multiDraft.fields.type.value, 'pill');
+    assert.equal(multiDraft.fields.strength.value, '2.5 mg');
+    assert.equal(multiDraft.fields.expiryDate.value, '2029-02-28');
+    assert.equal(multiDraft.fields.stock.value, '50');
+    assert.deepEqual(multiDraft.regNotFound, ['010/11 A 099']);
+});
+
