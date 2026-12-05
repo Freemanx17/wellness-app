@@ -1414,7 +1414,7 @@ export function renderScanReviewModal(opts = {}) {
         guideHtml = `
             <div class="p-3.5 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] space-y-1.5 t-caption">
                 <div class="font-extrabold text-[var(--color-primary-text)]">${esc(t('scanGuideMatchTitle', {}, lang))}</div>
-                <div class="font-bold text-[var(--text-main)]">${esc(d.title)}${d.inn ? ` <span class="text-[var(--text-muted)] font-normal">(${esc(d.inn)})</span>` : ''}</div>
+                <div class="font-bold text-[var(--text-main)]">${esc(d.title)}${(d.inn && String(d.inn).trim().toLowerCase() !== String(d.title || '').trim().toLowerCase()) ? ` <span class="text-[var(--text-muted)] font-normal">(${esc(d.inn)})</span>` : ''}</div>
                 ${prodReg ? `<div class="t-caption font-bold text-[var(--color-primary-text)]">${esc(t('drugGuideRegLabel', {}, lang))}: <bdi dir="ltr">${esc(prodReg)}</bdi></div>` : ''}
                 ${bodyDetailHtml}
             </div>`;

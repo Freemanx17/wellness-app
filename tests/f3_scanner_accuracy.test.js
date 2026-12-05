@@ -260,3 +260,18 @@ test('F3.5 & F3.6 Arabic-dominant OCR banner + empty name, complete valid box ma
         dom.restore();
     }
 });
+
+test('F3.7 guide-match card does not repeat the substance name when title and INN are identical', () => {
+    const dom = installFakeDom(['scan-review-body']);
+    try {
+        const draft = buildScanReviewDraft({ ocrText: 'D.E:25/05/16 D 066/268', guide, lang: 'ar' });
+        assert.equal(draft.guideMatch?.matchedRegNumber, '268/16 D 066/05/25');
+        scanState.draft = draft;
+        renderScanReviewModal({ draft, lang: 'ar' });
+        const html = dom.elements.get('scan-review-body').innerHTML;
+        assert.ok(html.includes('Sulpiride'));
+        assert.equal(/Sulpiride[^<]*<span[^>]*>\(sulpiride\)/i.test(html), false, 'name must not be repeated as "(sulpiride)"');
+    } finally {
+        dom.restore();
+    }
+});
