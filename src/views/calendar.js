@@ -1,7 +1,7 @@
 import { getDoseMeta } from '../lib/dose.js';
 import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
-import { dayRingModel, getMedsForDate, getMedsForWeekday, getWeekStart, orderedWeekdays } from '../lib/schedule.js';
+import { dayRingModel, describeMedSchedule, getMedsForDate, getMedsForWeekday, getWeekStart, orderedWeekdays } from '../lib/schedule.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, getDateKey, getStartDate, isValidYMD, medIcon, readArr, readJSON } from '../lib/storage.js';
 import { uiShell, uiState } from './shared.js';
@@ -141,7 +141,8 @@ export function openCalendarDaySheet(dateKey) {
     if (titleEl) {
         const dayName = dict.dayNames[tempDate.getDay()] || '';
         const monthName = dict.monthNames[tempDate.getMonth()] || '';
-        titleEl.innerText = `${dayName}، ${dd} ${monthName} ${yy}`;
+        const sep = lang === 'ar' ? '، ' : ', ';
+        titleEl.innerText = `${dayName}${sep}${dd} ${monthName} ${yy}`;
     }
 
     const subEl = document.getElementById('calendar-day-subtitle');
@@ -261,7 +262,8 @@ export function renderWeeklyAccordion() {
     readArr('customMeds').filter(m => m.schedule && (m.schedule.type === 'monthly' || m.schedule.type === 'interval')).forEach(m => {
         const note = document.createElement('div');
         note.className = 'card p-4 bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-800/50 t-caption font-bold text-indigo-800 dark:text-indigo-200 flex items-center gap-2';
-        note.innerHTML = `<span class="shrink-0" aria-hidden="true">${medIcon(m)}</span><span><bdi>${esc(m.name)}</bdi>: ${esc(m.desc || '')}</span>`;
+        const summary = describeMedSchedule(m, lang) || m.desc || '';
+        note.innerHTML = `<span class="shrink-0" aria-hidden="true">${medIcon(m)}</span><span><bdi>${esc(m.name)}</bdi>: ${esc(summary)}</span>`;
         container.appendChild(note);
     });
 }

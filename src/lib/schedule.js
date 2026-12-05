@@ -1,6 +1,6 @@
 import { DEFAULT_TIMES, SLOT_LABEL } from './constants.js';
-import { getLang, t } from './i18n.js';
-import { daysBetween, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from './storage.js';
+import { getDict, getLang, SUPPORTED_LANGS, t } from './i18n.js';
+import { daysBetween, daysWord, fmtKey, getDateKey, getStartDate, isValidYMD, medIcon, readArr, readJSON, safeGet, safeSet } from './storage.js';
 
 export const WEEK_START_KEY = 'wellness_week_start';
 export const VALID_WEEK_STARTS = ['6', '0', '1'];
@@ -91,6 +91,113 @@ export function expandSlots(m, opts) {
             key: i === 0 ? m.id : m.id + '_' + sl
         };
     });
+}
+
+export function formatMedTimeStr(med, lang) {
+    if (!med || typeof med !== 'object') return '';
+    const activeLang = SUPPORTED_LANGS.includes(lang) ? lang : getLang();
+    const validOrder = [1, 2, 3].includes(med.order) ? med.order : null;
+    const rawSlots = Array.isArray(med.slots) ? med.slots.filter(sl => [1, 2, 3].includes(sl)) : [];
+    const slots = rawSlots.length ? rawSlots : (validOrder ? [validOrder] : []);
+    if (slots.length) {
+        return slots.map(sl => t(SLOT_I18N_KEY[sl], {}, activeLang)).join(' + ');
+    }
+    return typeof med.timeStr === 'string' ? med.timeStr : '';
+}
+
+export function getMedSub(med, lang) {
+    const activeLang = SUPPORTED_LANGS.includes(lang) ? lang : getLang();
+    const rawSub = typeof med?.sub === 'string' ? med.sub.trim() : '';
+    if (!rawSub || SUPPORTED_LANGS.some(l => t('customMedSub', {}, l) === rawSub)) {
+        return t('customMedSub', {}, activeLang);
+    }
+    return rawSub;
+}
+
+export function getMedWarning(med, lang) {
+    if (!med || typeof med !== 'object') return '';
+    const activeLang = SUPPORTED_LANGS.includes(lang) ? lang : getLang();
+    if (med.confirm === true) {
+        return t('sensitiveWarning', {}, activeLang);
+    }
+    if (med.confirm === false) {
+        return '';
+    }
+    const rawWarn = typeof med.warning === 'string' ? med.warning.trim() : '';
+    if (!rawWarn) return '';
+    if (SUPPORTED_LANGS.some(l => t('sensitiveWarning', {}, l) === rawWarn)) {
+        return t('sensitiveWarning', {}, activeLang);
+    }
+    return rawWarn;
+}
+
+export function describeMedSchedule(med, lang, opts = {}) {
+    if (!med || typeof med !== 'object') return '';
+    const activeLang = SUPPORTED_LANGS.includes(lang) ? lang : getLang();
+    const dict = getDict(activeLang);
+    const sep = t('schedListSep', {}, activeLang);
+
+    const sc = med.schedule && typeof med.schedule === 'object' ? med.schedule : null;
+    const daysArr = Array.isArray(med.days) ? med.days : [];
+    let schedType = sc ? sc.type : null;
+    if (!schedType && daysArr.length > 0) {
+        schedType = daysArr.length < 7 ? 'weekdays' : 'daily';
+    }
+
+    let whenText = '';
+    if (schedType === 'daily') {
+        whenText = t('schedDaily', {}, activeLang);
+    } else if (schedType === 'weekdays') {
+        if (daysArr.length) {
+            const order = orderedWeekdays(opts.store ?? opts.weekStart);
+            const dayLabels = order
+                .filter(d => daysArr.includes(d))
+                .map(d => dict.dayNames[d])
+                .filter(Boolean)
+                .join(sep);
+            if (dayLabels) whenText = t('schedWeekdays', { days: dayLabels }, activeLang);
+        }
+    } else if (schedType === 'monthly') {
+        const dom = Math.round(Number(sc?.dayOfMonth));
+        if (Number.isFinite(dom) && dom >= 1) {
+            whenText = t('schedMonthly', { n: dom }, activeLang)
+                + (dom > 28 ? t('schedMonthlyShortNote', {}, activeLang) : '');
+        }
+    } else if (schedType === 'interval') {
+        const ev = Math.round(Number(sc?.every));
+        if (Number.isFinite(ev) && ev >= 1) {
+            if (ev === 2) whenText = t('schedIntervalTwo', {}, activeLang);
+            else if (ev <= 10) whenText = t('schedInterval', { n: ev }, activeLang);
+            else whenText = t('schedIntervalMany', { n: ev }, activeLang);
+        }
+    }
+
+    const rawDur = Number(med.durationDays);
+    const durDays = Number.isFinite(rawDur) && rawDur >= 1 ? Math.round(rawDur) : null;
+    const hasStart = typeof med.startDate === 'string' && isValidYMD(med.startDate);
+
+    let durText = '';
+    if (durDays && hasStart) {
+        const [sy, sm, sd] = med.startDate.split('-').map(Number);
+        const endKey = getDateKey(new Date(sy, sm - 1, sd + durDays - 1));
+        durText = t('schedDurWithRange', {
+            duration: daysWord(durDays, activeLang),
+            start: fmtKey(med.startDate),
+            end: fmtKey(endKey)
+        }, activeLang);
+    } else if (durDays) {
+        durText = t('schedDurOnly', { duration: daysWord(durDays, activeLang) }, activeLang);
+    } else if (hasStart) {
+        durText = t('schedOngoingFrom', { start: fmtKey(med.startDate) }, activeLang);
+    }
+
+    if (!whenText && !durText) {
+        return typeof med.desc === 'string' ? med.desc : '';
+    }
+    if (whenText && durText) {
+        return `${whenText}${sep}${durText}`;
+    }
+    return whenText || durText;
 }
 
 export function medOccursOn(m, date) {

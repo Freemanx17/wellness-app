@@ -24,8 +24,10 @@ import {
     deleteInboxItem,
     getInbox,
     getUnreadInboxCount,
+    inboxKeysFromNotification,
     markAllInboxRead,
-    markInboxRead
+    markInboxRead,
+    resolveInboxItemText
 } from '../lib/inbox.js';
 import {
     captureMediaViaCapacitor,
@@ -39,7 +41,16 @@ import {
 } from '../lib/media.js';
 import { enableNotifications, fetchDeliveredNotifications, isDoseResolved } from '../lib/notifications.js';
 import { getMedProfile, hasMedProfileData } from '../lib/profile.js';
-import { apptDateTime, getAppointments, getMedsForDate, orderedWeekdays } from '../lib/schedule.js';
+import {
+    apptDateTime,
+    describeMedSchedule,
+    formatMedTimeStr,
+    getAppointments,
+    getMedSub,
+    getMedWarning,
+    getMedsForDate,
+    orderedWeekdays
+} from '../lib/schedule.js';
 import {
     daysWord,
     esc,
@@ -102,10 +113,10 @@ export function openDetailModal(medId, medKey = null) {
     uiState.detailContext = { medId, medKey, dateKey };
 
     document.getElementById('modal-title').innerText = medIcon(med) + ' ' + med.name;
-    document.getElementById('modal-sub').innerText = med.sub || t('customMedSub', {}, lang);
+    document.getElementById('modal-sub').innerText = getMedSub(med, lang);
     document.getElementById('modal-dose').innerText = med.dose;
-    document.getElementById('modal-time').innerText = med.timeStr;
-    document.getElementById('modal-instructions').innerText = med.desc || t('defaultInstructions', {}, lang);
+    document.getElementById('modal-time').innerText = formatMedTimeStr(med, lang);
+    document.getElementById('modal-instructions').innerText = describeMedSchedule(med, lang) || med.desc || t('defaultInstructions', {}, lang);
 
     const mealRow = document.getElementById('modal-meal-row');
     const mealEl = document.getElementById('modal-meal');
@@ -164,8 +175,9 @@ export function openDetailModal(medId, medKey = null) {
     }
 
     const warnBox = document.getElementById('modal-warning');
-    if (med.warning) {
-        warnBox.innerText = med.warning;
+    const warningText = getMedWarning(med, lang);
+    if (warningText) {
+        warnBox.innerText = warningText;
         warnBox.classList.remove('hidden');
     } else {
         warnBox.classList.add('hidden');
@@ -565,7 +577,6 @@ export function onDurationChange() {
 
 export function saveCustomMed() {
     const lang = getLang();
-    const dict = getDict(lang);
     const name = document.getElementById('custom-name').value.trim();
     const dose = document.getElementById('custom-dose').value.trim();
     const strength = (document.getElementById('custom-strength')?.value || '').trim();
@@ -579,30 +590,20 @@ export function saveCustomMed() {
     };
     let schedule;
     let days = [0, 1, 2, 3, 4, 5, 6];
-    let whenText;
     if (uiState.addMode === 'daily') {
         schedule = { type: 'daily' };
-        whenText = lang === 'fr' ? 'Quotidien' : lang === 'en' ? 'Daily' : 'يؤخذ يومياً';
     } else if (uiState.addMode === 'days') {
         if (uiState.addDays.length === 0) { openSched(); showToast(t('toastPickDay', {}, lang), '⚠️'); return; }
         days = [...uiState.addDays].sort((a, b) => a - b);
         schedule = { type: 'weekdays' };
-        const dayLabels = orderedWeekdays().filter(x => days.includes(x)).map(x => dict.dayNames[x]).join(lang === 'ar' ? '، ' : ', ');
-        whenText = lang === 'ar' ? 'يؤخذ أيام: ' + dayLabels : dayLabels;
     } else if (uiState.addMode === 'monthly') {
         const n = parseInt(document.getElementById('custom-month-day').value, 10);
         if (!n || n < 1 || n > 31) { openSched(); showToast(t('toastBadMonthDay', {}, lang), '⚠️'); return; }
         schedule = { type: 'monthly', dayOfMonth: n };
-        whenText = lang === 'fr'
-            ? `Chaque ${n} du mois`
-            : lang === 'en'
-                ? `Day ${n} of each month`
-                : `يؤخذ يوم ${n} من كل شهر` + (n > 28 ? ' (وفي آخر يوم من الأشهر الأقصر)' : '');
     } else if (uiState.addMode === 'interval') {
         const n = parseInt(document.getElementById('custom-every').value, 10);
         if (!n || n < 2 || n > 365) { openSched(); showToast(t('toastBadInterval', {}, lang), '⚠️'); return; }
         schedule = { type: 'interval', every: n };
-        whenText = lang === 'fr' ? `Tous les ${n} jours` : lang === 'en' ? `Every ${n} days` : `يؤخذ كل ${n} أيام`;
     } else {
         openSched();
         showToast(t('toastPickRepeat', {}, lang), '⚠️');
@@ -627,25 +628,6 @@ export function saveCustomMed() {
     if (startDate < getStartDate()) setStartDate(startDate);
 
     const order = slots[0];
-    const timeStr = slots.map(x => slotLabel(x)).join(' + ');
-
-    let durText;
-    if (durationDays) {
-        const [sy, sm, sd] = startDate.split('-').map(Number);
-        const endFormatted = fmtKey(getDateKey(new Date(sy, sm - 1, sd + durationDays - 1)));
-        durText = lang === 'fr'
-            ? `${durationDays} j (${fmtKey(startDate)} → ${endFormatted})`
-            : lang === 'en'
-                ? `${durationDays} days (${fmtKey(startDate)} → ${endFormatted})`
-                : `لمدة ${durationDays} يوماً (من ${fmtKey(startDate)} إلى ${endFormatted}).`;
-    } else {
-        durText = lang === 'fr'
-            ? `à partir du ${fmtKey(startDate)}`
-            : lang === 'en'
-                ? `starting ${fmtKey(startDate)}`
-                : `بدون مدة محددة (ابتداءً من ${fmtKey(startDate)}).`;
-    }
-
     const sensitive = document.getElementById('custom-confirm').checked;
     const mealVal = document.getElementById('custom-meal')?.value || 'any';
     const rawStock = document.getElementById('custom-stock')?.value.trim();
@@ -664,10 +646,8 @@ export function saveCustomMed() {
         name,
         ...(strength ? { strength } : {}),
         times: Object.fromEntries(slots.map(sl => [sl, isValidHHMM(uiState.addTimes[sl]) ? uiState.addTimes[sl] : DEFAULT_TIMES[sl]])),
-        sub: t('customMedSub', {}, lang),
         type: document.getElementById('custom-type').value,
         dose: dose || '-',
-        timeStr,
         order,
         days,
         schedule,
@@ -677,9 +657,7 @@ export function saveCustomMed() {
         stock: parsedStock,
         lowStockAt: parsedLow,
         expiryDate,
-        confirm: sensitive,
-        warning: sensitive ? t('sensitiveWarning', {}, lang) : '',
-        desc: `${whenText}، ${durText}`
+        confirm: sensitive
     };
 
     if (wasEdit) {
@@ -730,6 +708,7 @@ export function closeSetup() {
 }
 
 export function renderSetup(step) {
+    uiState.setupStep = step;
     const lang = getLang();
     const copy = {
         ar: [
@@ -990,7 +969,7 @@ function inboxDedupeKey(item = {}) {
         if (extra.slotMin !== undefined) return `water_${extra.dateKey}_${extra.slotMin}`;
         return `water_${extra.dateKey}_${Math.floor((item.at || Date.now()) / 3600000)}`;
     }
-    return `notif_${item.id || ''}_${String(item.title || '').trim()}_${String(item.body || '').trim()}`;
+    return `notif_${item.id || ''}_${String(item.titleKey || item.title || '').trim()}_${String(item.bodyKey || item.body || '').trim()}`;
 }
 
 function inboxTargetFromExtra(extra = {}) {
@@ -1041,17 +1020,19 @@ export function recordNotificationToInbox(item, opts = {}) {
     if (extra.type === 'appt' && extra.apptId) {
         if (!getAppointments(store).some(a => a && a.id === extra.apptId)) return null;
     }
+    const structured = (item.titleKey || item.bodyKey)
+        ? { titleKey: item.titleKey || '', bodyKey: item.bodyKey || '', params: item.params || null }
+        : inboxKeysFromNotification(item);
     const title = String(item.title || '').trim();
     const body = String(item.body || '').trim();
-    if (!title && !body) return null;
+    if (!structured && !title && !body) return null;
 
     const dedupeKey = inboxDedupeKey(item);
     const createdAt = typeof item.at === 'number' && Number.isFinite(item.at) ? item.at : Date.now();
     const entry = addInboxItem({
         dedupeKey,
         type: extra.type || 'info',
-        title,
-        body,
+        ...(structured ? structured : { title, body }),
         createdAt,
         target: inboxTargetFromExtra(extra)
     }, store);
@@ -1080,7 +1061,6 @@ export async function syncStateToInbox() {
     delivered.forEach(n => recordNotificationToInbox(n, { silentBadge: true }));
 
     const now = new Date();
-    const lang = getLang();
     const todayKey = getDateKey(now);
     const tomorrowKey = getDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
     const startDate = getStartDate(undefined, now);
@@ -1108,8 +1088,14 @@ export async function syncStateToInbox() {
             pushIfNew({
                 dedupeKey: `due_${todayKey}_${medKey}`,
                 type: 'med',
-                title: t('inboxDueMedTitle', {}, lang),
-                body: `${m.name} — ${m.dose} (${m.time})`,
+                titleKey: 'medDue',
+                bodyKey: 'medTimedBody',
+                params: {
+                    name: m.name,
+                    ...(m.dose && m.dose !== '-' ? { dose: m.dose } : {}),
+                    time: m.time,
+                    ...(m.confirm ? { confirm: true } : {})
+                },
                 target: { view: 'daily', dateKey: todayKey, medId: m.id, medKey }
             });
         });
@@ -1126,8 +1112,12 @@ export async function syncStateToInbox() {
         pushIfNew({
             dedupeKey: `appt_${stage}_${a.date}_${a.id}`,
             type: 'appt',
-            title: t(isToday ? 'apptTodayTitle' : 'apptTomorrowTitle', {}, lang),
-            body: `${a.note || t('defaultApptName', {}, lang)} — ${a.time}`,
+            titleKey: isToday ? 'apptToday' : 'apptTomorrow',
+            bodyKey: 'apptBody',
+            params: {
+                ...(a.note ? { note: a.note } : {}),
+                ...(a.time ? { time: a.time } : {})
+            },
             target: { view: 'appointments', apptId: a.id, dateKey: a.date }
         });
     });
@@ -1135,17 +1125,18 @@ export async function syncStateToInbox() {
     readArr('customMeds').forEach(m => {
         const inv = getInventoryStatus(m, now);
         if (!inv.hasAlert) return;
-        const parts = [];
-        if (inv.isOut) parts.push(t('stockOutBadge', {}, lang));
-        else if (inv.isLow) parts.push(t('stockLowBadge', { n: inv.stock }, lang));
-        if (inv.isExpired) parts.push(t('expiredBadge', {}, lang));
-        else if (inv.isExpiringSoon) parts.push(t('expiringSoonBadge', { days: daysWord(inv.daysToExpiry, lang) }, lang));
+        const invParams = { name: m.name };
+        if (inv.isOut) invParams.stockOut = true;
+        else if (inv.isLow) invParams.stockLow = inv.stock;
+        if (inv.isExpired) invParams.expired = true;
+        else if (inv.isExpiringSoon) invParams.expiringDays = inv.daysToExpiry;
         pushIfNew({
             dedupeKey: `inv_${todayKey}_${m.id}`,
             type: 'inventory',
-            title: t('inventoryAlertTitle', {}, lang),
-            body: `${m.name}: ${parts.join(' • ')}`,
-            target: { view: 'meds' }
+            titleKey: 'inventoryAlert',
+            bodyKey: 'inventoryBody',
+            params: invParams,
+            target: { view: 'meds', medId: m.id }
         });
     });
 
@@ -1202,6 +1193,7 @@ export function renderInboxList() {
     }
 
     box.innerHTML = list.map(item => {
+        const resolved = resolveInboxItemText(item, lang);
         const unreadCls = item.read
             ? 'bg-[var(--bg-subtle)] border-[var(--border-subtle)]'
             : 'bg-[var(--color-primary-soft)] border-[var(--color-primary)]/50';
@@ -1215,11 +1207,11 @@ export function renderInboxList() {
                         <div class="flex items-center gap-1.5 min-w-0">
                             ${dot}
                             <span aria-hidden="true">${inboxTypeIcon(item.type)}</span>
-                            <span class="t-caption font-extrabold text-[var(--text-main)] truncate">${esc(cleanInboxTitle(item.title))}</span>
+                            <span class="t-caption font-extrabold text-[var(--text-main)] truncate">${esc(cleanInboxTitle(resolved.title))}</span>
                         </div>
                         <span class="t-caption font-semibold text-[var(--text-muted)] shrink-0 tabular-nums">${esc(formatInboxTime(item.createdAt, lang))}</span>
                     </div>
-                    ${item.body ? `<p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(item.body)}</p>` : ''}
+                    ${resolved.body ? `<p class="t-caption text-[var(--text-muted)] leading-relaxed">${esc(resolved.body)}</p>` : ''}
                 </button>
                 <button type="button" data-action="inbox-delete" data-id="${esc(item.id)}" aria-label="${esc(t('inboxDeleteOne', {}, lang))}" class="icon-btn shrink-0 text-[var(--color-danger)]">
                     ${ICONS.trash}

@@ -3,6 +3,7 @@ import {
     dismissDailyMessageToday,
     getDailyMsgState,
     getDailyMsgThemes,
+    getLocalizedSurahName,
     loadDailyMessages,
     pickDailyMessage,
     recordDailyMessageShown
@@ -27,7 +28,7 @@ import {
     saveWaterConfig
 } from '../lib/modules.js';
 import { getNotifyHealthStatus } from '../lib/notifications.js';
-import { apptDateTime, computeStreak, computeWeeklyProgress, dayStats, getAppointments, getMedsForDate, nextOccurrence } from '../lib/schedule.js';
+import { apptDateTime, computeStreak, computeWeeklyProgress, dayStats, getAppointments, getMedWarning, getMedsForDate, nextOccurrence } from '../lib/schedule.js';
 import {
     dayLabel,
     daysBetween,
@@ -158,33 +159,55 @@ export function goToMissedDay() {
     }
 }
 
+const CONFETTI_PALETTE_CELEBRATION = ['#facc15', '#fb923c', '#3b82f6', '#22c55e', '#ec4899', '#a855f7'];
+const CONFETTI_PALETTE_DOSE = ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
+
 export function launchConfetti(host, opts = {}) {
     if (!host) return false;
-    const isDoseMode = opts.mode === 'dose';
+    const mode = opts.mode === 'dose' ? 'dose' : 'celebration';
+    const isDoseMode = mode === 'dose';
     if (!isDoseMode && opts.vibrate !== false) {
         try { navigator.vibrate && navigator.vibrate([40, 60, 40]); } catch {}
     }
     if (isReducedMotionActive() || isCalmModeActive()) return false;
-    const count = Number.isFinite(opts.count) ? opts.count : (isDoseMode ? 14 : 26);
-    const durationMs = Number.isFinite(opts.durationMs) ? opts.durationMs : (isDoseMode ? 600 : 1800);
-    const maxDelayMs = Number.isFinite(opts.maxDelayMs) ? opts.maxDelayMs : (isDoseMode ? 80 : 400);
-    const cleanupMs = Number.isFinite(opts.cleanupMs) ? opts.cleanupMs : (isDoseMode ? 700 : 2400);
+    const count = Number.isFinite(opts.count) ? opts.count : (isDoseMode ? 14 : 18);
+    const durationMs = Number.isFinite(opts.durationMs) ? opts.durationMs : (isDoseMode ? 600 : 3600);
+    const maxDelayMs = Number.isFinite(opts.maxDelayMs) ? opts.maxDelayMs : (isDoseMode ? 80 : 300);
+    const cleanupMs = Number.isFinite(opts.cleanupMs) ? opts.cleanupMs : (isDoseMode ? 700 : 3950);
     const colors = Array.isArray(opts.colors) && opts.colors.length
         ? opts.colors
-        : (isDoseMode
-            ? ['#4f46e5', '#10b981', '#f59e0b', '#ec4899', '#3b82f6']
-            : ['#fde047', '#f472b6', '#60a5fa', '#ffffff', '#a7f3d0']);
+        : (isDoseMode ? CONFETTI_PALETTE_DOSE : CONFETTI_PALETTE_CELEBRATION);
+    const fragment = typeof document.createDocumentFragment === 'function'
+        ? document.createDocumentFragment()
+        : host;
+    const batch = [];
     for (let i = 0; i < count; i++) {
         const el = document.createElement('span');
         el.className = 'confetti-piece';
-        el.style.left = (Math.random() * 100) + '%';
+        const isRect = i % 2 === 1;
+        if (el.dataset) el.dataset.shape = isRect ? 'rect' : 'square';
+        el.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+        el.style.width = isRect ? '10px' : '7px';
+        el.style.height = isRect ? '5px' : '7px';
         el.style.background = colors[i % colors.length];
         el.style.animationDuration = `${durationMs}ms`;
         el.style.animationDelay = `${Math.round(Math.random() * maxDelayMs)}ms`;
-        host.appendChild(el);
+        if (typeof el.style.setProperty === 'function') {
+            const drift = Math.round((Math.random() - 0.5) * 90);
+            const rot = Math.round((Math.random() > 0.5 ? 1 : -1) * (360 + Math.random() * 360));
+            const fallY = isDoseMode ? Math.round(70 + Math.random() * 50) : Math.round(140 + Math.random() * 110);
+            el.style.setProperty('--confetti-drift', `${drift}px`);
+            el.style.setProperty('--confetti-rot', `${rot}deg`);
+            el.style.setProperty('--confetti-fall-y', `${fallY}px`);
+        }
+        fragment.appendChild(el);
+        batch.push(el);
     }
+    if (fragment !== host) host.appendChild(fragment);
     setTimeout(() => {
-        try { host.querySelectorAll?.('.confetti-piece')?.forEach?.(n => n.remove()); } catch {}
+        batch.forEach((n) => {
+            try { n.remove?.(); } catch {}
+        });
     }, cleanupMs);
     return true;
 }
@@ -207,7 +230,7 @@ function renderCelebration(isToday, total, done, streak, justCompleted) {
             <div class="calli text-xl leading-relaxed">${esc(msgs[idx])}</div>
             ${streakLine}
         </div>`;
-    if (justCompleted) launchConfetti(document.getElementById('celebration-inner'));
+    if (justCompleted) launchConfetti(document.getElementById('celebration-inner'), { mode: 'celebration' });
 }
 
 function renderWeeklySummary() {
@@ -841,9 +864,7 @@ export function renderDailyView() {
         }
         if (med.durationDays) {
             const idx = daysBetween(med.startDate, cur) + 1;
-            metaParts.push(lang === 'ar'
-                ? `اليوم ${idx} من ${med.durationDays}`
-                : `${idx}/${med.durationDays}`);
+            metaParts.push(t('courseDayOf', { n: idx, total: med.durationDays }, lang));
         }
         const metaLine = metaParts.filter(Boolean).join(' · ');
 
@@ -873,8 +894,9 @@ export function renderDailyView() {
         wrap.dataset.medId = med.id;
         wrap.dataset.locked = disabledAttr ? '1' : '0';
 
-        const warningHtml = med.warning
-            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 t-caption font-bold px-3 py-1.5 rounded-xl">${esc(med.warning)}</div>`
+        const warningText = getMedWarning(med, lang);
+        const warningHtml = warningText
+            ? `<div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 t-caption font-bold px-3 py-1.5 rounded-xl">${esc(warningText)}</div>`
             : '';
         const badgesHtml = invChips
             ? `<div class="flex flex-wrap gap-1.5">${invChips}</div>`
@@ -1068,8 +1090,9 @@ export function renderDailyMessageCard({ now = new Date(), items = dailyMsgRunti
         return false;
     }
 
-    const lang = getLang();
-    const surahAyah = t('dailyMsgSurahAyah', { surah: msg.surah, aya: msg.aya }, lang);
+    const lang = getLang(store);
+    const surahName = getLocalizedSurahName(msg, lang);
+    const surahAyah = t('dailyMsgSurahAyah', { surah: surahName, aya: msg.aya }, lang);
     box.classList.remove('hidden');
     box.innerHTML = `
         <div class="flex items-center justify-between gap-2">

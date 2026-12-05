@@ -2316,10 +2316,37 @@ html.high-contrast .dose-swipe-card {
 /* الحركات والوضع الهادئ */
 @keyframes pulse-soft { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 @keyframes heartbeat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.16); } }
-@keyframes viewIn { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: none; } }
+@keyframes viewIn {
+    0% {
+        opacity: 0;
+        transform: translate3d(var(--view-enter-x, 0px), var(--view-enter-y, 6px), 0);
+    }
+    100% {
+        opacity: 1;
+        transform: none;
+    }
+}
 @keyframes confetti-fall {
-    0%   { transform: translateY(-16px) rotate(0deg); opacity: 1; }
-    100% { transform: translateY(150px) rotate(360deg); opacity: 0; }
+    0% {
+        transform: translate3d(0, -10px, 0) rotate(0deg) scale(0.85);
+        opacity: 0;
+    }
+    10% {
+        transform: translate3d(calc(var(--confetti-drift, 16px) * 0.25), 8px, 0) rotate(calc(var(--confetti-rot, 360deg) * 0.14)) scale(1);
+        opacity: 1;
+    }
+    45% {
+        transform: translate3d(calc(var(--confetti-drift, 16px) * -0.45), calc(var(--confetti-fall-y, 92px) * 0.48), 0) rotate(calc(var(--confetti-rot, 360deg) * 0.5));
+        opacity: 0.96;
+    }
+    75% {
+        transform: translate3d(calc(var(--confetti-drift, 16px) * 0.65), calc(var(--confetti-fall-y, 92px) * 0.8), 0) rotate(calc(var(--confetti-rot, 360deg) * 0.82));
+        opacity: 0.68;
+    }
+    100% {
+        transform: translate3d(var(--confetti-drift, 16px), var(--confetti-fall-y, 92px), 0) rotate(var(--confetti-rot, 360deg)) scale(0.88);
+        opacity: 0;
+    }
 }
 @keyframes pop-in {
     0%   { transform: scale(.94); opacity: 0; }
@@ -2329,11 +2356,30 @@ html.high-contrast .dose-swipe-card {
 .logo-pulse { animation: pulse-soft 2.8s ease-in-out infinite; }
 .heartbeat { display: inline-block; animation: heartbeat 1.8s ease-in-out infinite; }
 .fade-swap { transition: opacity .35s; }
-.view-enter { animation: viewIn .28s ease; }
+.view-enter {
+    --view-enter-x: 0px;
+    --view-enter-y: 6px;
+    animation: viewIn var(--motion-base, 240ms) var(--ease-soft, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+.view-enter.view-enter-forward {
+    --view-enter-x: 14px;
+    --view-enter-y: 2px;
+}
+.view-enter.view-enter-backward {
+    --view-enter-x: -14px;
+    --view-enter-y: 2px;
+}
+html[dir="rtl"] .view-enter.view-enter-forward {
+    --view-enter-x: -14px;
+}
+html[dir="rtl"] .view-enter.view-enter-backward {
+    --view-enter-x: 14px;
+}
 .pop-in { animation: pop-in .3s ease-out; }
 .confetti-piece {
     position: absolute; top: 0; z-index: 2; width: 7px; height: 11px; border-radius: 2px;
-    animation: confetti-fall 1.8s ease-out forwards; pointer-events: none;
+    animation: confetti-fall 3.6s cubic-bezier(0.22, 0.61, 0.36, 1) forwards; pointer-events: none;
+    will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {

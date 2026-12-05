@@ -1,11 +1,12 @@
 import { DEFAULT_TIMES } from './constants.js';
 import { DAILY_MSG_STATE_KEY, DAILY_MSG_THEMES, DAILY_MSG_THEMES_KEY, normalizeDailyMsgState, normalizeDailyMsgThemes } from './dailyMessage.js';
 import { MEAL_MODES } from './dose.js';
+import { normalizeInboxEntry } from './inbox.js';
 import { MOOD_LOG_KEY, MOOD_PROMPT_DISMISSED_KEY, normalizeMoodEntry } from './modules.js';
 import { getDateKey, getStore, isValidHHMM, isValidYMD } from './storage.js';
 
 export const SCHEMA_VERSION_KEY = 'wellness_schema_version';
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 function normalizeLegacyMed(med) {
     if (!med || typeof med !== 'object' || Array.isArray(med)) return { med, changed: false };
@@ -50,6 +51,14 @@ function normalizeLegacyMed(med) {
     if (typeof next.meal !== 'string' || !MEAL_MODES.includes(next.meal)) {
         next.meal = 'any';
         changed = true;
+    }
+
+    if (typeof next.confirm !== 'boolean' && typeof next.warning === 'string') {
+        const w = next.warning.trim();
+        if (w && (w.includes('حساسة') || w.includes('sensible') || w.includes('Sensitive') || w.includes('⚠️'))) {
+            next.confirm = true;
+            changed = true;
+        }
     }
 
     return { med: next, changed };
@@ -183,6 +192,52 @@ export const migrations = [
                 } catch {
                     store.setItem(DAILY_MSG_THEMES_KEY, JSON.stringify(DAILY_MSG_THEMES));
                 }
+            }
+        }
+    },
+    {
+        version: 6,
+        name: 'normalize_meds_structured_fields_keep_legacy_fallback',
+        up(store) {
+            const rawMeds = store.getItem('customMeds');
+            if (typeof rawMeds === 'string' && rawMeds.trim()) {
+                try {
+                    const parsed = JSON.parse(rawMeds);
+                    if (Array.isArray(parsed)) {
+                        let anyChanged = false;
+                        const normalized = parsed.map(item => {
+                            const res = normalizeLegacyMed(item);
+                            if (res.changed) anyChanged = true;
+                            return res.med;
+                        });
+                        if (anyChanged) {
+                            store.setItem('customMeds', JSON.stringify(normalized));
+                        }
+                    }
+                } catch {}
+            }
+        }
+    },
+    {
+        version: 7,
+        name: 'normalize_inbox_multilingual_entries',
+        up(store) {
+            const rawInbox = store.getItem('wellness_inbox');
+            if (typeof rawInbox === 'string' && rawInbox.trim()) {
+                try {
+                    const parsed = JSON.parse(rawInbox);
+                    if (Array.isArray(parsed)) {
+                        let anyChanged = false;
+                        const normalized = parsed.map(item => {
+                            const res = normalizeInboxEntry(item);
+                            if (res.changed) anyChanged = true;
+                            return res.item;
+                        });
+                        if (anyChanged) {
+                            store.setItem('wellness_inbox', JSON.stringify(normalized));
+                        }
+                    }
+                } catch {}
             }
         }
     }

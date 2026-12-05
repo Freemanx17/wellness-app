@@ -89,10 +89,10 @@ export function applyHighlightEffect(el, durationMs = 3000) {
     }, durationMs);
 }
 
-export function slotLabel(sl) {
-    if (sl === 1) return t('slotMorning');
-    if (sl === 2) return t('slotNoon');
-    return t('slotNight');
+export function slotLabel(sl, lang) {
+    if (sl === 1) return t('slotMorning', {}, lang);
+    if (sl === 2) return t('slotNoon', {}, lang);
+    return t('slotNight', {}, lang);
 }
 
 export function formatInvChips(inv, lang) {

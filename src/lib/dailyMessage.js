@@ -15,6 +15,53 @@ export const DAILY_MSG_THEME_I18N = {
     gratitude: 'themeGratitude'
 };
 
+export const SURAH_NAMES = {
+    1: { ar: 'الفاتحة', fr: 'Al-Fatiha', en: 'Al-Fatihah' },
+    2: { ar: 'البقرة', fr: 'Al-Baqara', en: 'Al-Baqarah' },
+    3: { ar: 'آل عمران', fr: 'Al-Imran', en: "Ali 'Imran" },
+    6: { ar: 'الأنعام', fr: "Al-An'am", en: "Al-An'am" },
+    9: { ar: 'التوبة', fr: 'At-Tawba', en: 'At-Tawbah' },
+    10: { ar: 'يونس', fr: 'Yunus', en: 'Yunus' },
+    11: { ar: 'هود', fr: 'Hud', en: 'Hud' },
+    12: { ar: 'يوسف', fr: 'Yusuf', en: 'Yusuf' },
+    13: { ar: 'الرعد', fr: "Ar-Ra'd", en: "Ar-Ra'd" },
+    16: { ar: 'النحل', fr: 'An-Nahl', en: 'An-Nahl' },
+    17: { ar: 'الإسراء', fr: 'Al-Isra', en: 'Al-Isra' },
+    18: { ar: 'الكهف', fr: 'Al-Kahf', en: 'Al-Kahf' },
+    20: { ar: 'طه', fr: 'Ta-Ha', en: 'Ta-Ha' },
+    21: { ar: 'الأنبياء', fr: 'Al-Anbiya', en: 'Al-Anbiya' },
+    25: { ar: 'الفرقان', fr: 'Al-Furqan', en: 'Al-Furqan' },
+    26: { ar: 'الشعراء', fr: "Ash-Shu'ara", en: "Ash-Shu'ara" },
+    29: { ar: 'العنكبوت', fr: 'Al-Ankabut', en: 'Al-Ankabut' },
+    31: { ar: 'لقمان', fr: 'Luqman', en: 'Luqman' },
+    33: { ar: 'الأحزاب', fr: 'Al-Ahzab', en: 'Al-Ahzab' },
+    39: { ar: 'الزمر', fr: 'Az-Zumar', en: 'Az-Zumar' },
+    42: { ar: 'الشورى', fr: 'Ash-Shura', en: 'Ash-Shura' },
+    48: { ar: 'الفتح', fr: 'Al-Fath', en: 'Al-Fath' },
+    64: { ar: 'التغابن', fr: 'At-Taghabun', en: 'At-Taghabun' },
+    65: { ar: 'الطلاق', fr: 'At-Talaq', en: 'At-Talaq' },
+    70: { ar: 'المعارج', fr: "Al-Ma'arij", en: "Al-Ma'arij" },
+    73: { ar: 'المزمل', fr: 'Al-Muzzammil', en: 'Al-Muzzammil' },
+    93: { ar: 'الضحى', fr: 'Ad-Duha', en: 'Ad-Duha' },
+    94: { ar: 'الشرح', fr: 'Ash-Sharh', en: 'Ash-Sharh' }
+};
+
+const SURAH_BY_AR = Object.fromEntries(
+    Object.values(SURAH_NAMES).map(entry => [entry.ar, entry])
+);
+
+export function getLocalizedSurahName(msg, lang = 'ar') {
+    if (!msg || typeof msg !== 'object') return '';
+    const suraNum = Number(msg.sura);
+    const entry = (Number.isInteger(suraNum) && SURAH_NAMES[suraNum])
+        || (typeof msg.surah === 'string' && SURAH_BY_AR[msg.surah.trim()])
+        || null;
+    if (entry) {
+        return entry[lang] || entry.ar;
+    }
+    return typeof msg.surah === 'string' ? msg.surah.trim() : '';
+}
+
 export function toEpochDay(date = new Date()) {
     const d = date instanceof Date ? date : new Date(date);
     if (Number.isNaN(d.getTime())) return null;

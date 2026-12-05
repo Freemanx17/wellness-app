@@ -270,7 +270,7 @@ export function buildPrintableReportHtml(reportText, lang = 'ar') {
 <body>
 <header>
     <h1>${esc(L.printTitle)}</h1>
-    <span class="meta">${esc(new Date().toLocaleDateString(lang === 'ar' ? 'ar' : lang === 'fr' ? 'fr-FR' : 'en-US'))}</span>
+    <span class="meta">${esc(new Date().toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn' : lang === 'fr' ? 'fr-FR' : 'en-US'))}</span>
 </header>
 <pre>${safeText}</pre>
 </body>

@@ -4,7 +4,7 @@ import { getDict, getLang, t } from '../lib/i18n.js';
 import { ICONS } from '../lib/icons.js';
 import { getCachedPrimaryThumb } from '../lib/media.js';
 import { isModuleEnabled } from '../lib/modules.js';
-import { expandSlots, medOccursOn } from '../lib/schedule.js';
+import { describeMedSchedule, expandSlots, medOccursOn } from '../lib/schedule.js';
 import { daysBetween, esc, getDateKey, getStartDate, medIcon, readArr, readJSON, safeGet, safeSet } from '../lib/storage.js';
 import { formatInvChips, isMedCourseEnded, slotLabel, uiState } from './shared.js';
 import { updateMedsScannerVisibility } from './scanner.js';
@@ -184,7 +184,7 @@ function getMedTypeSlug(med) {
 
 function renderMedListItem(m, lang, dict) {
     const typeSlug = getMedTypeSlug(m);
-    const slotTxt = (m.slots || [m.order]).map(x => slotLabel(x)).join(' + ');
+    const slotTxt = (m.slots || [m.order]).map(x => slotLabel(x, lang)).join(' + ');
     const metaParts = [];
     if (m.dose) metaParts.push(`<bdi>${esc(m.dose)}</bdi>`);
     if (slotTxt) metaParts.push(esc(slotTxt));
@@ -201,9 +201,10 @@ function renderMedListItem(m, lang, dict) {
     }
     badges += formatInvChips(getInventoryStatus(m), lang);
 
+    const scheduleSummary = describeMedSchedule(m, lang) || m.desc || '';
     const line3Html = badges
         ? `<div class="flex flex-wrap items-center gap-1.5">${badges}</div>`
-        : (m.desc ? `<p class="t-caption text-slate-600 dark:text-slate-300 truncate"><bdi>${esc(m.desc)}</bdi></p>` : '');
+        : (scheduleSummary ? `<p class="t-caption text-slate-600 dark:text-slate-300 truncate"><bdi>${esc(scheduleSummary)}</bdi></p>` : '');
 
     const medThumb = getCachedPrimaryThumb('med', m.id);
     const avatarHtml = medThumb
@@ -251,7 +252,8 @@ export function renderMedsList() {
     const q = uiState.medsSearchQuery.trim().toLowerCase();
     const filtered = all.filter(m => {
         if (q) {
-            const hay = `${m.name || ''} ${m.strength || ''} ${m.dose || ''} ${m.desc || ''}`.toLowerCase();
+            const scheduleSummary = describeMedSchedule(m, lang) || m.desc || '';
+            const hay = `${m.name || ''} ${m.strength || ''} ${m.dose || ''} ${scheduleSummary}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
         if (uiState.medsFilter === 'active') return !isMedCourseEnded(m);

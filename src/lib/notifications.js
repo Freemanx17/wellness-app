@@ -1,5 +1,5 @@
 import { getDoseMeta } from './dose.js';
-import { getLang } from './i18n.js';
+import { formatMedNotifyBody, getNotifyText, NOTIFY_TEXT } from './i18n.js';
 import { getWaterConfig, isModuleEnabled } from './modules.js';
 import { apptDateTime, getAppointments, getMedsForDate } from './schedule.js';
 import {
@@ -14,6 +14,8 @@ import {
     safeSet
 } from './storage.js';
 
+export { NOTIFY_TEXT };
+
 let syncTimer = null;
 const firedWeb = new Map();
 const WEB_DEDUPE_TTL_MS = 300000;
@@ -21,117 +23,8 @@ let actionHandlerRef = null;
 let receiveHandlerRef = null;
 let actionsListenerAttached = false;
 
-const NOTIFY_TEXT = {
-    ar: {
-        medDue: '💊 حان موعد دوائك',
-        sensitiveSuffix: ' (جرعة حساسة)',
-        medAgain: '⏰ لم تؤشّر جرعتك بعد',
-        defaultAppt: 'موعد طبي',
-        apptTomorrow: '🩺 موعد طبي غداً',
-        apptToday: '🩺 موعدك الطبي اليوم',
-        apptHour: '🩺 موعدك بعد ساعة',
-        appt15: '🩺 موعدك بعد 15 دقيقة',
-        syncFail: 'تعذّرت جدولة التنبيهات.',
-        permDeniedCap: 'لم يُمنح إذن الإشعارات. فعّله من إعدادات الهاتف.',
-        exactWarn: 'فعّل "المنبّهات والتذكيرات" للتطبيق ليصل التنبيه في ساعته بدقة (حقل 🔋 في الإعدادات).',
-        permDeniedWeb: 'لم يُمنح إذن الإشعارات.',
-        unsupported: 'الإشعارات غير مدعومة في هذه البيئة.',
-        enabled: 'تم تفعيل التنبيهات!',
-        enableFail: 'تعذّر تفعيل التنبيهات.',
-        exactHint: 'افتح: الإعدادات ← التطبيقات ← Wellness ← المنبّهات والتذكيرات.',
-        disabled: 'تم إيقاف التنبيهات.',
-        testTitle: '🔔 تجربة التنبيه',
-        testBody: 'التنبيهات تعمل بنجاح!',
-        testNeedEnable: 'فعّل التنبيهات أولاً أو لا تدعمها هذه البيئة.',
-        testScheduled: 'سيصلك تنبيه تجريبي بعد 10 ثوانٍ. يمكنك إغلاق التطبيق.',
-        testFail: 'تعذّر إرسال التنبيه التجريبي.',
-        healthNoPerm: 'إذن الإشعارات غير مفعّل، فلن تصلك تنبيهات الجرعات.',
-        healthPermBtn: 'فعّل الإذن',
-        healthOff: 'تنبيهات الأدوية متوقفة من الإعدادات.',
-        healthOffBtn: 'تفعيل',
-        healthExact: 'إذن "المنبّهات والتذكيرات" غير مفعّل، فقد تتأخر التنبيهات.',
-        healthExactBtn: 'ضبط الآن',
-        waterTitle: '💧 وقت شرب الماء',
-        waterBody: 'اشرب كوباً من الماء ({ml} مل) للحفاظ على ترطيب جسمك.',
-        actionTaken: '✓ تم الأخذ',
-        actionSnooze10: '⏰ غفوة 10 د',
-        toastSnoozed10: 'تم تأجيل التذكير 10 دقائق.'
-    },
-    fr: {
-        medDue: '💊 Heure de votre médicament',
-        sensitiveSuffix: ' (Dose sensible)',
-        medAgain: '⏰ Dose non encore validée',
-        defaultAppt: 'Rendez-vous médical',
-        apptTomorrow: '🩺 Rendez-vous demain',
-        apptToday: "🩺 Rendez-vous aujourd'hui",
-        apptHour: '🩺 Rendez-vous dans 1 heure',
-        appt15: '🩺 Rendez-vous dans 15 min',
-        syncFail: 'Impossible de planifier les rappels.',
-        permDeniedCap: "Autorisation de notification refusée. Activez-la dans les paramètres.",
-        exactWarn: 'Autorisez les « Alarmes et rappels » pour garantir des alertes à l’heure.',
-        permDeniedWeb: "Autorisation de notification refusée.",
-        unsupported: 'Notifications non prises en charge ici.',
-        enabled: 'Notifications activées !',
-        enableFail: "Impossible d'activer les notifications.",
-        exactHint: 'Ouvrez : Paramètres → Applications → Wellness → Alarmes et rappels.',
-        disabled: 'Notifications désactivées.',
-        testTitle: '🔔 Test de notification',
-        testBody: 'Les notifications fonctionnent !',
-        testNeedEnable: "Activez d'abord les notifications.",
-        testScheduled: 'Une notification test arrivera dans 10 secondes.',
-        testFail: "Échec de l'envoi du test.",
-        healthNoPerm: 'Autorisation de notifications désactivée.',
-        healthPermBtn: 'Autoriser',
-        healthOff: 'Les rappels sont désactivés dans les paramètres.',
-        healthOffBtn: 'Activer',
-        healthExact: 'Alarmes exactes non autorisées : les rappels peuvent être retardés.',
-        healthExactBtn: 'Régler',
-        waterTitle: '💧 Pensez à boire de l’eau',
-        waterBody: 'Prenez un verre d’eau ({ml} ml) pour rester hydraté.',
-        actionTaken: '✓ Pris',
-        actionSnooze10: '⏰ +10 min',
-        toastSnoozed10: 'Rappel reporté de 10 minutes.'
-    },
-    en: {
-        medDue: '💊 Time for your medication',
-        sensitiveSuffix: ' (Sensitive dose)',
-        medAgain: '⏰ Dose not marked taken yet',
-        defaultAppt: 'Medical appointment',
-        apptTomorrow: '🩺 Medical visit tomorrow',
-        apptToday: '🩺 Medical visit today',
-        apptHour: '🩺 Medical visit in 1 hour',
-        appt15: '🩺 Medical visit in 15 min',
-        syncFail: 'Could not schedule reminders.',
-        permDeniedCap: 'Notification permission denied. Enable it in phone settings.',
-        exactWarn: 'Allow "Alarms & reminders" so notifications arrive on time.',
-        permDeniedWeb: 'Notification permission was not granted.',
-        unsupported: 'Notifications are not supported in this environment.',
-        enabled: 'Notifications enabled!',
-        enableFail: 'Failed to enable notifications.',
-        exactHint: 'Open: Settings → Apps → Wellness → Alarms & reminders.',
-        disabled: 'Notifications disabled.',
-        testTitle: '🔔 Notification Test',
-        testBody: 'Notifications are working!',
-        testNeedEnable: 'Enable notifications first or unsupported here.',
-        testScheduled: 'A test notification will arrive in 10 seconds.',
-        testFail: 'Failed to schedule test notification.',
-        healthNoPerm: 'Notification permission is off; dose alerts will not arrive.',
-        healthPermBtn: 'Enable Permission',
-        healthOff: 'Medication reminders are turned off in settings.',
-        healthOffBtn: 'Enable',
-        healthExact: 'Exact alarms permission is off; alerts may be delayed.',
-        healthExactBtn: 'Fix Now',
-        waterTitle: '💧 Time to drink water',
-        waterBody: 'Drink a glass of water ({ml} ml) to stay hydrated.',
-        actionTaken: '✓ Taken',
-        actionSnooze10: '⏰ Snooze 10m',
-        toastSnoozed10: 'Reminder snoozed for 10 minutes.'
-    }
-};
-
 function nt(store, lang) {
-    const active = lang || getLang(store);
-    return NOTIFY_TEXT[active] || NOTIFY_TEXT.ar;
+    return getNotifyText(lang, store);
 }
 
 export function notifyEnv() {
@@ -212,7 +105,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
             const [h, mi] = m.time.split(':').map(Number);
             const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, mi);
             const body = formatMedBody(m.name, m.dose, m.confirm, L);
-            const extra = { type: 'med', medKey, dateKey, medId: m.id, medName: m.name, medDose: m.dose, confirm: !!m.confirm };
+            const extra = { type: 'med', medKey, dateKey, medId: m.id, medName: m.name, medDose: m.dose, medTime: m.time, confirm: !!m.confirm };
             if (at > now) {
                 meds.push({
                     at: at.getTime(),
@@ -242,7 +135,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
         const dt = apptDateTime(a);
         if (Number.isNaN(dt.getTime())) return;
         const body = `${a.note || L.defaultAppt} — ${a.time}`;
-        const extra = { type: 'appt', apptId: a.id, dateKey: a.date };
+        const extra = { type: 'appt', apptId: a.id, dateKey: a.date, apptNote: a.note || '', apptTime: a.time || '' };
         [
             ['tomorrow', new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 1, 18, 0), L.apptTomorrow],
             ['today', new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 8, 0), L.apptToday],
@@ -286,7 +179,7 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
                                 title: L.waterTitle,
                                 body: L.waterBody.replace('{ml}', String(wCfg.cupMl)),
                                 dedupeKey: `water_${dk}_${mins}`,
-                                extra: { type: 'water', dateKey: dk, slotMin: mins }
+                                extra: { type: 'water', dateKey: dk, slotMin: mins, cupMl: wCfg.cupMl }
                             });
                         }
                     }
@@ -298,7 +191,9 @@ export function buildReminders({ now = new Date(), store, startDate, lang } = {}
     const snoozes = readActiveSnoozes(now.getTime(), store).map(s => ({
         at: s.at,
         title: L.medDue,
-        body: s.body || formatMedBody(s.extra?.medName || '', s.extra?.medDose || '', s.extra?.confirm, L),
+        body: s.extra?.medName
+            ? formatMedBody(s.extra.medName, s.extra.medDose || '', s.extra.confirm, L)
+            : (s.body || L.medDue),
         dedupeKey: s.dedupeKey,
         actionTypeId: 'MED_DOSE',
         extra: s.extra
@@ -452,7 +347,7 @@ export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast, 
     existing.push({
         dedupeKey: snoozeKey,
         at: targetAt,
-        body,
+        ...(extra.medName ? {} : { body }),
         extra: nextExtra
     });
     safeSet('wellness_snoozed', JSON.stringify(existing.slice(-20)), { store, silent: true });
@@ -478,9 +373,13 @@ export async function scheduleSnoozeReminder(extra = {}, minutes = 10, onToast, 
                 if ((extra.medId || extra.medKey) && !isMedStillExists(extra, store)) return;
                 if (firedWeb.has(snoozeKey)) return;
                 firedWeb.set(snoozeKey, Date.now());
-                try { new Notification(L.medDue, { body }); } catch {}
+                const liveL = nt(store, opts.lang);
+                const liveBody = extra.medName
+                    ? formatMedNotifyBody(extra.medName, extra.medDose, extra.confirm, opts.lang, store)
+                    : liveL.medDue;
+                try { new Notification(liveL.medDue, { body: liveBody }); } catch {}
                 if (typeof opts.onFire === 'function') {
-                    opts.onFire({ at: targetAt, title: L.medDue, body, dedupeKey: snoozeKey, extra: nextExtra });
+                    opts.onFire({ at: targetAt, title: liveL.medDue, body: liveBody, dedupeKey: snoozeKey, extra: nextExtra });
                 }
             }, delayMs);
         }

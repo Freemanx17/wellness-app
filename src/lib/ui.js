@@ -73,6 +73,7 @@ import {
     openMediaCropModal,
     openScannerCapture,
     openSessionReviewFromCapture,
+    refreshOpenScannerModals,
     removeSessionPhotoSlot,
     renderScanGuideSuggestions,
     resetScanCrop,
@@ -324,6 +325,18 @@ export function applyTranslations() {
         openCalendarDaySheet(uiState.calendarSelectedDateKey);
     }
 
+    const detailModal = document.getElementById('detail-modal');
+    if (detailModal && !detailModal.classList.contains('hidden') && uiState.detailContext?.medId) {
+        openDetailModal(uiState.detailContext.medId, uiState.detailContext.medKey);
+    }
+
+    const setupModal = document.getElementById('setup-modal');
+    if (setupModal && !setupModal.classList.contains('hidden') && Number.isInteger(uiState.setupStep)) {
+        renderSetup(uiState.setupStep);
+    }
+
+    refreshOpenScannerModals(lang);
+
     const bloodSel = document.getElementById('profile-blood-input');
     if (bloodSel && bloodSel.options.length && bloodSel.options[0].value === '') {
         bloodSel.options[0].textContent = t('bloodTypeNone', {}, lang);
@@ -517,23 +530,73 @@ function fillTabs(v) {
         '</div>';
 }
 
+const PRIMARY_TAB_INDEX = {
+    daily: 0,
+    meds: 1,
+    'drug-guide': 1,
+    monthly: 2,
+    weekly: 2,
+    appointments: 3,
+    notes: 3,
+    metrics: 3,
+    mood: 3,
+    reports: 3,
+    settings: 4
+};
+
+const SUB_TAB_INDEX = {
+    meds: 0,
+    'drug-guide': 1,
+    monthly: 0,
+    weekly: 1,
+    appointments: 0,
+    notes: 1,
+    metrics: 2,
+    mood: 3,
+    reports: 4
+};
+
+const ALL_VIEWS = ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'mood', 'reports', 'drug-guide'];
+
 export function switchView(viewName, opts = {}) {
     if (viewName === 'drug-guide' && !isModuleEnabled('drugGuide')) viewName = 'meds';
     if (viewName === 'mood' && !isModuleEnabled('mood')) viewName = 'appointments';
     if (!document.getElementById(`view-${viewName}`)) viewName = 'daily';
+    const prevView = uiState.currentView;
     uiState.currentView = viewName;
     closeMedsSortMenu();
     clearBackupBoxes();
-    ['daily', 'weekly', 'monthly', 'notes', 'settings', 'appointments', 'meds', 'metrics', 'mood', 'reports', 'drug-guide'].forEach(v => {
+    ALL_VIEWS.forEach(v => {
+        if (v === viewName) return;
         const el = document.getElementById(`view-${v}`);
-        if (el) el.classList.add('hidden');
+        if (el) {
+            el.classList.add('hidden');
+            el.classList.remove('view-enter', 'view-enter-forward', 'view-enter-backward');
+        }
     });
     const shown = document.getElementById(`view-${viewName}`);
     if (!shown) return;
+    const wasHidden = shown.classList.contains('hidden');
     shown.classList.remove('hidden');
-    shown.classList.remove('view-enter');
-    void shown.offsetWidth;
-    shown.classList.add('view-enter');
+    if (wasHidden || prevView !== viewName || !shown.classList.contains('view-enter')) {
+        shown.classList.remove('view-enter-forward', 'view-enter-backward');
+        let dirClass = '';
+        if (prevView && prevView !== viewName) {
+            const prevIdx = PRIMARY_TAB_INDEX[prevView];
+            const nextIdx = PRIMARY_TAB_INDEX[viewName];
+            if (prevIdx !== undefined && nextIdx !== undefined && prevIdx !== nextIdx) {
+                dirClass = nextIdx > prevIdx ? 'view-enter-forward' : 'view-enter-backward';
+            } else if (prevIdx !== undefined && prevIdx === nextIdx) {
+                const prevSub = SUB_TAB_INDEX[prevView] ?? 0;
+                const nextSub = SUB_TAB_INDEX[viewName] ?? 0;
+                if (prevSub !== nextSub) {
+                    dirClass = nextSub > prevSub ? 'view-enter-forward' : 'view-enter-backward';
+                }
+            }
+        }
+        shown.classList.add('view-enter');
+        if (dirClass) shown.classList.add(dirClass);
+    }
     if (viewName === 'daily') renderDailyView();
     if (viewName === 'weekly') renderWeeklyAccordion();
     if (viewName === 'monthly') {

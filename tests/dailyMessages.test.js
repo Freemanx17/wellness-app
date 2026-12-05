@@ -9,6 +9,7 @@ import {
     dismissDailyMessageToday,
     getDailyMsgState,
     getDailyMsgThemes,
+    getLocalizedSurahName,
     loadDailyMessages,
     pickDailyMessage,
     recordDailyMessageShown,
@@ -440,4 +441,69 @@ test('F8 Asset & Runtime: built assets/data/daily-messages.json loads cleanly an
         globalThis.localStorage = prevStore;
     }
 });
+
+test('F8 Localization: surah names localize in ar/fr/en while Quranic verse text remains verbatim Arabic', async () => {
+    const built = JSON.parse(readFileSync('assets/data/daily-messages.json', 'utf8'));
+    const hasArabic = (s) => /[\u0600-\u06FF]/.test(String(s || ''));
+
+    // Every item in assets/data/daily-messages.json has localized fr/en surah names without Arabic leakage
+    for (const item of built.items) {
+        const arName = getLocalizedSurahName(item, 'ar');
+        const frName = getLocalizedSurahName(item, 'fr');
+        const enName = getLocalizedSurahName(item, 'en');
+        assert.equal(arName, item.surah);
+        assert.ok(frName.length > 0 && !hasArabic(frName), `Expected non-Arabic fr surah for ${item.id}, got ${frName}`);
+        assert.ok(enName.length > 0 && !hasArabic(enName), `Expected non-Arabic en surah for ${item.id}, got ${enName}`);
+        assert.ok(hasArabic(item.text), `Expected Arabic verse text for ${item.id}`);
+    }
+
+    // Specific check for Surah Al-Baqarah (by sura number and by Arabic name fallback)
+    const baqaraItem = built.items.find(it => it.sura === 2);
+    assert.ok(baqaraItem);
+    assert.equal(getLocalizedSurahName(baqaraItem, 'ar'), 'البقرة');
+    assert.equal(getLocalizedSurahName(baqaraItem, 'fr'), 'Al-Baqara');
+    assert.equal(getLocalizedSurahName(baqaraItem, 'en'), 'Al-Baqarah');
+    assert.equal(getLocalizedSurahName({ surah: 'البقرة' }, 'fr'), 'Al-Baqara');
+    assert.equal(getLocalizedSurahName({ surah: 'البقرة' }, 'en'), 'Al-Baqarah');
+
+    // Runtime render in French & English keeps verse Arabic while localizing surah name
+    const prevDoc = globalThis.document;
+    const prevStore = globalThis.localStorage;
+    const store = createMemoryStore({ wellness_lang: 'fr' });
+    const cardBox = { innerHTML: '', classList: makeClassList('hidden') };
+    globalThis.localStorage = store;
+    globalThis.document = {
+        getElementById: (id) => (id === 'daily-message-card' ? cardBox : null)
+    };
+
+    try {
+        const daily = await import('../src/views/daily.js');
+        daily.resetDailyMessageRuntime();
+        const now = new Date();
+        await daily.initDailyMessage({
+            loader: async () => [baqaraItem],
+            now,
+            store
+        });
+        assert.ok(cardBox.innerHTML.includes(`Sourate Al-Baqara — verset ${baqaraItem.aya}`));
+        assert.ok(cardBox.innerHTML.includes(baqaraItem.text));
+        assert.ok(cardBox.innerHTML.includes('dir="rtl"'));
+
+        store.setItem('wellness_lang', 'en');
+        daily.renderDailyMessageCard({ now, items: [baqaraItem], store });
+        assert.ok(cardBox.innerHTML.includes(`Surah Al-Baqarah — Ayah ${baqaraItem.aya}`));
+        assert.ok(cardBox.innerHTML.includes(baqaraItem.text));
+
+        store.setItem('wellness_lang', 'ar');
+        daily.renderDailyMessageCard({ now, items: [baqaraItem], store });
+        assert.ok(cardBox.innerHTML.includes(`سورة البقرة — آية ${baqaraItem.aya}`));
+        assert.ok(cardBox.innerHTML.includes(baqaraItem.text));
+
+        daily.resetDailyMessageRuntime();
+    } finally {
+        globalThis.document = prevDoc;
+        globalThis.localStorage = prevStore;
+    }
+});
+
 

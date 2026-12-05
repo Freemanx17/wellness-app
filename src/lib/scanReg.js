@@ -13,6 +13,9 @@ const SEP = '\\s*[\\/\\\\]\\s*';
 const OFFICIAL_RE = new RegExp(`${TOK3}${SEP}(\\d{2})\\s*([A-Z])\\s*${TOK3}(?:${SEP}(\\d{2}))?(?:${SEP}(\\d{2}))?`, 'g');
 const PAIR_RE = new RegExp(`${TOK3}${SEP}${TOK3}`, 'g');
 const CLASS_RE = /(?<!\d)(\d{2})\s*([A-Z])(?![A-Za-z])/;
+const REG_PREFIX_RE = /(?:enreg(?:istrement)?|enr\.?|n°|nº|de\s*:|en\s*:|رقم|مقرر|التسجيل|ر\s*\.\s*م\s*\.\s*ت)/i;
+const UNIT_AFTER_RE = /^\s*\(?\s*(?:(?:mg|g|ml|ui|iu|mcg|µg|ug)(?![a-z])|%)/i;
+const SAME_LINE_CLASS_RE = /^[ \t]*(?:(?:(?:[Ee][Nn]|[Dd][Ee])\s*:?\s*(?:\d{2}(?:\s*[\/\\]\s*\d{2})*\s*[\/\\]?\s*)?)|(?:[\/\\:…\-][ \t]*))?(\d{2})\s*([A-Z])(?![A-Za-z])/;
 
 const fixDigits = (s) => s.replace(/[Oo]/g, '0').replace(/[Il]/g, '1');
 const realDigits = (s) => (s.match(/\d/g) || []).length;
@@ -32,11 +35,24 @@ export function parseRegistrationCandidates(rawText) {
     }
     for (const m of text.matchAll(PAIR_RE)) {
         if (realDigits(m[1]) < 1 || realDigits(m[2]) < 1) continue;
-        const rest = text.slice(m.index + m[0].length, m.index + m[0].length + 90);
-        const c = rest.match(CLASS_RE);
+        const pairEnd = m.index + m[0].length;
+        const after8 = text.slice(pairEnd, pairEnd + 8);
+        if (UNIT_AFTER_RE.test(after8)) continue;
+
+        const before25 = text.slice(Math.max(0, m.index - 25), m.index);
+        const hasPrefixCue = REG_PREFIX_RE.test(before25);
+
+        const nlIdx = text.indexOf('\n', pairEnd);
+        const sameLineEnd = nlIdx >= 0 ? Math.min(nlIdx, pairEnd + 90) : pairEnd + 90;
+        const sameLineRest = text.slice(pairEnd, sameLineEnd);
+        let c = sameLineRest.match(SAME_LINE_CLASS_RE);
+        if (!c && hasPrefixCue) {
+            const rest = text.slice(pairEnd, pairEnd + 90);
+            c = rest.match(CLASS_RE);
+        }
         if (!c) continue;
         const seq = fixDigits(m[1]), lab = fixDigits(m[2]);        // printed order is SEQ/LAB
-        push({ key: makeKey(lab, c[1], c[2], seq), lab, cc: c[1], letter: c[2], seq, years: [], source: 'box', raw: (m[0] + ' … ' + c[0]).trim() });
+        push({ key: makeKey(lab, c[1], c[2], seq), lab, cc: c[1], letter: c[2], seq, years: [], source: 'box', raw: (m[0] + ' … ' + `${c[1]} ${c[2]}`).trim() });
     }
     return out;
 }

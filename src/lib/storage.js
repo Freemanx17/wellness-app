@@ -41,13 +41,13 @@ export function safeSet(key, value, { store: customStore, silent = false } = {})
         if (!customStore && typeof storageHooks.onMirror === 'function') {
             storageHooks.onMirror(key, String(value));
         }
-        if (!silent && /^(customMeds|wellness_appointments|wellness_notify|wellness_rem2|meds_|wellness_dose_logs|wellness_modules|wellness_water_cfg)/.test(key) && typeof storageHooks.onSync === 'function') {
+        if (!silent && /^(customMeds|wellness_appointments|wellness_notify|wellness_rem2|wellness_lang|meds_|wellness_dose_logs|wellness_modules|wellness_water_cfg)/.test(key) && typeof storageHooks.onSync === 'function') {
             storageHooks.onSync();
         }
         return true;
     } catch {
         if (!silent && typeof storageHooks.onError === 'function') {
-            storageHooks.onError('تعذّر الحفظ: ذاكرة التخزين ممتلئة أو غير متاحة. ولّد نسخة احتياطية أولاً.');
+            storageHooks.onError('toastStorageError');
         }
         return false;
     }

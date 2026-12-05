@@ -1,5 +1,6 @@
 import { KEY_RE } from './constants.js';
 import { isValidDailyMsgStateObj, isValidDailyMsgThemesArr } from './dailyMessage.js';
+import { isValidInboxParams } from './inbox.js';
 import { MAX_MEDIA_JSON_BYTES, validateBackupMediaItems } from './media.js';
 import { runMigrations } from './migrations.js';
 import { MOOD_STATES } from './modules.js';
@@ -155,7 +156,7 @@ export function validateBackup(raw) {
                 );
                 if (!ok) return null;
             } else if (k === 'wellness_inbox') {
-                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && n.id.length <= 160 && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))) && optStrMax(n.title, 300) && optStrMax(n.body, 1000) && (n.read === undefined || typeof n.read === 'boolean'))) return null;
+                if (!Array.isArray(parsed) || !parsed.every(n => isPlainObj(n) && typeof n.id === 'string' && n.id.length <= 160 && (n.createdAt === undefined || (typeof n.createdAt === 'number' && Number.isFinite(n.createdAt))) && optStrMax(n.title, 300) && optStrMax(n.body, 1000) && optStrMax(n.titleKey, 80) && optStrMax(n.bodyKey, 80) && isValidInboxParams(n.params) && (n.read === undefined || typeof n.read === 'boolean'))) return null;
             } else if (k === 'wellness_med_profile') {
                 if (!isPlainObj(parsed)) return null;
                 if (parsed.bloodType !== undefined && !BLOOD_TYPES.includes(parsed.bloodType)) return null;

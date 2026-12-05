@@ -62,6 +62,7 @@ export function resetScanSession() {
 }
 
 export function resetScanState() {
+    const prevCrop = scanState.pendingCrop;
     scanState.busy = false;
     scanState.draft = null;
     scanState.lastError = null;
@@ -69,6 +70,7 @@ export function resetScanState() {
     scanState.sessionPhotoAssets = [null, null, null];
     scanState.activeSlotIndex = 0;
     scanState.pendingCrop = null;
+    if (prevCrop) void cleanupPendingCrop(prevCrop);
 }
 
 async function prepareSessionPhotoAsset(source, opts = {}) {
@@ -471,12 +473,14 @@ export function openScanCropModal({
     instructionsKey = '',
     onComplete = null
 } = {}) {
+    const prevCrop = scanState.pendingCrop;
     const resolvedSlot = Number.isInteger(slotIndex) && slotIndex >= 0 && slotIndex < MAX_SESSION_PHOTOS
         ? slotIndex
         : 0;
     const { previewUrl: derivedUrl, objectUrl: derivedObjUrl } = (!previewUrl && (file || tempPath))
         ? resolvePreviewUrl({ file, tempPath })
         : { previewUrl, objectUrl };
+    const resolvedInstructionsKey = instructionsKey || (mode === 'media' ? 'medPhotoCropInstructions' : 'scanCropInstructions');
 
     scanState.pendingCrop = {
         tempPath,
@@ -491,15 +495,16 @@ export function openScanCropModal({
         lang,
         opts,
         mode,
+        instructionsKey: resolvedInstructionsKey,
         onComplete,
         normRect: { ...DEFAULT_CROP_RECT }
     };
+    if (prevCrop) void cleanupPendingCrop(prevCrop);
 
     if (typeof document !== 'undefined') {
         const instEl = document.getElementById('scan-crop-instructions');
         if (instEl) {
-            const key = instructionsKey || (mode === 'media' ? 'medPhotoCropInstructions' : 'scanCropInstructions');
-            instEl.innerText = t(key, {}, lang);
+            instEl.innerText = t(resolvedInstructionsKey, {}, lang);
         }
         const img = document.getElementById('scan-crop-img');
         if (img) img.src = scanState.pendingCrop.previewUrl;
@@ -590,11 +595,26 @@ function canvasToBlobAndBase64(canvas, quality = 0.92) {
     });
 }
 
-async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, normRect = null, naturalSize = null } = {}) {
+function formatDetectionErrorReason(err) {
+    return String(err?.message || err?.code || err || 'unknown').trim().slice(0, 140);
+}
+
+function pickDetectionErrorKey(errors = []) {
+    if (!Array.isArray(errors) || !errors.length) return null;
+    const hasOcr = errors.some((e) => e && e.engine === 'ocr');
+    const hasBarcode = errors.some((e) => e && e.engine === 'barcode');
+    if (hasOcr && hasBarcode) return 'scannerDetectionFailed';
+    if (hasOcr) return 'scannerOcrFailed';
+    if (hasBarcode) return 'scannerBarcodeFailed';
+    return 'scannerDetectionFailed';
+}
+
+export async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, normRect = null, naturalSize = null } = {}) {
     const BarcodeScanner = plugins.BarcodeScanner;
     const TextRecognition = plugins.TextRecognition;
     let barcodes = [];
     let ocrText = '';
+    const errors = [];
 
     if (BarcodeScanner && typeof BarcodeScanner.readBarcodesFromImage === 'function') {
         try {
@@ -605,8 +625,8 @@ async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, 
                     barcodes = bcRes.barcodes.map((b) => parseGS1Barcode(b));
                 }
             }
-        } catch {
-            // Non-fatal
+        } catch (err) {
+            errors.push({ engine: 'barcode', message: formatDetectionErrorReason(err) });
         }
     }
 
@@ -618,15 +638,16 @@ async function runDetectionOnSource({ tempPath = '', blob = null, plugins = {}, 
             } else {
                 ocrText = String(ocrRes?.text || '');
             }
-        } catch {
-            // Non-fatal
+        } catch (err) {
+            errors.push({ engine: 'ocr', message: formatDetectionErrorReason(err) });
         }
     }
 
-    return { barcodes, ocrText };
+    return { barcodes, ocrText, errors };
 }
 
-async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDate, cropped, photoAsset = null, opts = {}, lang = getLang() }) {
+async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionErrors = [], captureDate, cropped, photoAsset = null, opts = {}, lang = getLang() }) {
+    const normalizedErrors = Array.isArray(detectionErrors) ? detectionErrors.filter(Boolean) : [];
     scanState.sessionPhotos[slotIndex] = {
         slotIndex,
         photoIndex: slotIndex + 1,
@@ -634,6 +655,7 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDat
         cropped: Boolean(cropped),
         ocrText: String(ocrText || ''),
         barcodes: Array.isArray(barcodes) ? barcodes : [],
+        detectionErrors: normalizedErrors,
         captureDate
     };
     const resolvedAsset = (photoAsset && photoAsset.fullDataUrl)
@@ -662,6 +684,17 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDat
             captureDate
         });
 
+    const allDetectionErrors = filled.flatMap((p) => (Array.isArray(p.detectionErrors) ? p.detectionErrors : []));
+    draft.diag = draft.diag || { method: 'none', score: 0, reason: 'no-match', matchedRegNumber: null };
+    if (allDetectionErrors.length > 0) {
+        draft.diag.detectionErrors = allDetectionErrors;
+        const summary = allDetectionErrors.map((e) => `${e.engine}-error: ${e.message}`).join(' ; ');
+        scanState.lastError = summary;
+        if (!draft.guideMatch && (!draft.diag.reason || draft.diag.reason === 'no-match')) {
+            draft.diag.reason = summary;
+        }
+    }
+
     if (draft.fields) {
         for (const k of Object.keys(draft.fields)) {
             if (draft.fields[k] && draft.fields[k].source !== 'manual' && !draft.fields[k].photoIndex) {
@@ -671,8 +704,11 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, captureDat
     }
 
     closeScannerCapture();
+    const errKey = pickDetectionErrorKey(allDetectionErrors);
     if (draft.ocrWarning === 'non-latin') {
         showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
+    } else if (errKey) {
+        showToast(t(errKey, {}, lang), '⚠️');
     } else if (!filled.some((p) => p.barcodes.length || p.ocrText.trim())) {
         showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
     }
@@ -770,7 +806,7 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             ranOnUneditedTemp = true;
         }
 
-        const { barcodes, ocrText } = await runDetectionOnSource({
+        const { barcodes, ocrText, errors } = await runDetectionOnSource({
             tempPath: detectPath,
             blob: croppedBlob,
             plugins,
@@ -787,6 +823,7 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             slotIndex: pending.slotIndex,
             ocrText,
             barcodes,
+            detectionErrors: errors,
             captureDate: pending.captureDate,
             cropped: !useFullImage,
             photoAsset,
@@ -811,6 +848,78 @@ export async function confirmScanCrop(opts = {}) {
 
 export async function useFullScanImage(opts = {}) {
     return executeCropAndScan({ useFullImage: true }, opts);
+}
+
+async function processCapturedPhoto({
+    acquirePhoto,
+    source,
+    cleanupCacheOnly,
+    fallbackTodayDate = false,
+    permDeniedIcon = '📷',
+    plugins,
+    lang,
+    opts
+}) {
+    setCaptureBusyUI(true, lang);
+    let tempPath = '';
+    let deferredToCrop = false;
+    try {
+        const photo = await acquirePhoto();
+        tempPath = photo?.path || photo?.uri || photo?.webPath || '';
+        if (!tempPath) {
+            return { ok: false, reason: 'cancelled' };
+        }
+
+        const captureDate = extractExifCaptureDate(photo) || (fallbackTodayDate ? toLocalYMD(new Date()) : undefined);
+        const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
+
+        if (hasInteractiveCropSupport(opts)) {
+            const { previewUrl, objectUrl } = resolvePreviewUrl({ photo, tempPath });
+            openScanCropModal({
+                tempPath,
+                previewUrl,
+                objectUrl,
+                source,
+                cleanupCacheOnly,
+                captureDate,
+                slotIndex,
+                plugins,
+                lang,
+                opts
+            });
+            deferredToCrop = true;
+            return { ok: true, pendingCrop: true, slotIndex };
+        }
+
+        const { barcodes, ocrText, errors } = await runDetectionOnSource({ tempPath, plugins });
+        const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
+        return await finalizePhotoDetection({
+            slotIndex,
+            ocrText,
+            barcodes,
+            detectionErrors: errors,
+            captureDate,
+            cropped: false,
+            photoAsset,
+            opts,
+            lang
+        });
+    } catch (err) {
+        if (isPermDeniedError(err)) {
+            showToast(t('scannerPermDenied', {}, lang), permDeniedIcon);
+            return { ok: false, reason: 'permission-denied' };
+        }
+        if (isUserCancelledError(err)) {
+            return { ok: false, reason: 'cancelled' };
+        }
+        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
+    } finally {
+        if (!deferredToCrop) {
+            await cleanupTempPhoto(tempPath, plugins, cleanupCacheOnly ? { cacheOnly: true } : undefined);
+        }
+        setCaptureBusyUI(false, lang);
+    }
 }
 
 export async function runPhotoScan(opts = {}) {
@@ -841,12 +950,9 @@ export async function runPhotoScan(opts = {}) {
         return { ok: false, reason: 'no-camera' };
     }
 
-    setCaptureBusyUI(true, lang);
-    let tempPath = '';
-    let deferredToCrop = false;
-    try {
-        const photo = typeof Camera.getPhoto === 'function'
-            ? await Camera.getPhoto({
+    return processCapturedPhoto({
+        acquirePhoto: () => (typeof Camera.getPhoto === 'function'
+            ? Camera.getPhoto({
                 quality: 90,
                 allowEditing: false,
                 resultType: 'uri',
@@ -854,67 +960,48 @@ export async function runPhotoScan(opts = {}) {
                 saveToGallery: false,
                 correctOrientation: true
             })
-            : await Camera.takePhoto({
+            : Camera.takePhoto({
                 quality: 90,
                 saveToGallery: false,
                 editable: 'no',
                 correctOrientation: true
-            });
+            })),
+        source: 'CAMERA',
+        cleanupCacheOnly: false,
+        fallbackTodayDate: true,
+        permDeniedIcon: '📷',
+        plugins,
+        lang,
+        opts
+    });
+}
 
-        tempPath = photo?.path || photo?.uri || photo?.webPath || '';
-        if (!tempPath) {
-            return { ok: false, reason: 'cancelled' };
-        }
-
-        const captureDate = extractExifCaptureDate(photo) || toLocalYMD(new Date());
-        const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
-
-        if (hasInteractiveCropSupport(opts)) {
-            const { previewUrl, objectUrl } = resolvePreviewUrl({ photo, tempPath });
-            openScanCropModal({
-                tempPath,
-                previewUrl,
-                objectUrl,
-                source: 'CAMERA',
-                cleanupCacheOnly: false,
-                captureDate,
-                slotIndex,
-                plugins,
-                lang,
-                opts
-            });
-            deferredToCrop = true;
-            return { ok: true, pendingCrop: true, slotIndex };
-        }
-
-        const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
-        const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
-        return await finalizePhotoDetection({
-            slotIndex,
-            ocrText,
-            barcodes,
-            captureDate,
-            cropped: false,
-            photoAsset,
-            opts,
-            lang
-        });
-    } catch (err) {
-        if (isPermDeniedError(err)) {
-            showToast(t('scannerPermDenied', {}, lang), '📷');
-            return { ok: false, reason: 'permission-denied' };
-        }
-        if (isUserCancelledError(err)) {
-            return { ok: false, reason: 'cancelled' };
-        }
-        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
-        return { ok: false, reason: 'error' };
-    } finally {
-        if (!deferredToCrop) {
-            await cleanupTempPhoto(tempPath, plugins);
-        }
-        setCaptureBusyUI(false, lang);
+export async function checkGoogleBarcodeModuleAvailability(plugins = getCapacitorScannerPlugins()) {
+    const BarcodeScanner = plugins && plugins.BarcodeScanner;
+    if (!BarcodeScanner || typeof BarcodeScanner.scan !== 'function') {
+        return { available: false, reason: 'unsupported' };
     }
+    if (typeof BarcodeScanner.isSupported === 'function') {
+        try {
+            const sup = await BarcodeScanner.isSupported();
+            if (sup && sup.supported === false) {
+                return { available: false, reason: 'unsupported' };
+            }
+        } catch (err) {
+            return { available: false, reason: 'unsupported', error: formatDetectionErrorReason(err) };
+        }
+    }
+    if (typeof BarcodeScanner.isGoogleBarcodeScannerModuleAvailable === 'function') {
+        try {
+            const mod = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+            if (mod && mod.available === false) {
+                return { available: false, reason: 'google-module-unavailable', canInstall: typeof BarcodeScanner.installGoogleBarcodeScannerModule === 'function' };
+            }
+        } catch (err) {
+            return { available: false, reason: 'google-module-unavailable', error: formatDetectionErrorReason(err) };
+        }
+    }
+    return { available: true, reason: 'ready' };
 }
 
 export async function runBarcodeScan(opts = {}) {
@@ -931,22 +1018,26 @@ export async function runBarcodeScan(opts = {}) {
 
     setCaptureBusyUI(true, lang);
     try {
-        if (typeof BarcodeScanner.isSupported === 'function') {
-            const sup = await BarcodeScanner.isSupported();
-            if (sup && sup.supported === false) {
-                showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
-                return { ok: false, reason: 'unsupported' };
-            }
-        }
-
-        if (typeof BarcodeScanner.isGoogleBarcodeScannerModuleAvailable === 'function') {
-            try {
-                const mod = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
-                if (mod && mod.available === false && typeof BarcodeScanner.installGoogleBarcodeScannerModule === 'function') {
+        const availability = await checkGoogleBarcodeModuleAvailability(plugins);
+        if (!availability.available) {
+            if (availability.reason === 'google-module-unavailable' && availability.canInstall) {
+                try {
                     await BarcodeScanner.installGoogleBarcodeScannerModule();
+                    const recheck = await BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+                    if (recheck && recheck.available === false) {
+                        scanState.lastError = 'google-barcode-module-unavailable';
+                        showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
+                        return { ok: false, reason: 'google-module-unavailable' };
+                    }
+                } catch (installErr) {
+                    scanState.lastError = formatDetectionErrorReason(installErr);
+                    showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
+                    return { ok: false, reason: 'google-module-unavailable' };
                 }
-            } catch {
-                // Continue and try scan() or fall back smoothly in catch
+            } else {
+                if (availability.error) scanState.lastError = availability.error;
+                showToast(t('scannerModuleUnavailable', {}, lang), 'ℹ️');
+                return { ok: false, reason: availability.reason || 'unsupported' };
             }
         }
 
@@ -970,6 +1061,7 @@ export async function runBarcodeScan(opts = {}) {
         if (isUserCancelledError(err)) {
             return { ok: false, reason: 'cancelled' };
         }
+        scanState.lastError = formatDetectionErrorReason(err);
         showToast(t('scannerModuleUnavailable', {}, lang), '⚠️');
         return { ok: false, reason: 'error' };
     } finally {
@@ -997,78 +1089,29 @@ export async function runPickImageScan(opts = {}) {
         return { ok: false, reason: 'no-gallery' };
     }
 
-    setCaptureBusyUI(true, lang);
-    let tempPath = '';
-    let deferredToCrop = false;
-    try {
-        const photo = await Camera.getPhoto({
+    return processCapturedPhoto({
+        acquirePhoto: () => Camera.getPhoto({
             quality: 90,
             allowEditing: false,
             resultType: 'uri',
             source: 'PHOTOS',
             saveToGallery: false,
             correctOrientation: true
-        });
-
-        tempPath = photo?.path || photo?.uri || photo?.webPath || '';
-        if (!tempPath) {
-            return { ok: false, reason: 'cancelled' };
-        }
-
-        const captureDate = extractExifCaptureDate(photo);
-        const slotIndex = Number.isInteger(opts.slotIndex) ? opts.slotIndex : scanState.activeSlotIndex;
-
-        if (hasInteractiveCropSupport(opts)) {
-            const { previewUrl, objectUrl } = resolvePreviewUrl({ photo, tempPath });
-            openScanCropModal({
-                tempPath,
-                previewUrl,
-                objectUrl,
-                source: 'PHOTOS',
-                cleanupCacheOnly: true,
-                captureDate,
-                slotIndex,
-                plugins,
-                lang,
-                opts
-            });
-            deferredToCrop = true;
-            return { ok: true, pendingCrop: true, slotIndex };
-        }
-
-        const { barcodes, ocrText } = await runDetectionOnSource({ tempPath, plugins });
-        const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
-        return await finalizePhotoDetection({
-            slotIndex,
-            ocrText,
-            barcodes,
-            captureDate,
-            cropped: false,
-            photoAsset,
-            opts,
-            lang
-        });
-    } catch (err) {
-        if (isPermDeniedError(err)) {
-            showToast(t('scannerPermDenied', {}, lang), '🖼️');
-            return { ok: false, reason: 'permission-denied' };
-        }
-        if (isUserCancelledError(err)) {
-            return { ok: false, reason: 'cancelled' };
-        }
-        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
-        return { ok: false, reason: 'error' };
-    } finally {
-        if (!deferredToCrop) {
-            await cleanupTempPhoto(tempPath, plugins, { cacheOnly: true });
-        }
-        setCaptureBusyUI(false, lang);
-    }
+        }),
+        source: 'PHOTOS',
+        cleanupCacheOnly: true,
+        fallbackTodayDate: false,
+        permDeniedIcon: '🖼️',
+        plugins,
+        lang,
+        opts
+    });
 }
 
 export async function runImageFileScan(inputEl, opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('scanner', opts.store)) return null;
+    if (scanState.busy) return null;
     const file = inputEl && inputEl.files && inputEl.files[0];
     if (!file) return null;
 
@@ -1096,18 +1139,22 @@ export async function runImageFileScan(inputEl, opts = {}) {
 
     setCaptureBusyUI(true, lang);
     try {
-        const { barcodes } = await runDetectionOnSource({ blob: file, plugins });
+        const { barcodes, errors } = await runDetectionOnSource({ blob: file, plugins });
         const photoAsset = await prepareSessionPhotoAsset(file, opts);
         return await finalizePhotoDetection({
             slotIndex,
             ocrText: '',
             barcodes,
+            detectionErrors: errors,
             captureDate,
             cropped: false,
             photoAsset,
             opts,
             lang
         });
+    } catch {
+        showToast(t('scannerNoDataFound', {}, lang), '⚠️');
+        return { ok: false, reason: 'error' };
     } finally {
         if (inputEl) inputEl.value = '';
         setCaptureBusyUI(false, lang);
@@ -1422,6 +1469,16 @@ export function renderScanReviewModal(opts = {}) {
         ? `<div id="scan-ean-hint" class="p-3 rounded-2xl bg-[var(--color-primary-soft)] border border-[var(--border-subtle)] t-caption text-[var(--color-primary-text)] leading-relaxed">${esc(t('scanEanOnlyHint', {}, lang))}</div>`
         : '';
 
+    const detectionErrors = Array.isArray(draft.diag?.detectionErrors) ? draft.diag.detectionErrors : [];
+    const detectionErrKey = pickDetectionErrorKey(detectionErrors);
+    const detectionErrHtml = detectionErrKey
+        ? `<div id="scan-detection-error-warn" role="alert" class="p-3 rounded-2xl bg-[var(--color-warning-bg)] border border-[var(--color-warning-border)] t-caption font-bold text-[var(--color-warning)] leading-relaxed">${esc(t(detectionErrKey, {}, lang))}</div>`
+        : '';
+
+    const diagErrorsRowHtml = detectionErrors.length
+        ? `<div><span class="font-bold">${esc(t('scanDiagErrorsLabel', {}, lang))}</span> <span dir="ltr">${esc(detectionErrors.map((e) => `${e.engine}: ${e.message}`).join(' ; '))}</span></div>`
+        : '';
+
     const diagPanelHtml = `
         <details id="scan-diag-panel" class="p-3 rounded-2xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] t-caption text-[var(--text-main)]">
             <summary class="cursor-pointer font-bold text-[var(--text-main)] select-none">${esc(t('scanDiagTitle', {}, lang))}</summary>
@@ -1429,6 +1486,7 @@ export function renderScanReviewModal(opts = {}) {
                 <div><span class="font-bold">${esc(t('scanDiagMethodLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.method || 'none')}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagScoreLabel', {}, lang))}</span> <span dir="ltr">${esc(String(Number(draft.diag?.score ?? 0).toFixed(2)))}</span></div>
                 <div><span class="font-bold">${esc(t('scanDiagReasonLabel', {}, lang))}</span> <span dir="ltr">${esc(draft.diag?.reason || '—')}</span></div>
+                ${diagErrorsRowHtml}
                 <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
                 <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono t-caption">${esc(draft.rawText || '—')}</pre>
                 ${manualRegLookupHtml}
@@ -1451,7 +1509,7 @@ export function renderScanReviewModal(opts = {}) {
             ${esc(t('scanPrescriptionNotice', {}, lang))}
         </div>`;
 
-    body.innerHTML = sessionSlotsHtml + nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + saveBoxPhotoHtml + prescriptionNoticeHtml + diagPanelHtml;
+    body.innerHTML = sessionSlotsHtml + detectionErrHtml + nonLatinWarnHtml + unrecognizedHtml + eanOnlyHintHtml + regNotFoundHtml + regMatchedHtml + regChoicesHtml + brandUnspecifiedHtml + nameCard + strengthCard + typeCard + expiryCard + stockCard + metaBoxHtml + guideHtml + saveBoxPhotoHtml + prescriptionNoticeHtml + diagPanelHtml;
     return draft;
 }
 
@@ -1643,6 +1701,62 @@ export async function lookupScanGuideFromInput(opts = {}) {
     return renderScanGuideSuggestions(query, { guide, lang, showEmpty: true });
 }
 
+function applySelectedProductToDraft(draft, {
+    drug,
+    description,
+    productDescription,
+    fieldSource,
+    photoIndex = null,
+    clearRegChoices = false
+}) {
+    draft.brandUnspecified = false;
+    draft.candidateBrands = [];
+    draft.extraCandidateBrands = [];
+    draft.showAllCandidateBrands = false;
+    draft.regConflict = false;
+    draft.regNotFound = [];
+    if (clearRegChoices) draft.regChoices = [];
+
+    const chosenName = productDescription?.brandName || description?.title || drug?.inn || '';
+    draft.fields.name = {
+        value: String(chosenName),
+        source: fieldSource,
+        confidence: 'high',
+        photoIndex
+    };
+
+    const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
+    const existingStrength = String(draft.fields.strength?.value || '').trim();
+    if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(existingStrength))) {
+        draft.fields.strength = {
+            value: guideDosage,
+            source: fieldSource,
+            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low',
+            photoIndex
+        };
+    }
+
+    const guessedType = guessMedTypeFromText(productDescription?.form || '', drug?.forms?.[0]?.type || draft.fields.type?.value || 'pill');
+    draft.fields.type = {
+        value: MED_TYPES[guessedType] ? guessedType : 'pill',
+        source: fieldSource,
+        confidence: 'high',
+        photoIndex
+    };
+
+    if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
+        const packExtracted = extractPackStockFromText(productDescription.packaging);
+        if (packExtracted.value) {
+            draft.fields.stock = {
+                value: packExtracted.value,
+                source: 'guide',
+                confidence: 'low',
+                photoIndex
+            };
+        }
+    }
+}
+
 export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
     const draft = scanState.draft;
     const guide = opts.guide || dgState.guide;
@@ -1666,9 +1780,6 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
         confidence: 'high',
         method: product ? 'brand' : 'substance'
     };
-    draft.brandUnspecified = false;
-    draft.candidateBrands = [];
-    draft.regConflict = false;
     draft.diag = {
         method: product ? 'brand' : 'substance',
         score: 0.95,
@@ -1676,44 +1787,14 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
         matchedRegNumber: productDescription?.registrationNumber || null
     };
 
-    const chosenName = productDescription?.brandName || description.title || drug.inn;
-    draft.fields.name = {
-        value: String(chosenName || ''),
-        source: 'guide',
-        confidence: 'high',
-        photoIndex: null
-    };
-
-    const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
-    const existingStrength = String(draft.fields.strength?.value || '').trim();
-    if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(existingStrength))) {
-        draft.fields.strength = {
-            value: guideDosage,
-            source: 'guide',
-            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low',
-            photoIndex: null
-        };
-    }
-
-    const guessedType = guessMedTypeFromText(productDescription?.form || '', drug.forms?.[0]?.type || draft.fields.type?.value || 'pill');
-    draft.fields.type = {
-        value: MED_TYPES[guessedType] ? guessedType : 'pill',
-        source: 'guide',
-        confidence: 'high',
-        photoIndex: null
-    };
-
-    if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
-        const packExtracted = extractPackStockFromText(productDescription.packaging);
-        if (packExtracted.value) {
-            draft.fields.stock = {
-                value: packExtracted.value,
-                source: 'guide',
-                confidence: 'low',
-                photoIndex: null
-            };
-        }
-    }
+    applySelectedProductToDraft(draft, {
+        drug,
+        description,
+        productDescription,
+        fieldSource: 'guide',
+        photoIndex: null,
+        clearRegChoices: true
+    });
 
     renderScanReviewModal({ ...opts, draft, lang });
     return draft;
@@ -1813,12 +1894,9 @@ export function selectRegChoice(choiceIndex, opts = {}) {
         matchedRegKey: choice.key,
         exactReg: choice.exact,
         regChoices: draft.regChoices,
-        regNotFound: draft.regNotFound || [],
+        regNotFound: [],
         photoIndex: choice.photoIndex || null
     };
-    draft.regConflict = false;
-    draft.brandUnspecified = false;
-    draft.candidateBrands = [];
     draft.diag = {
         method: 'registration',
         score: 1,
@@ -1826,46 +1904,42 @@ export function selectRegChoice(choiceIndex, opts = {}) {
         matchedRegNumber: product?.[0] || choice.key
     };
 
-    const chosenName = productDescription?.brandName || description?.title || choice.drug?.inn || '';
-    draft.fields.name = {
-        value: String(chosenName),
-        source: 'reg',
-        confidence: 'high',
-        photoIndex: choice.photoIndex || null
-    };
-
-    const guideDosage = productDescription?.dosage ? String(productDescription.dosage).trim() : '';
-    if (guideDosage && (hasClinicalUnit(guideDosage) || !hasClinicalUnit(draft.fields.strength?.value))) {
-        draft.fields.strength = {
-            value: guideDosage,
-            source: 'reg',
-            confidence: hasClinicalUnit(guideDosage) ? 'high' : 'low',
-            photoIndex: choice.photoIndex || null
-        };
-    }
-
-    const guessedType = guessMedTypeFromText(productDescription?.form || '', choice.drug?.forms?.[0]?.type || draft.fields.type?.value || 'pill');
-    draft.fields.type = {
-        value: MED_TYPES[guessedType] ? guessedType : 'pill',
-        source: 'reg',
-        confidence: 'high',
-        photoIndex: choice.photoIndex || null
-    };
-
-    if (!String(draft.fields.stock?.value || '').trim() && productDescription?.packaging) {
-        const packExtracted = extractPackStockFromText(productDescription.packaging);
-        if (packExtracted.value) {
-            draft.fields.stock = {
-                value: packExtracted.value,
-                source: 'guide',
-                confidence: 'low',
-                photoIndex: choice.photoIndex || null
-            };
-        }
-    }
+    applySelectedProductToDraft(draft, {
+        drug: choice.drug,
+        description,
+        productDescription,
+        fieldSource: 'reg',
+        photoIndex: choice.photoIndex || null,
+        clearRegChoices: false
+    });
 
     renderScanReviewModal({ ...opts, draft, lang });
     return draft;
+}
+
+export function refreshOpenScannerModals(lang = getLang(), opts = {}) {
+    if (typeof document === 'undefined') return;
+    const captureModal = document.getElementById('scanner-capture-modal');
+    if (captureModal && !captureModal.classList.contains('hidden')) {
+        syncCaptureSessionUI(lang);
+        if (scanState.busy) setCaptureBusyUI(true, lang);
+    }
+    const cropModal = document.getElementById('scan-crop-modal');
+    if (cropModal && !cropModal.classList.contains('hidden') && scanState.pendingCrop) {
+        const instEl = document.getElementById('scan-crop-instructions');
+        if (instEl) {
+            const key = scanState.pendingCrop.instructionsKey || (scanState.pendingCrop.mode === 'media' ? 'medPhotoCropInstructions' : 'scanCropInstructions');
+            instEl.innerText = t(key, {}, lang);
+        }
+    }
+    const reviewModal = document.getElementById('scan-review-modal');
+    if (reviewModal && !reviewModal.classList.contains('hidden') && scanState.draft) {
+        const guide = opts.guide || dgState.guide;
+        if (guide && scanState.draft.guideMatch?.drug) {
+            scanState.draft.guideMatch.description = describeDrug(guide, scanState.draft.guideMatch.drug, lang);
+        }
+        renderScanReviewModal({ ...opts, draft: scanState.draft, lang });
+    }
 }
 
 export function selectCandidateBrand(productIndex, opts = {}) {

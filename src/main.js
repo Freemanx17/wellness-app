@@ -1,3 +1,4 @@
+import { t } from './lib/i18n.js';
 import { idbWrite, initStorageMirror } from './lib/idb.js';
 import { runMigrations, SCHEMA_VERSION_KEY } from './lib/migrations.js';
 import { hideSplashSafe, registerAppStateListener, registerNativeBackButtonHandler } from './lib/native.js';
@@ -7,7 +8,7 @@ import { handleAppPause, handleAppResume, handleHardwareBack, initApp, showToast
 
 setStorageHooks({
     onSync: () => syncReminders(showToast),
-    onError: (msg) => showToast(msg, '⚠️'),
+    onError: (msg) => showToast(t(msg || 'toastStorageError'), '⚠️'),
     onMirror: (key, val) => { idbWrite(key, val); }
 });
 

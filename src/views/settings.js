@@ -272,6 +272,7 @@ export function setAppLang(lang) {
     if (!document.getElementById('sec-stats')?.classList.contains('hidden')) renderStats();
     if (!document.getElementById('sec-hijri')?.classList.contains('hidden')) updateHijriModal();
     if (!document.getElementById('sec-backup')?.classList.contains('hidden')) renderBackupMediaOption({ lang: clean });
+    if (!document.getElementById('inbox-modal')?.classList.contains('hidden')) uiShell.renderInboxList?.();
     renderSettingsSummaries();
     uiShell.checkNotifyHealth();
     showToast(t('toastLangChanged'), '🌐');
@@ -428,15 +429,35 @@ export function updateDrugGuideSectionVisibility() {
     }
 }
 
+const NOMENCLATURE_MONTHS = [
+    { ar: 'جانفي', fr: 'janvier', en: 'January', aliases: ['janvier', 'january', 'جانفي', 'يناير'] },
+    { ar: 'فيفري', fr: 'février', en: 'February', aliases: ['février', 'fevrier', 'february', 'فيفري', 'فبراير'] },
+    { ar: 'مارس', fr: 'mars', en: 'March', aliases: ['mars', 'march', 'مارس'] },
+    { ar: 'أفريل', fr: 'avril', en: 'April', aliases: ['avril', 'april', 'أفريل', 'أبريل', 'ابريل'] },
+    { ar: 'ماي', fr: 'mai', en: 'May', aliases: ['mai', 'may', 'ماي', 'مايو'] },
+    { ar: 'جوان', fr: 'juin', en: 'June', aliases: ['juin', 'june', 'جوان', 'يونيو'] },
+    { ar: 'جويلية', fr: 'juillet', en: 'July', aliases: ['juillet', 'july', 'جويلية', 'يوليو'] },
+    { ar: 'أوت', fr: 'août', en: 'August', aliases: ['août', 'aout', 'august', 'أوت', 'أغسطس', 'اغسطس'] },
+    { ar: 'سبتمبر', fr: 'septembre', en: 'September', aliases: ['septembre', 'september', 'سبتمبر'] },
+    { ar: 'أكتوبر', fr: 'octobre', en: 'October', aliases: ['octobre', 'october', 'أكتوبر', 'اكتوبر'] },
+    { ar: 'نوفمبر', fr: 'novembre', en: 'November', aliases: ['novembre', 'november', 'نوفمبر'] },
+    { ar: 'ديسمبر', fr: 'décembre', en: 'December', aliases: ['décembre', 'decembre', 'december', 'ديسمبر'] }
+];
+
 export function formatNomenclatureEdition(edition, lang = getLang()) {
     if (!edition) return '—';
-    const norm = String(edition).trim().toLowerCase();
-    if (norm === 'août 2026' || norm === 'aout 2026' || norm === 'أوت 2026' || norm === 'august 2026') {
-        if (lang === 'ar') return 'أوت 2026';
-        if (lang === 'fr') return 'août 2026';
-        return 'August 2026';
+    const raw = String(edition).trim();
+    const match = raw.match(/^(.+?)\s+(\d{4})$/);
+    if (match) {
+        const monthNorm = match[1].trim().toLowerCase();
+        const year = match[2];
+        const found = NOMENCLATURE_MONTHS.find((m) => m.aliases.includes(monthNorm));
+        if (found) {
+            const label = found[lang] || found.ar;
+            return `${label} ${year}`;
+        }
     }
-    return String(edition);
+    return raw;
 }
 
 const DG_AUTO_UPDATE_KEY = 'wellness_dg_auto_update';
@@ -449,9 +470,19 @@ export const dgUpdateState = {
     installing: false,
     pendingUpdate: null,
     statusMessage: '',
+    statusKey: '',
+    statusParams: null,
     statusTone: 'neutral',
     hasPrevious: false
 };
+
+function setDgStatus(key, params, tone, lang) {
+    dgUpdateState.statusKey = key || '';
+    dgUpdateState.statusParams = params || null;
+    dgUpdateState.statusMessage = key ? t(key, params || {}, lang) : '';
+    if (tone) dgUpdateState.statusTone = tone;
+    return dgUpdateState.statusMessage;
+}
 
 export function resetDrugGuideUpdateState() {
     dgUpdateState.currentVersion = '0.0.0';
@@ -459,6 +490,8 @@ export function resetDrugGuideUpdateState() {
     dgUpdateState.installing = false;
     dgUpdateState.pendingUpdate = null;
     dgUpdateState.statusMessage = '';
+    dgUpdateState.statusKey = '';
+    dgUpdateState.statusParams = null;
     dgUpdateState.statusTone = 'neutral';
     dgUpdateState.hasPrevious = false;
 }
@@ -533,8 +566,11 @@ export function renderDrugGuideUpdateBox(opts = {}) {
         : dgUpdateState.statusTone === 'ok'
             ? 'bg-[var(--color-success-bg)] border-[var(--color-success-border)] text-[var(--color-success)]'
             : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-muted)]';
-    const statusHtml = dgUpdateState.statusMessage
-        ? `<div id="dg-update-status" class="border rounded-2xl p-3 t-caption leading-relaxed ${toneCls}">${esc(dgUpdateState.statusMessage)}</div>`
+    const resolvedStatus = dgUpdateState.statusKey
+        ? t(dgUpdateState.statusKey, dgUpdateState.statusParams || {}, lang)
+        : dgUpdateState.statusMessage;
+    const statusHtml = resolvedStatus
+        ? `<div id="dg-update-status" class="border rounded-2xl p-3 t-caption leading-relaxed ${toneCls}">${esc(resolvedStatus)}</div>`
         : '';
 
     const rollbackHtml = hasPrev ? `
@@ -549,8 +585,8 @@ export function renderDrugGuideUpdateBox(opts = {}) {
                 <input type="checkbox" id="dg-auto-update-check" data-action="dg-toggle-auto-update" ${autoOn ? 'checked' : ''} class="w-5 h-5 accent-[var(--color-primary)] shrink-0">
             </label>
             <div class="pt-1 border-t border-[var(--border-subtle)] space-y-1">
-                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastChecked)}</span></div>
-                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="ltr">${esc(lastUpdated)}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastCheckedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="auto">${esc(lastChecked)}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-[var(--text-muted)]">${esc(t('drugGuideLastUpdatedLabel', {}, lang))}</span><span class="font-bold text-[var(--text-main)]" dir="auto">${esc(lastUpdated)}</span></div>
             </div>
             <button type="button" id="dg-check-update-btn" data-action="dg-check-update" ${busy ? 'disabled' : ''} class="w-full btn-secondary">
                 ${esc(t(dgUpdateState.checking ? 'drugGuideChecking' : 'drugGuideCheckNowBtn', {}, lang))}
@@ -575,16 +611,14 @@ export async function checkDrugGuideUpdatesNow(opts = {}) {
 
     const net = isOnlineForDrugGuide(opts.env);
     if (!net.allowed) {
-        dgUpdateState.statusTone = 'warn';
-        dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
+        const msg = setDgStatus('drugGuideUpdateFailedCalm', null, 'warn', lang);
         renderDrugGuideUpdateBox(opts);
-        showToast(dgUpdateState.statusMessage, '⚠️');
+        showToast(msg, '⚠️');
         return { status: 'blocked', reason: net.reason };
     }
 
     dgUpdateState.checking = true;
-    dgUpdateState.statusMessage = t('drugGuideChecking', {}, lang);
-    dgUpdateState.statusTone = 'neutral';
+    setDgStatus('drugGuideChecking', null, 'neutral', lang);
     renderDrugGuideUpdateBox(opts);
 
     try {
@@ -600,27 +634,22 @@ export async function checkDrugGuideUpdatesNow(opts = {}) {
         }
         if (res.status === 'update-available') {
             dgUpdateState.pendingUpdate = res;
-            dgUpdateState.statusMessage = '';
-            dgUpdateState.statusTone = 'ok';
+            setDgStatus('', null, 'ok', lang);
         } else if (res.status === 'up-to-date') {
             dgUpdateState.pendingUpdate = null;
-            dgUpdateState.statusMessage = t('drugGuideUpToDate', {}, lang);
-            dgUpdateState.statusTone = 'ok';
-            showToast(dgUpdateState.statusMessage, '✅');
+            const msg = setDgStatus('drugGuideUpToDate', null, 'ok', lang);
+            showToast(msg, '✅');
         } else if (res.status === 'disabled') {
             dgUpdateState.pendingUpdate = null;
-            dgUpdateState.statusMessage = t('drugGuideUpdateDisabled', {}, lang);
-            dgUpdateState.statusTone = 'neutral';
+            setDgStatus('drugGuideUpdateDisabled', null, 'neutral', lang);
         } else if (res.status === 'rejected') {
             dgUpdateState.pendingUpdate = null;
-            dgUpdateState.statusMessage = t('drugGuideUpdateRejected', {}, lang);
-            dgUpdateState.statusTone = 'warn';
-            showToast(dgUpdateState.statusMessage, '⚠️');
+            const msg = setDgStatus('drugGuideUpdateRejected', null, 'warn', lang);
+            showToast(msg, '⚠️');
         } else {
             dgUpdateState.pendingUpdate = null;
-            dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
-            dgUpdateState.statusTone = 'warn';
-            showToast(dgUpdateState.statusMessage, '⚠️');
+            const msg = setDgStatus('drugGuideUpdateFailedCalm', null, 'warn', lang);
+            showToast(msg, '⚠️');
         }
         return res;
     } finally {
@@ -636,16 +665,14 @@ export async function installPendingDrugGuideUpdate(opts = {}) {
 
     const net = isOnlineForDrugGuide(opts.env);
     if (!net.allowed) {
-        dgUpdateState.statusTone = 'warn';
-        dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
+        const msg = setDgStatus('drugGuideUpdateFailedCalm', null, 'warn', lang);
         renderDrugGuideUpdateBox(opts);
-        showToast(dgUpdateState.statusMessage, '⚠️');
+        showToast(msg, '⚠️');
         return { status: 'blocked', reason: net.reason };
     }
 
     dgUpdateState.installing = true;
-    dgUpdateState.statusMessage = t('drugGuideInstalling', {}, lang);
-    dgUpdateState.statusTone = 'neutral';
+    setDgStatus('drugGuideInstalling', null, 'neutral', lang);
     renderDrugGuideUpdateBox(opts);
 
     try {
@@ -654,19 +681,16 @@ export async function installPendingDrugGuideUpdate(opts = {}) {
             safeSet(DG_LAST_UPDATED_KEY, String(Date.now()), { store: opts.store });
             dgUpdateState.pendingUpdate = null;
             dgUpdateState.currentVersion = res.version;
-            dgUpdateState.statusMessage = t('drugGuideUpdateSuccess', { version: res.version }, lang);
-            dgUpdateState.statusTone = 'ok';
+            const msg = setDgStatus('drugGuideUpdateSuccess', { version: res.version }, 'ok', lang);
             invalidateDrugGuideCache();
-            showToast(dgUpdateState.statusMessage, '✅');
+            showToast(msg, '✅');
             await renderDrugGuideInfo(opts);
         } else if (res.status === 'rejected') {
-            dgUpdateState.statusMessage = t('drugGuideUpdateRejected', {}, lang);
-            dgUpdateState.statusTone = 'warn';
-            showToast(dgUpdateState.statusMessage, '⚠️');
+            const msg = setDgStatus('drugGuideUpdateRejected', null, 'warn', lang);
+            showToast(msg, '⚠️');
         } else {
-            dgUpdateState.statusMessage = t('drugGuideUpdateFailedCalm', {}, lang);
-            dgUpdateState.statusTone = 'warn';
-            showToast(dgUpdateState.statusMessage, '⚠️');
+            const msg = setDgStatus('drugGuideUpdateFailedCalm', null, 'warn', lang);
+            showToast(msg, '⚠️');
         }
         return res;
     } finally {
@@ -681,17 +705,15 @@ export async function rollbackDrugGuideVersion(opts = {}) {
     if (ok) {
         invalidateDrugGuideCache();
         dgUpdateState.pendingUpdate = null;
-        dgUpdateState.statusMessage = t('drugGuideRollbackDone', {}, lang);
-        dgUpdateState.statusTone = 'ok';
-        showToast(dgUpdateState.statusMessage, '↩️');
+        const msg = setDgStatus('drugGuideRollbackDone', null, 'ok', lang);
+        showToast(msg, '↩️');
         await renderDrugGuideInfo(opts);
         return { ok: true };
     }
     dgUpdateState.hasPrevious = false;
-    dgUpdateState.statusMessage = t('drugGuideRollbackFailed', {}, lang);
-    dgUpdateState.statusTone = 'warn';
+    const msg = setDgStatus('drugGuideRollbackFailed', null, 'warn', lang);
     renderDrugGuideUpdateBox(opts);
-    showToast(dgUpdateState.statusMessage, '⚠️');
+    showToast(msg, '⚠️');
     return { ok: false };
 }
 
@@ -936,7 +958,7 @@ export function makeReport() {
 export async function shareReport() {
     const box = document.getElementById('report-box');
     if (!box.value) makeReport();
-    if (!(await shareText(box.value, 'Wellness Report'))) copyReport();
+    if (!(await shareText(box.value, t('reportShareTitle', {}, getLang())))) copyReport();
 }
 
 export async function copyReport() {
