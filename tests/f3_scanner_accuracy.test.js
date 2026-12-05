@@ -9,8 +9,7 @@ import {
     renderScanReviewModal,
     resetScanState,
     scanState,
-    showMoreCandidateBrands,
-    toggleCaptureRegLookup
+    showMoreCandidateBrands
 } from '../src/views/scanner.js';
 
 const guide = JSON.parse(fs.readFileSync('assets/data/drug-guide.json', 'utf8'));
@@ -138,11 +137,8 @@ test('F3.2 Evidence gating & Show More: guide suggestions require evidence and d
     assert.equal(matchWithBrandStrength.method, 'brand');
 });
 
-test('F3.3 & F3.4 Unrecognized UI, Show More expansion, capture-only collapsible reg lookup, and clean review top', () => {
+test('F3.3 & F3.4 Unrecognized UI, Show More expansion, scanRegTip caption, and clean review modal without manual reg inputs', () => {
     const dom = installFakeDom([
-        'scan-capture-reg-box',
-        'scan-capture-reg-toggle',
-        'scan-capture-reg-input',
         'scan-review-body',
         'scan-rev-name',
         'scanner-capture-modal',
@@ -155,20 +151,15 @@ test('F3.3 & F3.4 Unrecognized UI, Show More expansion, capture-only collapsible
     try {
         resetScanState();
 
-        // 1) index.html has collapsed reg link in capture modal with example inside placeholder
+        // 1) index.html has scanRegTip caption in capture modal and no manual reg-number input/toggle
         const html = fs.readFileSync('index.html', 'utf8');
         const capBlock = html.slice(html.indexOf('id="scanner-capture-modal"'), html.indexOf('id="scan-review-modal"'));
-        assert.ok(capBlock.includes('id="scan-capture-reg-toggle"'));
-        assert.ok(capBlock.includes('data-action="toggle-capture-reg"'));
-        assert.ok(capBlock.includes('id="scan-capture-reg-box" class="hidden'));
-        assert.ok(capBlock.includes('data-i18n="scanRegToggleLink"'));
-        assert.ok(capBlock.includes('placeholder="مثال: 003/12 E 020/97/25"'));
-
-        dom.elements.get('scan-capture-reg-box').classList.add('hidden');
-        assert.equal(toggleCaptureRegLookup(), true);
-        assert.equal(dom.elements.get('scan-capture-reg-box').classList.contains('hidden'), false);
-        assert.equal(dom.elements.get('scan-capture-reg-toggle').getAttribute('aria-expanded'), 'true');
-        assert.equal(dom.elements.get('scan-capture-reg-input').wasFocused, true);
+        assert.equal(capBlock.includes('id="scan-capture-reg-toggle"'), false);
+        assert.equal(capBlock.includes('data-action="toggle-capture-reg"'), false);
+        assert.equal(capBlock.includes('id="scan-capture-reg-box"'), false);
+        assert.equal(capBlock.includes('id="scan-capture-reg-input"'), false);
+        assert.equal(capBlock.includes('data-action="scan-reg-lookup-capture"'), false);
+        assert.ok(capBlock.includes('data-i18n="scanRegTip"'));
 
         // 2) Polite unrecognized box when guideMatch is null (with 4 actions) and no reg box above results
         const unkDraft = buildScanReviewDraft({ ocrText: 'NOVEXIA 500 mg\nCODE 1204', guide, lang: 'ar' });
@@ -182,12 +173,12 @@ test('F3.3 & F3.4 Unrecognized UI, Show More expansion, capture-only collapsible
         assert.ok(unkHtml.includes('data-action="scan-focus-name"'));
         assert.ok(unkHtml.includes('data-action="scan-manual-entry"'));
 
-        // Reg input is NOT above nameCard (if present, it is tucked after nameCard inside collapsed #scan-diag-panel)
+        // Review modal has no manual reg input box
         const namePos = unkHtml.indexOf('id="scan-card-name"');
         const diagPos = unkHtml.indexOf('id="scan-diag-panel"');
-        const regBoxPos = unkHtml.indexOf('id="scan-reg-manual-box"');
         assert.ok(namePos >= 0 && diagPos > namePos);
-        assert.ok(regBoxPos === -1 || regBoxPos > diagPos);
+        assert.equal(unkHtml.includes('id="scan-reg-manual-box"'), false);
+        assert.equal(unkHtml.includes('id="scan-review-reg-input"'), false);
 
         // Unrecognized helper actions work cleanly
         focusNameLookupFromReview({ guide, lang: 'ar' });
@@ -254,6 +245,7 @@ test('F3.5 & F3.6 Arabic-dominant OCR banner + empty name, complete valid box ma
             'scanSecondPhotoBtn',
             'scanSearchByNameBtn',
             'scanCropHintToast',
+            'scanRegTip',
             'scanRegToggleLink',
             'scanRegInputPlaceholder'
         ];

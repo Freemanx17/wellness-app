@@ -66,8 +66,6 @@ import {
     focusNameLookupFromReview,
     formatRegHelperHtml,
     hasInteractiveCropSupport,
-    lookupByRegistrationFromCapture,
-    lookupByRegistrationInReview,
     lookupScanGuideFromInput,
     openManualEntryFromScanner,
     openMediaCropModal,
@@ -86,7 +84,6 @@ import {
     selectRegChoice,
     selectScanSlot,
     showMoreCandidateBrands,
-    toggleCaptureRegLookup,
     toggleScannerPrivacy,
     updateMedsScannerVisibility,
     updateScanField,
@@ -409,8 +406,6 @@ function injectStaticIcons() {
         'scan-pick-icon': ICONS.image,
         'scan-barcode-icon': ICONS.barcode,
         'scan-manual-icon': ICONS.edit,
-        'scan-reg-toggle-icon': ICONS.search,
-        'scan-reg-toggle-chev': ICONS.chevronDown,
         'scan-crop-close-icon': ICONS.close,
         'scan-review-close-icon': ICONS.close,
         'confirm-icon': ICONS.alertTriangle,
@@ -1006,12 +1001,9 @@ export function bindEvents() {
             case 'open-scanner': openScannerCapture(); break;
             case 'close-scanner-capture': closeScannerCapture(); break;
             case 'toggle-scanner-privacy': toggleScannerPrivacy(); break;
-            case 'toggle-capture-reg': toggleCaptureRegLookup(); break;
             case 'scan-photo': runPhotoScan(); break;
             case 'scan-barcode': runBarcodeScan(); break;
             case 'scan-pick-image': runPickImageScan(); break;
-            case 'scan-reg-lookup-capture': lookupByRegistrationFromCapture(); break;
-            case 'scan-reg-lookup-review': lookupByRegistrationInReview(); break;
             case 'scan-pick-reg-choice': selectRegChoice(el.dataset.choiceIndex); break;
             case 'scan-pick-brand-candidate': selectCandidateBrand(el.dataset.productIndex); break;
             case 'scan-show-more-brands': showMoreCandidateBrands(); break;
@@ -1137,16 +1129,6 @@ export function bindEvents() {
         if (e.key === 'Enter' && e.target && e.target.id === 'backup-decrypt-input') {
             e.preventDefault();
             submitBackupPassModal();
-            return;
-        }
-        if (e.key === 'Enter' && e.target && e.target.id === 'scan-capture-reg-input') {
-            e.preventDefault();
-            lookupByRegistrationFromCapture();
-            return;
-        }
-        if (e.key === 'Enter' && e.target && e.target.id === 'scan-review-reg-input') {
-            e.preventDefault();
-            lookupByRegistrationInReview();
             return;
         }
         if (e.key === 'Enter' || e.key === ' ') {

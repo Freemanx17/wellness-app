@@ -82,8 +82,6 @@ function installFakeScannerDom() {
         'scan-session-review-btn',
         'scanner-privacy-box',
         'scanner-privacy-toggle',
-        'scan-capture-reg-box',
-        'scan-capture-reg-toggle',
         'scan-crop-modal',
         'scan-crop-instructions',
         'scan-crop-stage',

@@ -143,11 +143,11 @@ test('D5: index.html and input.css upgrade Settings, Drug Guide, 7 .sheet modals
     assert.ok(scanCapHtml.includes('id="scanner-privacy-box" class="hidden'));
     assert.ok(scanCapHtml.includes('data-action="scan-photo" class="btn-primary'));
     assert.ok(scanCapHtml.includes('data-action="scan-pick-image" class="btn-primary'));
-    assert.ok(scanCapHtml.includes('id="scan-capture-reg-toggle"'));
-    assert.ok(scanCapHtml.includes('id="scan-capture-reg-box" class="hidden'));
-    assert.ok(scanCapHtml.includes('id="scan-capture-reg-input" dir="ltr"'));
-    assert.ok(scanCapHtml.includes('class="field w-full !font-mono"'));
-    assert.ok(scanCapHtml.includes('003/12 E 020/97/25'));
+    assert.equal(scanCapHtml.includes('id="scan-capture-reg-toggle"'), false);
+    assert.equal(scanCapHtml.includes('id="scan-capture-reg-box"'), false);
+    assert.equal(scanCapHtml.includes('id="scan-capture-reg-input"'), false);
+    assert.equal(scanCapHtml.includes('data-action="scan-reg-lookup-capture"'), false);
+    assert.ok(scanCapHtml.includes('data-i18n="scanRegTip"'));
 
     const sheetIds = [
         'drug-guide-detail-modal',
@@ -465,8 +465,9 @@ test('D5: Settings segmented controls, SVG icons, Setup/Emergency/Inbox, Drug Gu
         assert.ok(scanHtml.includes('class="field"'));
         assert.ok(scanHtml.includes('var(--color-warning-bg)'));
         assert.ok(scanHtml.includes('var(--bg-subtle)'));
-        assert.ok(scanHtml.includes('id="scan-review-reg-input" dir="ltr"'));
-        assert.ok(scanHtml.includes('003/12 E 020/97/25'));
+        assert.equal(scanHtml.includes('id="scan-review-reg-input"'), false);
+        assert.equal(scanHtml.includes('id="scan-reg-manual-box"'), false);
+        assert.equal(scanHtml.includes('data-action="scan-reg-lookup-review"'), false);
         assert.equal(scanHtml.includes('text-[10px]'), false);
 
         scanner.updateScanField('name', 'DOLIPRANE 500');

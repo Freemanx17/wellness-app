@@ -681,6 +681,7 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
         'scanDiagScoreLabel',
         'scanDiagReasonLabel',
         'scanDiagOcrLabel',
+        'scanRegTip',
         'drugGuideIdentityOnlyNotice'
     ];
     for (const lang of SUPPORTED_LANGS) {
@@ -690,8 +691,10 @@ test('All scanner i18n keys exist in ar/fr/en and index.html contains required s
             assert.ok(dict[key].trim().length > 0);
         }
     }
-    assert.ok(html.includes('id="scan-capture-reg-input"'));
-    assert.ok(html.includes('data-action="scan-reg-lookup-capture"'));
+    assert.equal(html.includes('id="scan-capture-reg-input"'), false);
+    assert.equal(html.includes('data-action="scan-reg-lookup-capture"'), false);
+    assert.equal(html.includes('id="scan-capture-reg-toggle"'), false);
+    assert.ok(html.includes('data-i18n="scanRegTip"'));
 });
 
 test('Step 8 real-guide matching: MERINAL beats G-SULPIRIDE, INN-only flags brandUnspecified, generic lines return null, and EAN/GTIN never matches reg', () => {
@@ -742,10 +745,8 @@ test('Step 8 registration-first lookup, EXIF captureDate, low-conf expiry suppre
     const dom = installFakeDom([
         'scanner-capture-modal',
         'scanner-capture-status',
-        'scan-capture-reg-input',
         'scan-review-modal',
         'scan-review-body',
-        'scan-review-reg-input',
         'drug-guide-detail-modal',
         'dg-detail-body',
         'dg-detail-title',
@@ -763,7 +764,6 @@ test('Step 8 registration-first lookup, EXIF captureDate, low-conf expiry suppre
 
     try {
         const {
-            lookupByRegistrationFromCapture,
             renderScanReviewModal,
             resetScanState,
             runPickImageScan,
@@ -813,13 +813,10 @@ test('Step 8 registration-first lookup, EXIF captureDate, low-conf expiry suppre
         assert.ok(unknownHtml.includes('id="scan-reg-notfound"'));
         assert.ok(unknownHtml.includes('<bdi dir="ltr">998/12 E 999</bdi>'));
 
-        // 3) Manual registration lookup from capture modal works offline without camera
-        dom.elements.get('scan-capture-reg-input').value = '174/268 DE: 22/10 A';
-        const capLookup = await lookupByRegistrationFromCapture(undefined, { guide: realGuide, store, lang: 'ar' });
-        assert.equal(capLookup.ok, true);
-        assert.equal(capLookup.draft.guideMatch.method, 'registration');
-        assert.ok(capLookup.draft.fields.name.value.startsWith('FAMOTIDINE MABO'));
-        assert.equal('dose' in capLookup.draft.fields, false);
+        // 3) Review modal has no manual registration input box
+        assert.equal(unknownHtml.includes('id="scan-review-reg-input"'), false);
+        assert.equal(unknownHtml.includes('id="scan-reg-manual-box"'), false);
+        assert.equal(unknownHtml.includes('data-action="scan-reg-lookup-review"'), false);
 
         // 4) Candidate brand selection switches from SULPIRIDE INN-only to chosen brand
         const innDraft = buildScanReviewDraft({ ocrText: 'SULPIRIDE 50 mg', guide: realGuide, lang: 'ar' });
@@ -850,10 +847,15 @@ test('Step 8 registration-first lookup, EXIF captureDate, low-conf expiry suppre
         const noExpHtml = dom.elements.get('scan-review-body').innerHTML;
         assert.ok(noExpHtml.includes(t('scanExpiryNotFoundHint', {}, 'ar')));
 
-        // 6) Drug Guide search by registration number & identity-only detail view with <bdi dir="ltr">
+        // 6) Drug Guide search by registration number (including SULPIRIDE MERINAL) & identity-only detail view with <bdi dir="ltr">
         const dgRegHits = combineDrugGuideSearch(realGuide, '020/003 EN: 22/97 / 12 E');
         assert.ok(dgRegHits.length >= 1);
         assert.ok(dgRegHits[0].matchedRegNumbers.some((r) => r.startsWith('003/12 E 020')));
+
+        const sulpHits = combineDrugGuideSearch(realGuide, '268/16 D 066/05/25');
+        assert.ok(sulpHits.length >= 1);
+        assert.ok(sulpHits[0].matchedBrands.includes('SULPIRIDE MERINAL'));
+        assert.ok(sulpHits[0].matchedRegNumbers.includes('268/16 D 066/05/25'));
 
         const fixture = makeGuideFixture();
         openDrugGuideDetail('d_amox', { guide: fixture, lang: 'ar' });

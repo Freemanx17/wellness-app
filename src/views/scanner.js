@@ -19,7 +19,6 @@ import {
     parseGS1Barcode,
     resizeCropRectByCorner
 } from '../lib/scan.js';
-import { findByRegistration, parseRegistrationCandidates } from '../lib/scanReg.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
 import { dgState } from './drugGuide.js';
@@ -280,19 +279,6 @@ export function toggleScannerPrivacy() {
     return !hidden;
 }
 
-export function toggleCaptureRegLookup() {
-    if (typeof document === 'undefined') return false;
-    const box = document.getElementById('scan-capture-reg-box');
-    const btn = document.getElementById('scan-capture-reg-toggle');
-    if (!box) return false;
-    const hidden = box.classList.toggle('hidden');
-    if (btn) btn.setAttribute('aria-expanded', String(!hidden));
-    if (!hidden) {
-        document.getElementById('scan-capture-reg-input')?.focus?.();
-    }
-    return !hidden;
-}
-
 export function openScannerCapture(opts = {}) {
     const lang = opts.lang || getLang();
     if (!isModuleEnabled('scanner', opts.store)) {
@@ -305,13 +291,9 @@ export function openScannerCapture(opts = {}) {
     if (typeof document !== 'undefined') {
         const box = document.getElementById('scanner-privacy-box');
         const btn = document.getElementById('scanner-privacy-toggle');
-        const regBox = document.getElementById('scan-capture-reg-box');
-        const regBtn = document.getElementById('scan-capture-reg-toggle');
         const statusEl = document.getElementById('scanner-capture-status');
         if (box) box.classList.add('hidden');
         if (btn) btn.setAttribute('aria-expanded', 'false');
-        if (regBox) regBox.classList.add('hidden');
-        if (regBtn) regBtn.setAttribute('aria-expanded', 'false');
         if (statusEl) {
             statusEl.innerText = '';
             statusEl.classList.add('hidden');
@@ -1415,13 +1397,6 @@ export function renderScanReviewModal(opts = {}) {
         </div>`
         : '';
 
-    const manualRegLookupHtml = `
-        <div id="scan-reg-manual-box" class="pt-2 border-t border-[var(--border-subtle)] space-y-2">
-            <label for="scan-review-reg-input" class="t-caption font-extrabold text-[var(--text-main)] block">${esc(t('scanRegInputLabel', {}, lang))}</label>
-            <input type="text" id="scan-review-reg-input" dir="ltr" value="${esc(draft.meta?.regInput || '')}" placeholder="${esc(t('scanRegInputPlaceholder', {}, lang))}" class="field w-full !font-mono">
-            <button type="button" id="scan-review-reg-btn" data-action="scan-reg-lookup-review" class="w-full btn-secondary t-caption">${esc(t('scanRegLookupBtn', {}, lang))}</button>
-        </div>`;
-
     let guideHtml = '';
     if (draft.guideMatch && draft.guideMatch.description) {
         const d = draft.guideMatch.description;
@@ -1489,7 +1464,6 @@ export function renderScanReviewModal(opts = {}) {
                 ${diagErrorsRowHtml}
                 <div><span class="font-bold">${esc(t('scanDiagOcrLabel', {}, lang))}</span></div>
                 <pre dir="ltr" class="p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto font-mono t-caption">${esc(draft.rawText || '—')}</pre>
-                ${manualRegLookupHtml}
             </div>
         </details>`;
 
@@ -1798,75 +1772,6 @@ export function applyScanGuideSuggestion(drugId, productIndex = -1, opts = {}) {
 
     renderScanReviewModal({ ...opts, draft, lang });
     return draft;
-}
-
-export async function lookupByRegistrationFromCapture(rawInput, opts = {}) {
-    const lang = opts.lang || getLang();
-    if (!isModuleEnabled('scanner', opts.store)) return null;
-
-    const inputEl = typeof document !== 'undefined' ? document.getElementById('scan-capture-reg-input') : null;
-    const query = String(rawInput !== undefined ? rawInput : (inputEl?.value || '')).trim();
-    if (!parseRegistrationCandidates(query).length) {
-        showToast(t('scanRegInvalidHint', {}, lang), 'ℹ️');
-        if (inputEl && typeof inputEl.focus === 'function') inputEl.focus();
-        return null;
-    }
-
-    const guide = await resolveLocalGuide(opts);
-    const draft = buildScanReviewDraft({ barcodes: [], ocrText: '', guide, lang, regInput: query });
-    if (inputEl) inputEl.value = '';
-    closeScannerCapture();
-    openScanReviewModal(draft, opts);
-    return { ok: true, draft };
-}
-
-export async function lookupByRegistrationInReview(rawInput, opts = {}) {
-    const lang = opts.lang || getLang();
-    const inputEl = typeof document !== 'undefined' ? document.getElementById('scan-review-reg-input') : null;
-    const query = String(rawInput !== undefined ? rawInput : (inputEl?.value || '')).trim();
-    if (!parseRegistrationCandidates(query).length) {
-        showToast(t('scanRegInvalidHint', {}, lang), 'ℹ️');
-        if (inputEl && typeof inputEl.focus === 'function') inputEl.focus();
-        return null;
-    }
-
-    const guide = await resolveLocalGuide(opts);
-    const prev = scanState.draft;
-    if (!prev) {
-        const draft = buildScanReviewDraft({ barcodes: [], ocrText: '', guide, lang, regInput: query });
-        openScanReviewModal(draft, opts);
-        return { ok: true, draft };
-    }
-
-    const regRes = guide ? findByRegistration(guide, query) : { candidates: [], hits: [], notFound: [] };
-    if (regRes.hits.length > 0) {
-        const filled = getFilledSessionPhotos();
-        const nextDraft = filled.length > 0
-            ? mergeMultiPhotoScanDraft({ photos: filled, guide, lang, regInput: query })
-            : buildScanReviewDraft({
-                barcodes: prev.parsedBarcodes || [],
-                ocrText: prev.rawText || '',
-                guide,
-                lang,
-                regInput: query
-            });
-        if (prev.fields?.expiryDate?.value && !nextDraft.fields.expiryDate.value) {
-            nextDraft.fields.expiryDate = { ...prev.fields.expiryDate };
-            nextDraft.meta.expiryRawMatch = prev.meta?.expiryRawMatch || null;
-        }
-        if (prev.fields?.stock?.value && !nextDraft.fields.stock.value) {
-            nextDraft.fields.stock = { ...prev.fields.stock };
-        }
-        scanState.draft = nextDraft;
-        renderScanReviewModal({ ...opts, draft: nextDraft, lang });
-        return { ok: true, draft: nextDraft };
-    }
-
-    prev.regNotFound = regRes.notFound;
-    prev.meta = prev.meta || {};
-    prev.meta.regInput = query;
-    renderScanReviewModal({ ...opts, draft: prev, lang });
-    return { ok: false, draft: prev };
 }
 
 export function selectRegChoice(choiceIndex, opts = {}) {

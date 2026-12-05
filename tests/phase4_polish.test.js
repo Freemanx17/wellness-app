@@ -70,15 +70,13 @@ test('Phase 4.1: compact Neumorphic capsule action buttons replace underlined te
     assert.equal(dailyJs.includes('data-section="stats" class="t-caption'), false);
     assert.equal(dailyJs.includes('data-view="metrics" class="t-caption'), false);
 
-    // Registration number toggle in index.html uses .action-pill-btn + dedicated icon & chevron slots
-    assert.ok(html.includes('id="scan-capture-reg-toggle"'));
-    const regBtnMatch = html.match(/<button[^>]*id="scan-capture-reg-toggle"[^>]*>[\s\S]*?<\/button>/);
-    assert.ok(regBtnMatch, 'scan-capture-reg-toggle button must exist');
-    assert.ok(regBtnMatch[0].includes('action-pill-btn'));
-    assert.ok(regBtnMatch[0].includes('id="scan-reg-toggle-icon"'));
-    assert.ok(regBtnMatch[0].includes('id="scan-reg-toggle-chev"'));
-    assert.ok(regBtnMatch[0].includes('data-i18n="scanRegToggleLink"'));
-    assert.equal(regBtnMatch[0].includes('underline'), false);
+    // Capture modal shows one-line scanRegTip caption instead of removed manual reg toggle/input
+    assert.equal(html.includes('id="scan-capture-reg-toggle"'), false);
+    assert.equal(html.includes('id="scan-reg-toggle-icon"'), false);
+    assert.equal(html.includes('id="scan-reg-toggle-chev"'), false);
+    assert.equal(html.includes('id="scan-capture-reg-box"'), false);
+    assert.equal(html.includes('id="scan-capture-reg-input"'), false);
+    assert.ok(html.includes('data-i18n="scanRegTip"'));
 
     // i18n labels for detailsLink & openMetricsBtn have no raw trailing arrows across ar/fr/en
     for (const lang of ['ar', 'fr', 'en']) {
