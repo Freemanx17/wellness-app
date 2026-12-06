@@ -12,6 +12,7 @@ export {
 } from './scan/barcode.js';
 
 export {
+    extractDatesFromText,
     extractExpiryFromText,
     extractFromOcrText,
     extractNameCandidatesFromText,

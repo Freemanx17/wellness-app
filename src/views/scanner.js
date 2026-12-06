@@ -8,6 +8,7 @@ import {
     buildScanReviewDraft,
     computeCropRegion,
     DEFAULT_CROP_RECT,
+    extractDatesFromText,
     extractPackStockFromText,
     filterOcrTextByCropRect,
     guessMedTypeFromText,
@@ -16,8 +17,8 @@ import {
     MAX_SESSION_PHOTOS,
     mergeMultiPhotoScanDraft,
     moveCropRect,
-    parseGS1Barcode,
-    resizeCropRectByCorner
+    resizeCropRectByCorner,
+    parseGS1Barcode
 } from '../lib/scan.js';
 import { closeModal, openModal } from '../lib/scrollLock.js';
 import { esc, isValidYMD, safeGet, safeSet } from '../lib/storage.js';
@@ -628,7 +629,419 @@ export async function runDetectionOnSource({ tempPath = '', blob = null, plugins
     return { barcodes, ocrText, errors };
 }
 
-async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionErrors = [], captureDate, cropped, photoAsset = null, opts = {}, lang = getLang() }) {
+const SLOT3_MIN_LONG_SIDE = 1400;
+const SLOT3_MAX_LONG_SIDE = 2400;
+const SLOT3_CONF_RANK = { high: 3, medium: 2, low: 1 };
+const SLOT3_RANGE_LUT = (() => {
+    const lut = new Float32Array(256);
+    const invTwoSig2 = 1 / (2 * 22 * 22);
+    for (let d = 0; d < 256; d++) {
+        lut[d] = Math.exp(-(d * d) * invTwoSig2);
+    }
+    return lut;
+})();
+
+export function enhanceSlot3GrayPixels(rgbaData, width, height) {
+    const w = Math.max(1, Math.round(Number(width) || 0));
+    const h = Math.max(1, Math.round(Number(height) || 0));
+    const n = w * h;
+    if (!rgbaData || rgbaData.length < n * 4 || w < 2 || h < 2) return rgbaData;
+
+    // 1. Grayscale
+    const gray = new Uint8Array(n);
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+        gray[i] = Math.round(0.299 * rgbaData[p] + 0.587 * rgbaData[p + 1] + 0.114 * rgbaData[p + 2]);
+    }
+
+    // 3. Light 3x3 bilateral-like edge-preserving denoise
+    const denoised = new Uint8Array(n);
+    denoised.set(gray);
+    for (let y = 1; y < h - 1; y++) {
+        const row = y * w;
+        for (let x = 1; x < w - 1; x++) {
+            const idx = row + x;
+            const c = gray[idx];
+            let sum = 2 * c;
+            let wSum = 2;
+
+            const n0 = gray[idx - w - 1]; const w0 = 0.5 * SLOT3_RANGE_LUT[Math.abs(n0 - c)]; sum += n0 * w0; wSum += w0;
+            const n1 = gray[idx - w];     const w1 = SLOT3_RANGE_LUT[Math.abs(n1 - c)];       sum += n1 * w1; wSum += w1;
+            const n2 = gray[idx - w + 1]; const w2 = 0.5 * SLOT3_RANGE_LUT[Math.abs(n2 - c)]; sum += n2 * w2; wSum += w2;
+            const n3 = gray[idx - 1];     const w3 = SLOT3_RANGE_LUT[Math.abs(n3 - c)];       sum += n3 * w3; wSum += w3;
+            const n4 = gray[idx + 1];     const w4 = SLOT3_RANGE_LUT[Math.abs(n4 - c)];       sum += n4 * w4; wSum += w4;
+            const n5 = gray[idx + w - 1]; const w5 = 0.5 * SLOT3_RANGE_LUT[Math.abs(n5 - c)]; sum += n5 * w5; wSum += w5;
+            const n6 = gray[idx + w];     const w6 = SLOT3_RANGE_LUT[Math.abs(n6 - c)];       sum += n6 * w6; wSum += w6;
+            const n7 = gray[idx + w + 1]; const w7 = 0.5 * SLOT3_RANGE_LUT[Math.abs(n7 - c)]; sum += n7 * w7; wSum += w7;
+
+            denoised[idx] = Math.round(sum / wSum);
+        }
+    }
+
+    // 4. Flat-field divide by heavily blurred copy (sigma ~ 2% of long side via downscale-blur-upscale)
+    const longSide = Math.max(w, h);
+    const sigma = Math.max(4, 0.02 * longSide);
+    const downFactor = Math.max(4, Math.round(sigma / 2));
+    const bw = Math.max(4, Math.min(w, Math.round(w / downFactor)));
+    const bh = Math.max(4, Math.min(h, Math.round(h / downFactor)));
+    let small = new Float32Array(bw * bh);
+    const smallCounts = new Float32Array(bw * bh);
+
+    for (let y = 0; y < h; y++) {
+        const by = Math.min(bh - 1, Math.floor((y * bh) / h));
+        const row = y * w;
+        const brow = by * bw;
+        for (let x = 0; x < w; x++) {
+            const bx = Math.min(bw - 1, Math.floor((x * bw) / w));
+            small[brow + bx] += denoised[row + x];
+            smallCounts[brow + bx] += 1;
+        }
+    }
+    for (let i = 0; i < small.length; i++) {
+        small[i] = smallCounts[i] > 0 ? small[i] / smallCounts[i] : 128;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+        const next = new Float32Array(bw * bh);
+        for (let by = 0; by < bh; by++) {
+            for (let bx = 0; bx < bw; bx++) {
+                let acc = 0;
+                let cnt = 0;
+                for (let dy = -1; dy <= 1; dy++) {
+                    const yy = Math.max(0, Math.min(bh - 1, by + dy));
+                    for (let dx = -1; dx <= 1; dx++) {
+                        const xx = Math.max(0, Math.min(bw - 1, bx + dx));
+                        acc += small[yy * bw + xx];
+                        cnt += 1;
+                    }
+                }
+                next[by * bw + bx] = acc / cnt;
+            }
+        }
+        small = next;
+    }
+
+    const divided = new Uint8Array(n);
+    const hist = new Uint32Array(256);
+    for (let y = 0; y < h; y++) {
+        const fy = ((y + 0.5) * bh) / h - 0.5;
+        const y0 = Math.max(0, Math.min(bh - 1, Math.floor(fy)));
+        const y1 = Math.max(0, Math.min(bh - 1, y0 + 1));
+        const ty = Math.max(0, Math.min(1, fy - y0));
+        const row = y * w;
+        for (let x = 0; x < w; x++) {
+            const fx = ((x + 0.5) * bw) / w - 0.5;
+            const x0 = Math.max(0, Math.min(bw - 1, Math.floor(fx)));
+            const x1 = Math.max(0, Math.min(bw - 1, x0 + 1));
+            const tx = Math.max(0, Math.min(1, fx - x0));
+
+            const b00 = small[y0 * bw + x0];
+            const b10 = small[y0 * bw + x1];
+            const b01 = small[y1 * bw + x0];
+            const b11 = small[y1 * bw + x1];
+            const bg = (b00 * (1 - tx) + b10 * tx) * (1 - ty) + (b01 * (1 - tx) + b11 * tx) * ty;
+
+            const val = Math.max(0, Math.min(255, Math.round((denoised[row + x] / Math.max(12, bg)) * 128)));
+            divided[row + x] = val;
+            hist[val] += 1;
+        }
+    }
+
+    // 5. Linear contrast stretch [1st percentile, 99th percentile]
+    const lowTarget = n * 0.01;
+    const highTarget = n * 0.99;
+    let cum = 0;
+    let p1 = 0;
+    let p99 = 255;
+    let foundP1 = false;
+    for (let b = 0; b < 256; b++) {
+        cum += hist[b];
+        if (!foundP1 && cum >= lowTarget) {
+            p1 = b;
+            foundP1 = true;
+        }
+        if (cum >= highTarget) {
+            p99 = b;
+            break;
+        }
+    }
+
+    const stretchLut = new Uint8Array(256);
+    if (p99 > p1) {
+        const span = p99 - p1;
+        for (let b = 0; b < 256; b++) {
+            stretchLut[b] = Math.max(0, Math.min(255, Math.round(((b - p1) * 255) / span)));
+        }
+    } else {
+        for (let b = 0; b < 256; b++) stretchLut[b] = b;
+    }
+
+    for (let i = 0, p = 0; i < n; i++, p += 4) {
+        const out = stretchLut[divided[i]];
+        rgbaData[p] = out;
+        rgbaData[p + 1] = out;
+        rgbaData[p + 2] = out;
+        rgbaData[p + 3] = 255;
+    }
+    return rgbaData;
+}
+
+export function mergeSlot3DatePasses(origDates, enhDates) {
+    const a = origDates || { mfg: null, exp: null, warnings: [] };
+    const b = enhDates || { mfg: null, exp: null, warnings: [] };
+
+    const pickField = (origField, enhField) => {
+        const origR = origField?.value ? (SLOT3_CONF_RANK[origField.confidence] || 1) : 0;
+        const enhR = enhField?.value ? (SLOT3_CONF_RANK[enhField.confidence] || 1) : 0;
+        return enhR > origR ? enhField : (origField || null);
+    };
+
+    const mfg = pickField(a.mfg, b.mfg);
+    let exp = pickField(a.exp, b.exp);
+    const warnings = [];
+
+    if (mfg && exp && exp.value < mfg.value) {
+        exp = null;
+        warnings.push('exp-before-mfg');
+    } else {
+        if (!exp && Array.isArray(a.warnings) && !b.exp) {
+            for (const w of a.warnings) if (!warnings.includes(w)) warnings.push(w);
+        }
+        if (!exp && Array.isArray(b.warnings) && !a.exp) {
+            for (const w of b.warnings) if (!warnings.includes(w)) warnings.push(w);
+        }
+        if (exp) {
+            const chosenFromB = exp === b.exp && exp !== a.exp;
+            const srcWarnings = chosenFromB ? b.warnings : a.warnings;
+            for (const w of (srcWarnings || [])) {
+                if (w === 'long-shelf-life' && !warnings.includes(w)) warnings.push(w);
+            }
+        }
+    }
+
+    return {
+        mfg: mfg ? { value: mfg.value, rawMatch: mfg.rawMatch, confidence: mfg.confidence } : null,
+        exp: exp ? { value: exp.value, rawMatch: exp.rawMatch, confidence: exp.confidence } : null,
+        warnings
+    };
+}
+
+function buildSlot3EnhancedCanvas(img, region = null) {
+    if (typeof document === 'undefined' || !img) return null;
+    const natW = Math.max(1, Number(img.naturalWidth || img.width || 0));
+    const natH = Math.max(1, Number(img.naturalHeight || img.height || 0));
+    const sx = region ? Math.max(0, region.sx) : 0;
+    const sy = region ? Math.max(0, region.sy) : 0;
+    const sw = region ? Math.max(1, region.sw) : natW;
+    const sh = region ? Math.max(1, region.sh) : natH;
+
+    // 2. Scale long side to [1400, 2400] px
+    const longSide = Math.max(sw, sh);
+    const targetLong = Math.max(SLOT3_MIN_LONG_SIDE, Math.min(SLOT3_MAX_LONG_SIDE, longSide));
+    const scale = longSide > 0 ? targetLong / longSide : 1;
+    const outW = Math.max(1, Math.round(sw * scale));
+    const outH = Math.max(1, Math.round(sh * scale));
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext && canvas.getContext('2d');
+    if (!ctx) return null;
+    canvas.width = outW;
+    canvas.height = outH;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+
+    if (typeof ctx.getImageData === 'function' && typeof ctx.putImageData === 'function') {
+        const imgData = ctx.getImageData(0, 0, outW, outH);
+        enhanceSlot3GrayPixels(imgData.data, outW, outH);
+        ctx.putImageData(imgData, 0, 0);
+    }
+    return { canvas, srcW: sw, srcH: sh, outW, outH };
+}
+
+function rotateCanvas90(srcCanvas, deg) {
+    if (typeof document === 'undefined' || !srcCanvas) return null;
+    const w = srcCanvas.width;
+    const h = srcCanvas.height;
+    const rotCanvas = document.createElement('canvas');
+    const ctx = rotCanvas.getContext && rotCanvas.getContext('2d');
+    if (!ctx) return null;
+    rotCanvas.width = h;
+    rotCanvas.height = w;
+    ctx.translate(h / 2, w / 2);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.drawImage(srcCanvas, -w / 2, -h / 2);
+    return rotCanvas;
+}
+
+async function runOcrOnBase64Temp(base64, { FS, TextRecognition, plugins, prefix = 'wellness_slot3_' }) {
+    if (!base64 || !FS || typeof FS.writeFile !== 'function' || !TextRecognition || typeof TextRecognition.processImage !== 'function') {
+        return '';
+    }
+    let tmpPath = '';
+    try {
+        const fileName = `${prefix}${Date.now()}_${Math.floor(Math.random() * 1e6)}.jpg`;
+        const writeRes = await FS.writeFile({
+            path: fileName,
+            data: base64,
+            directory: 'CACHE'
+        });
+        tmpPath = writeRes?.uri || '';
+        if (!tmpPath && typeof FS.getUri === 'function') {
+            const uriRes = await FS.getUri({ path: fileName, directory: 'CACHE' });
+            tmpPath = uriRes?.uri || '';
+        }
+        const targetPath = tmpPath || fileName;
+        const res = await TextRecognition.processImage({ path: targetPath });
+        return String(res?.text || '');
+    } finally {
+        if (tmpPath) {
+            await cleanupTempPhoto(tmpPath, plugins);
+        }
+    }
+}
+
+async function runSlot3EnhancedDateOcr({
+    tempPath = '',
+    origOcrText = '',
+    img = null,
+    region = null,
+    plugins = {},
+    opts = {},
+    captureDate = undefined
+} = {}) {
+    const parseOpts = { today: opts.today, captureDate };
+    const origDates = extractDatesFromText(origOcrText, parseOpts);
+    const TextRecognition = plugins.TextRecognition;
+    const FS = plugins.Filesystem;
+
+    let enhDates = null;
+    let enhCanvas = null;
+    let srcW = Number(opts.slot3ImageSize?.width || region?.sw || img?.naturalWidth || img?.width || 0);
+    let srcH = Number(opts.slot3ImageSize?.height || region?.sh || img?.naturalHeight || img?.height || 0);
+
+    try {
+        if (typeof opts.enhanceSlot3Ocr === 'function') {
+            const enhText = await opts.enhanceSlot3Ocr({ tempPath, img, region, origOcrText, plugins });
+            if (typeof enhText === 'string' && enhText.trim()) {
+                enhDates = extractDatesFromText(enhText, parseOpts);
+            }
+        } else if (TextRecognition && typeof TextRecognition.processImage === 'function' && FS && typeof FS.writeFile === 'function') {
+            let loadedImg = img;
+            if (!loadedImg && tempPath && (typeof Image !== 'undefined' || typeof opts.loadImage === 'function')) {
+                loadedImg = await loadCropSourceImage(resolvePreviewUrl({ tempPath }).previewUrl || tempPath, opts);
+                if (loadedImg) {
+                    srcW = Math.max(srcW, Number(loadedImg.naturalWidth || loadedImg.width || 0));
+                    srcH = Math.max(srcH, Number(loadedImg.naturalHeight || loadedImg.height || 0));
+                }
+            }
+            const built = buildSlot3EnhancedCanvas(loadedImg, region);
+            if (built && built.canvas) {
+                enhCanvas = built.canvas;
+                srcW = built.srcW;
+                srcH = built.srcH;
+                const { base64 } = await canvasToBlobAndBase64(enhCanvas, 0.92);
+                const enhText = await runOcrOnBase64Temp(base64, { FS, TextRecognition, plugins, prefix: 'wellness_slot3_enh_' });
+                if (enhText.trim()) {
+                    enhDates = extractDatesFromText(enhText, parseOpts);
+                }
+            }
+        }
+    } catch {
+        // Silent fallback to original OCR on any enhancement error
+    }
+
+    let best = mergeSlot3DatePasses(origDates, enhDates);
+
+    // Portrait orientation retry: 90° CCW, then 90° CW if neither pass found a date
+    if (srcW > 0 && srcH > 1.8 * srcW && !best.exp && !best.mfg) {
+        try {
+            for (const deg of [-90, 90]) {
+                let rotText = '';
+                if (typeof opts.rotateSlot3Ocr === 'function') {
+                    rotText = await opts.rotateSlot3Ocr(deg, { tempPath, img, region, plugins });
+                } else if (enhCanvas && FS && TextRecognition && typeof TextRecognition.processImage === 'function') {
+                    const rotCanvas = rotateCanvas90(enhCanvas, deg);
+                    if (rotCanvas) {
+                        try {
+                            const { base64 } = await canvasToBlobAndBase64(rotCanvas, 0.92);
+                            rotText = await runOcrOnBase64Temp(base64, { FS, TextRecognition, plugins, prefix: `wellness_slot3_r${deg}_` });
+                        } finally {
+                            rotCanvas.width = 0;
+                            rotCanvas.height = 0;
+                        }
+                    }
+                }
+                if (typeof rotText === 'string' && rotText.trim()) {
+                    const rotDates = extractDatesFromText(rotText, parseOpts);
+                    if (rotDates.exp || rotDates.mfg) {
+                        best = rotDates;
+                        break;
+                    }
+                }
+            }
+        } catch {
+            // Silent fallback to original OCR
+        }
+    }
+
+    if (enhCanvas) {
+        enhCanvas.width = 0;
+        enhCanvas.height = 0;
+    }
+
+    return best;
+}
+
+export function applySlot3DatesToDraft(draft, filledPhotos = []) {
+    if (!draft || typeof draft !== 'object') return draft;
+    draft.meta = draft.meta || {};
+    draft.diag = draft.diag || { method: 'none', score: 0, reason: 'no-match', matchedRegNumber: null };
+
+    const p3 = (Array.isArray(filledPhotos) ? filledPhotos : []).find((p) => p && p.slotIndex === 2);
+    const slot3Dates = p3?.slot3Dates || null;
+    if (!slot3Dates) {
+        draft.meta.mfgDate = null;
+        draft.meta.slot3Warnings = [];
+        draft.diag.slot3Dates = null;
+        return draft;
+    }
+
+    const { mfg = null, exp = null, warnings = [] } = slot3Dates;
+    draft.meta.mfgDate = mfg ? { value: mfg.value, rawMatch: mfg.rawMatch, confidence: mfg.confidence, photoIndex: 3 } : null;
+    draft.meta.slot3Warnings = Array.isArray(warnings) ? [...warnings] : [];
+    draft.diag.slot3Dates = {
+        mfg: mfg ? { ...mfg } : null,
+        exp: exp ? { ...exp } : null,
+        warnings: [...draft.meta.slot3Warnings]
+    };
+
+    const unsafeExp = draft.meta.slot3Warnings.includes('unlabeled-two-dates') || draft.meta.slot3Warnings.includes('exp-before-mfg');
+    const curExp = draft.fields?.expiryDate;
+    const curRank = curExp?.value ? (SLOT3_CONF_RANK[curExp.confidence] || 1) : 0;
+    const s3Rank = exp?.value ? (SLOT3_CONF_RANK[exp.confidence] || 1) : 0;
+
+    if (unsafeExp) {
+        if (curExp && curExp.photoIndex === 3 && curExp.source !== 'gs1') {
+            draft.fields.expiryDate = { value: '', source: 'manual', confidence: 'low', photoIndex: null };
+            draft.meta.expiryRawMatch = null;
+        }
+    } else if (exp && exp.value) {
+        const canOverride = curRank === 0
+            || (curExp.confidence !== 'high' && (s3Rank > curRank || curExp.photoIndex === 3));
+        if (canOverride && draft.fields) {
+            draft.fields.expiryDate = {
+                value: exp.value,
+                source: 'ocr',
+                confidence: exp.confidence,
+                photoIndex: 3
+            };
+            draft.meta.expiryRawMatch = exp.rawMatch || exp.value;
+        }
+    }
+
+    return draft;
+}
+
+async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionErrors = [], captureDate, cropped, photoAsset = null, slot3Dates = null, opts = {}, lang = getLang() }) {
     const normalizedErrors = Array.isArray(detectionErrors) ? detectionErrors.filter(Boolean) : [];
     scanState.sessionPhotos[slotIndex] = {
         slotIndex,
@@ -638,7 +1051,8 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionE
         ocrText: String(ocrText || ''),
         barcodes: Array.isArray(barcodes) ? barcodes : [],
         detectionErrors: normalizedErrors,
-        captureDate
+        captureDate,
+        ...(slotIndex === 2 && slot3Dates ? { slot3Dates } : {})
     };
     const resolvedAsset = (photoAsset && photoAsset.fullDataUrl)
         ? photoAsset
@@ -666,6 +1080,8 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionE
             captureDate
         });
 
+    applySlot3DatesToDraft(draft, filled);
+
     const allDetectionErrors = filled.flatMap((p) => (Array.isArray(p.detectionErrors) ? p.detectionErrors : []));
     draft.diag = draft.diag || { method: 'none', score: 0, reason: 'no-match', matchedRegNumber: null };
     if (allDetectionErrors.length > 0) {
@@ -691,7 +1107,7 @@ async function finalizePhotoDetection({ slotIndex, ocrText, barcodes, detectionE
         showToast(t('scannerArabicOcrWarn', {}, lang), '⚠️');
     } else if (errKey) {
         showToast(t(errKey, {}, lang), '⚠️');
-    } else if (!filled.some((p) => p.barcodes.length || p.ocrText.trim())) {
+    } else if (!filled.some((p) => p.barcodes.length || p.ocrText.trim() || p.slot3Dates?.exp || p.slot3Dates?.mfg)) {
         showToast(t('scannerNoDataFound', {}, lang), 'ℹ️');
     }
     openScanReviewModal(draft, opts);
@@ -796,6 +1212,18 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             naturalSize: ranOnUneditedTemp ? { width: natW, height: natH } : null
         });
 
+        const slot3Dates = pending.slotIndex === 2
+            ? await runSlot3EnhancedDateOcr({
+                tempPath: detectPath,
+                origOcrText: ocrText,
+                img,
+                region,
+                plugins,
+                opts,
+                captureDate: pending.captureDate
+            })
+            : null;
+
         const assetSource = croppedBase64
             ? `data:image/jpeg;base64,${croppedBase64}`
             : (croppedBlob || pending.file || imgSrc);
@@ -809,6 +1237,7 @@ async function executeCropAndScan({ useFullImage = false } = {}, overrideOpts = 
             captureDate: pending.captureDate,
             cropped: !useFullImage,
             photoAsset,
+            slot3Dates,
             opts,
             lang
         });
@@ -874,6 +1303,15 @@ async function processCapturedPhoto({
         }
 
         const { barcodes, ocrText, errors } = await runDetectionOnSource({ tempPath, plugins });
+        const slot3Dates = slotIndex === 2
+            ? await runSlot3EnhancedDateOcr({
+                tempPath,
+                origOcrText: ocrText,
+                plugins,
+                opts,
+                captureDate
+            })
+            : null;
         const photoAsset = await prepareSessionPhotoAsset(photo?.dataUrl || photo?.webPath || tempPath, opts);
         return await finalizePhotoDetection({
             slotIndex,
@@ -883,6 +1321,7 @@ async function processCapturedPhoto({
             captureDate,
             cropped: false,
             photoAsset,
+            slot3Dates,
             opts,
             lang
         });
@@ -1183,6 +1622,7 @@ export function removeSessionPhotoSlot(slotIndex, opts = {}) {
             guide: opts.guide || dgState.guide,
             lang
         });
+        applySlot3DatesToDraft(draft, remaining);
         scanState.draft = draft;
         renderScanReviewModal({ ...opts, draft, lang });
         return draft;
@@ -1216,6 +1656,7 @@ export async function openSessionReviewFromCapture(opts = {}) {
         guide,
         lang
     });
+    applySlot3DatesToDraft(draft, filled);
     closeScannerCapture();
     openScanReviewModal(draft, opts);
     return draft;
@@ -1330,10 +1771,14 @@ export function renderScanReviewModal(opts = {}) {
             ? `<p id="scan-expiry-raw-hint" class="t-caption text-[var(--text-muted)] font-medium">${esc(t('scanExpiryNotFoundHint', {}, lang))}</p>`
             : '');
 
+    const mfgHint = draft.meta?.mfgDate?.value
+        ? `<p id="scan-mfg-raw-hint" class="t-caption text-[var(--text-muted)] font-medium">${esc(t('scanMfgDetected', { date: draft.meta.mfgDate.value }, lang))}</p>`
+        : '';
+
     const expiryCard = buildFieldCard(
         'expiryDate',
         'scanReviewExpiryLabel',
-        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="field">${expiryRawHint}`
+        `<input type="date" id="scan-rev-expiryDate" data-scan-field="expiryDate" value="${esc(f.expiryDate?.value || '')}" class="field">${expiryRawHint}${mfgHint}`
     );
 
     const stockCard = buildFieldCard(
